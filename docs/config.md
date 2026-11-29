@@ -320,9 +320,9 @@ Only the `check` step sees it, never the `report` job. That step runs the
 voidflow your lockfile pins, in a job that has installed your dependencies, so
 the token is exposed to them; keep it read-only and single-repo, and rotate it
 before it expires (fine-grained tokens must expire). Without the secret the
-run uses `GITHUB_TOKEN` and the partial check above. Not yet verified against a
-live token: confirm the first run shows no `partial:` line and no `settings not
-checked` line, and report back on #492 if it does.
+run uses `GITHUB_TOKEN` and the partial check above. With the token, the run
+shows no `partial:` line and no `settings not checked` line: `bypass_actors`
+are compared and every setting is read (checked on this repo's own drift run).
 
 The `pre-push` hook in `lefthook/base.yml` runs when the pushed commits
 change `voidflow.config.ts`, on any branch: `voidflow validate` blocks the
