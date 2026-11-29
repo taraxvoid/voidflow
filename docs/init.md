@@ -41,8 +41,9 @@ Every preset, flag, skip name, file and setting `init` handles, and how to try a
 
 - **Files:** `lefthook`, `mise`, `renovate`, `bunfig`, `biome`, `gitignore`,
   `ci`, `codeowners`, `config`, `drift`, `zizmor`, `tsconfig` (tool), `playwright` and
-  `unlighthouse` (site), `package`, `security` (with `--enable-pvr`), `agentic`
-  and `sync-labels` (with `--enable-agentic`), `actions-lock` and `actions-relock` (with
+  `unlighthouse` (site), `package`, `security` (with `--enable-pvr`), `agentic`,
+  `sync-labels`, `pr-template` and `agent-task` (with `--enable-agentic`),
+  `actions-lock` and `actions-relock` (with
   `--enable-actions-lock` / `--enable-actions-relock`)
 - **Settings:** `pr-policy`, `issue-policy`, `dependabot-alerts`,
   `dependabot-security-updates`, `secret-scanning`, `codeql`, `pvr`, `ai-scan`,
@@ -169,6 +170,12 @@ with push protection, and CodeQL default setup. Opt-ins are never turned off.
   are the stopgap until that first run. A label voidflow used to create under
   an old name (`deps:low-risk`, `deps:needs-you`) is renamed in place, so
   issues and PRs keep it.
+- `--enable-agentic` also writes rookery's PR template
+  (`.github/pull_request_template.md`) and its `agent-task` issue form
+  (`.github/ISSUE_TEMPLATE/agent-task.yml`), taken from rookery at the same
+  pin. Both are the repo's to edit: init writes each once and never
+  compares it again, and leaves the PR template out when the repo already has
+  one anywhere GitHub looks for it.
 - `--enable-actions-relock` adds the `relock-actions` label.
 - Settings with no API (Dependabot malware alerts, the AI previews, the
   `COPILOT_GITHUB_TOKEN` secret) are printed as manual steps with a link.

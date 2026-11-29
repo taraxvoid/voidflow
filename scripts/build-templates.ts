@@ -16,6 +16,7 @@ import { dirname, join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { packageRoot } from './lib/package-root.ts'
 import { json, TEMPLATE_PLACEHOLDERS } from './lib/template-format.ts'
+import { rookeryPin, VENDOR_DIR } from './rookery-files.ts'
 
 export { TEMPLATE_PLACEHOLDERS }
 
@@ -285,14 +286,27 @@ type LockPins = ReturnType<typeof lockPins>
  * zizmor policy wants a hash on anything that isn't voidflow's.
  */
 function syncLabels(root: string): string {
-    const text = read(root, '.github/workflows/sync-labels.yml')
-    need(
-        /^\s+uses: taraxvoid\/rookery\/\.github\/workflows\/sync-labels-reusable\.yml@[0-9a-f]{40} # \S+$/m.exec(
-            text,
-        )?.[0],
-        'sync-labels.yml rookery pin (@<sha> # <ref>)',
+    rookeryPin(root) // throws unless pinned @<sha> # <ref>
+    return read(root, '.github/workflows/sync-labels.yml')
+}
+
+/**
+ * rookery's agent-task issue form, vendored at the pin. It points at
+ * "CONVENTIONS.md", rookery's own file, which a caller doesn't have: link
+ * rookery's at the pinned commit instead.
+ */
+function agentTask(root: string): string {
+    const { sha } = rookeryPin(root)
+    const text = read(
+        root,
+        `${VENDOR_DIR}/.github/ISSUE_TEMPLATE/agent-task.yml`,
     )
-    return text
+    const bare = /^(\s+)CONVENTIONS\.md first\./m
+    need(bare.exec(text)?.[0], 'agent-task.yml "CONVENTIONS.md first." line')
+    return text.replace(
+        bare,
+        `$1[rookery's CONVENTIONS.md](https://github.com/taraxvoid/rookery/blob/${sha}/CONVENTIONS.md#what-makes-an-issue-ready-for-agent) first.`,
+    )
 }
 
 const versionLine = (v: string) =>
@@ -541,6 +555,11 @@ export default { kind: '{{kind}}' } satisfies VoidflowConfig
     t.set('common/relock-actions.yml', relockActions(pins))
     t.set('common/voidflow-drift.yml', voidflowDrift)
     t.set('common/sync-labels.yml', syncLabels(root))
+    t.set(
+        'common/pull_request_template.md',
+        read(root, `${VENDOR_DIR}/.github/PULL_REQUEST_TEMPLATE.md`),
+    )
+    t.set('common/agent-task.yml', agentTask(root))
     // zizmor (run by site-ci/tool-ci on the caller's .github) requires hash
     // pins by default, which fails on init's tag-pinned voidflow refs and, with
     // actions.lock, on every action. Same policy as .github/zizmor.yml here.
