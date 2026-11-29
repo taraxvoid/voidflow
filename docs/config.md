@@ -295,14 +295,34 @@ admin: settings are skipped and rulesets are compared without their
 whose `bypass_actors` were not compared (everything else in them was), after
 `in sync for what was compared` when nothing else differs or after the drift
 count when something does, and settings print
-`settings not checked (...): partial check`. Neither counts as drift. A token
-that can read both is tracked in #492. Without the Cloudflare admin token a bare `voidflow check`
+`settings not checked (...): partial check`. Neither counts as drift. To check both in
+full, pass the drift workflow the optional `gh-token` secret (below). Without the Cloudflare admin token a bare `voidflow check`
 cannot list tokens, so it checks only the expiry `voidflow apply tokens`
 records in the `VOIDFLOW_CF_TOKEN_EXPIRY` repo variable (JSON, env name to
 date): a token within 14 days of expiry, or an env with no record, is drift.
 The drift workflow passes that variable from the `vars` context, so its
 weekly run opens the drift issue in time to rotate the token locally with
 `voidflow apply tokens` behind `fnox proxy run --`.
+
+**Full rulesets and settings check in the drift workflow.** Create a
+fine-grained personal access token (owned by someone with admin on the repo)
+scoped to that one repo with only Administration: read and Actions: read (the environments check needs
+the latter, as the caller's `actions: read` does not apply to this token), store
+it as a repo secret, and pass it as `gh-token`:
+
+```yaml
+    uses: taraxvoid/voidflow/.github/workflows/voidflow-drift.yml@<sha> # vX.Y.Z
+    secrets:
+      gh-token: ${{ secrets.VOIDFLOW_GH_TOKEN }}
+```
+
+Only the `check` step sees it, never the `report` job. That step runs the
+voidflow your lockfile pins, in a job that has installed your dependencies, so
+the token is exposed to them; keep it read-only and single-repo, and rotate it
+before it expires (fine-grained tokens must expire). Without the secret the
+run uses `GITHUB_TOKEN` and the partial check above. With the token, the run
+shows no `partial:` line and no `settings not checked` line: `bypass_actors`
+are compared and every setting is read (checked on this repo's own drift run).
 
 The `pre-push` hook in `lefthook/base.yml` runs when the pushed commits
 change `voidflow.config.ts`, on any branch: `voidflow validate` blocks the

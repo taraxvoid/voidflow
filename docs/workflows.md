@@ -145,6 +145,8 @@ warns and leaves the issue alone; a failed install fails the run and leaves
 It also checks each Cloudflare deploy token's expiry, as `apply tokens`
 recorded it in the `VOIDFLOW_CF_TOKEN_EXPIRY` repo variable, so a token due
 to rotate opens the same issue. it alone too. Inputs: `runner`, `socket-scanner` (as in tool-ci).
+Secret: optional `gh-token`, a fine-grained token with Administration: read
+and Actions: read, for a full rulesets and settings check (see [config](config.md#reviewing-and-applying-a-change)).
 `voidflow init` writes this caller:
 
 ```yaml

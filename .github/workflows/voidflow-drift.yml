@@ -14,8 +14,13 @@ name: voidflow drift
 #
 # Callers trigger it on push to main, a weekly schedule and workflow_dispatch,
 # and must grant `contents: read`, `actions: read` (environments) and
-# `issues: write`. Settings are never checked here (GITHUB_TOKEN is not an
-# admin), and there is no Cloudflare admin token, so tokens are checked only
+# `issues: write`. With only GITHUB_TOKEN (not an admin) settings are not
+# checked and rulesets are compared without their bypass_actors, and the run
+# says so. A caller can pass the optional `gh-token` secret, a fine-grained
+# token with Administration: read and Actions: read on the repo, to check
+# both in full; it is
+# used only by the check step, and absent it the run falls back to
+# GITHUB_TOKEN. There is no Cloudflare admin token, so tokens are checked only
 # by the expiry `voidflow apply tokens` records in the VOIDFLOW_CF_TOKEN_EXPIRY
 # repo variable: a token inside its last 14 days, or an env with no record,
 # is drift, and the issue says to rotate it locally. The weekly run lands
@@ -23,6 +28,14 @@ name: voidflow drift
 
 on:
   workflow_call:
+    secrets:
+      gh-token:
+        description: >
+          Optional fine-grained token with Administration: read and
+          Actions: read (environments) on the repo,
+          for a full rulesets (bypass_actors) and settings check. Falls back
+          to GITHUB_TOKEN and a partial check when absent.
+        required: false
     inputs:
       runner:
         description: Runner label for both jobs.
@@ -148,7 +161,10 @@ jobs:
       - name: voidflow check
         id: check
         env:
-          GH_TOKEN: ${{ github.token }}
+          # Read-only; the token never reaches the report job. The caller's
+          # actions: read grant does not carry over to gh-token, hence its
+          # own Actions: read.
+          GH_TOKEN: ${{ secrets.gh-token || github.token }}
           # Read from the caller's vars, which needs no token permission.
           VOIDFLOW_CF_TOKEN_EXPIRY: ${{ vars.VOIDFLOW_CF_TOKEN_EXPIRY || '{}' }}
         run: |

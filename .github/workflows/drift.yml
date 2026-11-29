@@ -17,3 +17,5 @@ jobs:
       issues: write # the drift issue
       actions: read # environments
     uses: ./.github/workflows/voidflow-drift.yml
+    secrets:
+      gh-token: ${{ secrets.VOIDFLOW_GH_TOKEN }}
