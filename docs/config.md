@@ -306,7 +306,8 @@ weekly run opens the drift issue in time to rotate the token locally with
 
 **Full rulesets and settings check in the drift workflow.** Create a
 fine-grained personal access token (owned by someone with admin on the repo)
-scoped to that one repo with the single permission Administration: read, store
+scoped to that one repo with only Administration: read and Actions: read (the environments check needs
+the latter, as the caller's `actions: read` does not apply to this token), store
 it as a repo secret, and pass it as `gh-token`:
 
 ```yaml
