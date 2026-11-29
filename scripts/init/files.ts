@@ -5,6 +5,7 @@
 import {
     existsSync,
     mkdirSync,
+    readdirSync,
     readFileSync,
     statSync,
     writeFileSync,
@@ -491,6 +492,18 @@ function planRepoOwned(
     }
 }
 
+/**
+ * An alt target fills the item's role: a file, or a directory of templates
+ * (GitHub reads the `.md` files in PULL_REQUEST_TEMPLATE/), not an empty one.
+ */
+function altPresent(path: string): boolean {
+    if (!existsSync(path)) return false
+    if (statSync(path).isFile()) return true
+    return readdirSync(path, { withFileTypes: true }).some(
+        (e) => e.isFile() && e.name.toLowerCase().endsWith('.md'),
+    )
+}
+
 export function planFiles(
     dir: string,
     sel: Selection,
@@ -499,7 +512,7 @@ export function planFiles(
     const actions: FileAction[] = []
     for (const item of selectedItems(sel)) {
         const path = join(dir, item.target)
-        const alt = item.altTargets?.find((t) => existsSync(join(dir, t)))
+        const alt = item.altTargets?.find((t) => altPresent(join(dir, t)))
         if (alt && !existsSync(path)) {
             actions.push({
                 name: item.name,

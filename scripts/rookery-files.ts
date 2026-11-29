@@ -40,8 +40,22 @@ export function rookeryPin(root: string): { sha: string; ref: string } {
     return { sha: m[1], ref: m[2] }
 }
 
-async function upstream(sha: string, path: string): Promise<string> {
-    const url = `https://raw.githubusercontent.com/taraxvoid/rookery/${sha}/${path}`
+const RAW = new URL('https://raw.githubusercontent.com/taraxvoid/rookery/')
+
+/**
+ * One rookery file at a commit. The URL is built only from a 40-hex SHA (the
+ * PIN regex) and a path from ROOKERY_FILES, and checked to stay on rookery's
+ * raw host before it is fetched.
+ */
+async function upstream(
+    sha: string,
+    path: (typeof ROOKERY_FILES)[number],
+): Promise<string> {
+    if (!/^[0-9a-f]{40}$/.test(sha)) throw new Error(`bad rookery SHA ${sha}`)
+    const url = new URL(`${sha}/${path}`, RAW)
+    if (url.origin !== RAW.origin || !url.pathname.startsWith(RAW.pathname))
+        throw new Error(`${url} is outside ${RAW}`)
+    // nosemgrep: rules_lgpl_javascript_ssrf_rule-node-ssrf -- fixed host, validated SHA, constant paths
     const r = await fetch(url)
     if (!r.ok) throw new Error(`${url}: HTTP ${r.status}`)
     return r.text()

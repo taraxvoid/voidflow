@@ -322,6 +322,19 @@ describe('init --enable-agentic', () => {
         ).toBe('mine\n')
     })
 
+    test('an empty PULL_REQUEST_TEMPLATE/ directory does not stop the PR template', async () => {
+        const dir = repo()
+        const aw = async () => ({ code: 0, err: '' })
+        mkdirSync(join(dir, '.github/PULL_REQUEST_TEMPLATE'), {
+            recursive: true,
+        })
+        writeFileSync(join(dir, '.github/PULL_REQUEST_TEMPLATE/notes.txt'), '')
+        await run(['--kind', 'tool', '--enable-agentic', dir], fakeGh().gh, aw)
+        expect(existsSync(join(dir, '.github/pull_request_template.md'))).toBe(
+            true,
+        )
+    })
+
     test('gate adds the gate job and the Renovate automerge preset', async () => {
         const dir = repo()
         const aw = async () => ({ code: 0, err: '' })
