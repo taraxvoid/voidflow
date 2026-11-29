@@ -103,6 +103,11 @@ jobs:
 
       - run: bun run test
 
+      # vendor/rookery/ must match rookery at the sync-labels.yml pin; a
+      # Renovate bump of that pin fails here until the copies are refreshed.
+      - name: rookery files match the pin
+        run: bun scripts/rookery-files.ts --check
+
       - name: voidflow config
         # The config must load and validate (exit 2 fails the job). What
         # applying it would change goes to the job summary and never fails:

@@ -2,7 +2,13 @@
  * Plan and write the starter files for `voidflow init`.
  * node: APIs only, so the CLI runs under Node as well as Bun.
  */
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import {
+    existsSync,
+    mkdirSync,
+    readFileSync,
+    statSync,
+    writeFileSync,
+} from 'node:fs'
 import { basename, dirname, join, resolve } from 'node:path'
 import { packageRoot } from '../lib/package-root.ts'
 import { json } from '../lib/template-format.ts'
@@ -157,6 +163,38 @@ export const FILE_ITEMS: FileItem[] = [
         templates: ['common/sync-labels.yml'],
         kinds: BOTH,
         optIn: 'agentic',
+    },
+    // rookery's PR template and agent-task issue form: a starting point the
+    // repo then edits, so written once and never compared again.
+    {
+        name: 'pr-template',
+        target: '.github/pull_request_template.md',
+        templates: ['common/pull_request_template.md'],
+        kinds: BOTH,
+        optIn: 'agentic',
+        repoOwned: true,
+        // Every place GitHub looks for one; a case-sensitive filesystem can
+        // hold both spellings, which GitHub would then pick between.
+        altTargets: [
+            '.github/PULL_REQUEST_TEMPLATE.md',
+            '.github/PULL_REQUEST_TEMPLATE',
+            '.github/pull_request_template',
+            'pull_request_template.md',
+            'PULL_REQUEST_TEMPLATE.md',
+            'docs/pull_request_template.md',
+            'docs/PULL_REQUEST_TEMPLATE.md',
+            'PULL_REQUEST_TEMPLATE',
+            'docs/PULL_REQUEST_TEMPLATE',
+        ],
+    },
+    {
+        name: 'agent-task',
+        target: '.github/ISSUE_TEMPLATE/agent-task.yml',
+        templates: ['common/agent-task.yml'],
+        kinds: BOTH,
+        optIn: 'agentic',
+        repoOwned: true,
+        altTargets: ['.github/ISSUE_TEMPLATE/agent-task.yaml'],
     },
     {
         name: 'actions-lock',
@@ -467,7 +505,10 @@ export function planFiles(
                 name: item.name,
                 target: alt,
                 status: 'unchanged',
-                content: readFileSync(join(dir, alt), 'utf8'),
+                // An alt target can be a directory (PULL_REQUEST_TEMPLATE/).
+                content: statSync(join(dir, alt)).isFile()
+                    ? readFileSync(join(dir, alt), 'utf8')
+                    : '',
                 detail: `${alt} already exists`,
             })
             continue

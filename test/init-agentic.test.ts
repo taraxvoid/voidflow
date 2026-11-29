@@ -256,12 +256,70 @@ describe('init --enable-agentic', () => {
         expect(text).not.toMatch(/^\s+pull_request/m)
     })
 
-    test('no label sync caller without --enable-agentic', async () => {
+    test('no label sync caller or rookery templates without --enable-agentic', async () => {
         const dir = repo()
         await run(['--kind', 'tool', dir], fakeGh().gh)
-        expect(existsSync(join(dir, '.github/workflows/sync-labels.yml'))).toBe(
+        for (const f of [
+            '.github/workflows/sync-labels.yml',
+            '.github/pull_request_template.md',
+            '.github/ISSUE_TEMPLATE/agent-task.yml',
+        ])
+            expect(existsSync(join(dir, f)), f).toBe(false)
+    })
+
+    test("writes rookery's PR template and agent-task form, unmarked", async () => {
+        const dir = repo()
+        const aw = async () => ({ code: 0, err: '' })
+        await run(['--kind', 'tool', '--enable-agentic', dir], fakeGh().gh, aw)
+        const vendor = (p: string) =>
+            readFileSync(
+                join(import.meta.dir, '../vendor/rookery/.github', p),
+                'utf8',
+            )
+        expect(
+            readFileSync(join(dir, '.github/pull_request_template.md'), 'utf8'),
+        ).toBe(vendor('PULL_REQUEST_TEMPLATE.md'))
+        const task = readFileSync(
+            join(dir, '.github/ISSUE_TEMPLATE/agent-task.yml'),
+            'utf8',
+        )
+        expect(task).not.toContain('Written by voidflow')
+        expect(task).not.toMatch(/^\s+CONVENTIONS\.md/m)
+        expect(task).toMatch(
+            /\[rookery's CONVENTIONS\.md\]\(https:\/\/github\.com\/taraxvoid\/rookery\/blob\/[0-9a-f]{40}\/CONVENTIONS\.md#what-makes-an-issue-ready-for-agent\)/,
+        )
+        expect(Bun.YAML.parse(task)).toMatchObject({
+            labels: ['ready-for-agent'],
+        })
+    })
+
+    test('keeps an edited agent-task form and an existing PR template', async () => {
+        const dir = repo()
+        const aw = async () => ({ code: 0, err: '' })
+        mkdirSync(join(dir, '.github/ISSUE_TEMPLATE'), { recursive: true })
+        mkdirSync(join(dir, '.github/PULL_REQUEST_TEMPLATE'), {
+            recursive: true,
+        })
+        writeFileSync(join(dir, '.github/PULL_REQUEST_TEMPLATE/bug.md'), 'x\n')
+        writeFileSync(
+            join(dir, '.github/ISSUE_TEMPLATE/agent-task.yml'),
+            'mine\n',
+        )
+        const r = await run(
+            ['--kind', 'tool', '--enable-agentic', dir],
+            fakeGh().gh,
+            aw,
+        )
+        expect(r.out).toMatch(/unchanged\s+pr-template/)
+        expect(existsSync(join(dir, '.github/pull_request_template.md'))).toBe(
             false,
         )
+        expect(
+            readFileSync(
+                join(dir, '.github/ISSUE_TEMPLATE/agent-task.yml'),
+                'utf8',
+            ),
+        ).toBe('mine\n')
     })
 
     test('gate adds the gate job and the Renovate automerge preset', async () => {
