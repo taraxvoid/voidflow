@@ -13,6 +13,9 @@ name: Release
 # and manifest from `.release-please/<main|next|maintenance>[-manifest].json`
 # in the caller's repo; a channel without a config file fails the same way.
 #
+# A repo with nothing for npm passes `npm-publish: false`: it gets release PRs,
+# tags, GitHub releases and the floating tag, and no publish job runs.
+#
 # Caller:
 #
 #   on:
@@ -72,6 +75,13 @@ on:
         description: GitHub environment the publish job runs in (npm trusted publishing checks it).
         type: string
         default: npm
+      npm-publish:
+        description: >
+          Publish the release to npm. Set false for a repo with nothing to
+          publish: release-please still opens the release PR and cuts the tag,
+          GitHub release and changelog, and the floating tag still moves.
+        type: boolean
+        default: true
       floating-tag:
         description: On a stable release, move the v<major> tag to the release commit.
         type: boolean
@@ -188,6 +198,7 @@ jobs:
     needs: [channel, release-please]
     if: >-
       !cancelled() &&
+      inputs.npm-publish &&
       needs.channel.result == 'success' &&
       (needs.release-please.outputs.release_created == 'true' || inputs.tag != '')
     runs-on: ${{ inputs.runner }}
