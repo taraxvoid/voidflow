@@ -57,6 +57,14 @@ function fakeGh() {
                     labels.delete(decodeURIComponent(m[1]))
                     return { status: 204, body: {} }
                 }
+                if (method === 'PATCH') {
+                    const old = decodeURIComponent(m[1])
+                    if (!labels.has(old))
+                        return { status: 404, body: { message: 'Not Found' } }
+                    labels.delete(old)
+                    labels.add((body as { new_name: string }).new_name)
+                    return { status: 200, body }
+                }
                 return labels.has(decodeURIComponent(m[1]))
                     ? { status: 200, body: {} }
                     : { status: 404, body: { message: 'Not Found' } }
@@ -185,14 +193,18 @@ describe('init --enable-agentic', () => {
             expect(again.out).toMatch(new RegExp(`unchanged\\s+${n}`))
     })
 
-    test('deletes the old deps: labels and creates the new ones', async () => {
+    test('renames the old deps: labels in place', async () => {
         const f = fakeGh()
         f.labels.add('deps:low-risk')
         f.labels.add('deps:needs-you')
         const r = await run([...ARGV, repo()], f.gh)
         expect(r.out).toMatch(/applied\s+label-low-risk/)
         expect([...f.labels].sort()).toEqual(['low-risk', 'needs-you'])
-        expect(f.writes.filter((w) => w.startsWith('DELETE'))).toHaveLength(2)
+        expect(f.writes.filter((w) => w.startsWith('DELETE'))).toEqual([])
+        expect(f.writes.filter((w) => w.includes('/labels'))).toEqual([
+            'PATCH repos/o/r/labels/deps%3Alow-risk',
+            'PATCH repos/o/r/labels/deps%3Aneeds-you',
+        ])
     })
 
     test('prints the Copilot token secret as a manual step', async () => {
@@ -223,6 +235,33 @@ describe('init --enable-agentic', () => {
                 'taraxvoid/voidflow/agentic@v' + calls[0][1].split('@v')[1],
             ],
         ])
+    })
+
+    test("writes rookery's label sync caller, pinned like voidflow's own", async () => {
+        const dir = repo()
+        const aw = async () => ({ code: 0, err: '' })
+        await run(['--kind', 'tool', '--enable-agentic', dir], fakeGh().gh, aw)
+        const text = readFileSync(
+            join(dir, '.github/workflows/sync-labels.yml'),
+            'utf8',
+        )
+        const own = readFileSync(
+            join(import.meta.dir, '../.github/workflows/sync-labels.yml'),
+            'utf8',
+        )
+        const pin = own.match(/sync-labels-reusable\.yml@[0-9a-f]{40} # \S+/)
+        expect(pin).not.toBeNull()
+        expect(text).toContain(pin![0])
+        expect(text).toContain('paths: [.github/workflows/sync-labels.yml]')
+        expect(text).not.toMatch(/^\s+pull_request/m)
+    })
+
+    test('no label sync caller without --enable-agentic', async () => {
+        const dir = repo()
+        await run(['--kind', 'tool', dir], fakeGh().gh)
+        expect(existsSync(join(dir, '.github/workflows/sync-labels.yml'))).toBe(
+            false,
+        )
     })
 
     test('gate adds the gate job and the Renovate automerge preset', async () => {

@@ -37,6 +37,7 @@ workflows:
         - 'jdx/mise-action@v5.1.1'
         - 'oven-sh/setup-bun@v2.2.0'
         - 'pnpm/action-setup@v6.1.0'
+    '.github/workflows/sync-labels.yml': []
     '.github/workflows/tool-ci.yml':
         - 'actions/cache@v6.1.0'
         - 'actions/checkout@v7.0.1'

@@ -152,6 +152,13 @@ export const FILE_ITEMS: FileItem[] = [
         optIn: 'agentic',
     },
     {
+        name: 'sync-labels',
+        target: '.github/workflows/sync-labels.yml',
+        templates: ['common/sync-labels.yml'],
+        kinds: BOTH,
+        optIn: 'agentic',
+    },
+    {
         name: 'actions-lock',
         target: '.github/workflows/verify-lockfile.yml',
         templates: ['common/verify-lockfile.yml'],

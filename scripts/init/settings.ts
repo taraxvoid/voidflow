@@ -221,18 +221,20 @@ async function aiScan(gh: Gh, repo: string) {
 }
 
 /**
- * Labels the deps-review agent applies, created up front. Names follow
- * rookery's convention: lowercase words joined by hyphens, so they never need
- * quoting. `needs-you` is rookery's shared "blocked on a human" label, not a
- * deps-only one. `was` is the old name: a repo that has it gets it deleted
- * (nothing legacy is preserved).
+ * Labels the deps-review agent applies, created up front. rookery's label
+ * sync (sync-labels.yml) owns them once it has run on main; this covers the
+ * window before that, so names, colors and descriptions match rookery's
+ * labels.yml. `was` is the old name voidflow used, which rookery's `was:`
+ * fields don't know: a repo that has it gets it renamed in place, so issues
+ * and PRs keep the label.
  */
 const AGENTIC_LABELS = [
     {
         name: 'low-risk',
         was: 'deps:low-risk',
         color: '0e8a16',
-        description: 'Dependency update judged low risk by deps-review',
+        description:
+            'Judged low risk by a reviewer; merges once required checks pass.',
     },
     {
         name: 'needs-you',
@@ -333,9 +335,11 @@ function agenticSettings(): Setting[] {
                     if (await labelExists(gh, repo, label.was)) {
                         await send(
                             gh,
-                            'DELETE',
+                            'PATCH',
                             `repos/${repo}/labels/${encodeURIComponent(label.was)}`,
+                            { new_name: name, color, description },
                         )
+                        return
                     }
                     await send(gh, 'POST', `repos/${repo}/labels`, {
                         name,
