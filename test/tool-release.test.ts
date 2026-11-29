@@ -209,3 +209,19 @@ describe('tool-release.yml publish: the npm tarball is attested', () => {
                 if (s.uses) expect(s.uses).toMatch(/@v\d+\.\d+\.\d+$/)
     })
 })
+
+describe('tool-release.yml npm-publish: false releases without npm', () => {
+    const input = wf.on.workflow_call.inputs['npm-publish']
+
+    test('defaults to publishing', () => {
+        expect(input.type).toBe('boolean')
+        expect(input.default).toBe(true)
+    })
+
+    test('gates the publish job, and only the publish job', () => {
+        expect(wf.jobs.publish.if).toContain('inputs.npm-publish')
+        for (const [name, job] of Object.entries<any>(wf.jobs))
+            if (name !== 'publish')
+                expect(String(job.if ?? '')).not.toContain('npm-publish')
+    })
+})

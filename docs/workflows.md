@@ -210,8 +210,41 @@ jobs:
       release-bot-private-key: ${{ secrets.RELEASE_BOT_APP_PRIVATE_KEY }}
 ```
 
-Inputs: `npm-environment` (default `npm`), `floating-tag` (move `v<major>` on
-a stable release, default on), `runner`. voidflow's own release
+Inputs: `npm-environment` (default `npm`), `npm-publish` (default on),
+`floating-tag` (move `v<major>` on a stable release, default on), `runner`.
+
+### Releasing without npm
+
+A repo with nothing to publish (config, docs, reusable workflows consumed by
+git ref) can still use release-please for release PRs, tags, GitHub releases
+and the changelog. Pass `npm-publish: false` and use a release-please
+`release-type` such as `simple`. No `npm` environment or trusted publishing is
+needed. The caller must still grant `id-token: write` and
+`attestations: write`: GitHub checks a reusable workflow's job permissions
+before it skips any job.
+
+```yaml
+name: Release
+on:
+  push:
+    branches: [main]
+
+permissions: {}
+
+jobs:
+  release:
+    uses: taraxvoid/voidflow/.github/workflows/tool-release.yml@<sha> # vX.Y.Z
+    permissions:
+      contents: write
+      pull-requests: write
+      id-token: write # unused, but required (see above)
+      attestations: write # unused, but required (see above)
+    with:
+      release-bot-client-id: ${{ vars.RELEASE_BOT_CLIENT_ID }}
+      npm-publish: false
+    secrets:
+      release-bot-private-key: ${{ secrets.RELEASE_BOT_APP_PRIVATE_KEY }}
+``` voidflow's own release
 (`release-please.yml`) still runs separately: it also publishes to JSR and an
 unscoped mirror and back-merges `main` into `next`.
 
