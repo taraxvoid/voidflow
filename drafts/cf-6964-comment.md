@@ -35,14 +35,15 @@ The provider may not be where this feature wants to live anyway, based on my und
    fixing this resource alone moves the secret somewhere else rather than
    getting it out of state.
 
-As a reference implementation, I made an opininated tool in [`voidflow`](https://github.com/taraxvoid/voidflow) which:
+As a reference implementation, I made an opininated tool in [`voidflow`](https://github.com/taraxvoid/voidflow/blob/v1.6.5/CONTRIBUTING.md#cloudflare-deploy-tokens-as-code) which:
 
-- find tokens by a tagged name instead of keeping state at all (the token value only lives in Cloudflare and the GitHub secret; the one thing recorded is each env's non-secret expiry date, in a repo variable, so CI can warn before rotation is due)
-- rotates in an idempotent way (i.e. make-before-break)
-- Stores secrets in GitHub environment secrets using `gh secret set`:
-https://github.com/taraxvoid/voidflow/blob/v1.6.5/CONTRIBUTING.md#cloudflare-deploy-tokens-as-code
-- includes a `--try` feature to make sure the token actually works
-- can keep up with the ongoing CF token permission refinements (which I appreciate btw)
+- Stores secrets in GitHub environment secrets using `gh secret set`
+- Uses naming convention for lookup on CF's side (i.e. `voidflow:taraxvoid/transbot:prod`)
+- Stores token expiry so CI can notify in advance
+- Idempotent rotation (i.e. make-before-break)
+- Includes `--try` to make sure the token / perms work against the target Worker
+
+Currently limited to Worker / Zone permissions as those can be restricted to a single Worker/Zone, it also supports D1/KV since those are account-wide.
 
 ---
 

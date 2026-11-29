@@ -49,6 +49,14 @@ in line with its `voidflow.config.ts`, without a state file to protect:
   the voidflow process either: fnox adds it to the `Authorization` header of
   Cloudflare API calls only (see
   [Keeping the admin token out of voidflow](docs/config.md#keeping-the-admin-token-out-of-voidflow)).
+- **Scoped as narrowly as Cloudflare allows.** Every token gets the Workers
+  Editor role on its one Worker, plus Workers Routes Write on the zones of
+  that Worker's routes. D1 is opt-in (`d1: true`), and Cloudflare grants it
+  account-wide, since it has no per-database scope. voidflow grants no KV or
+  R2 of its own: KV has no per-namespace scope, and per-bucket R2 grants
+  aren't supported yet. A Custom Domain that the zone grant can't cover gets
+  account-wide Workers Scripts Write, recorded as a `fallback` and reported
+  on every plan.
 - **Try before you trust.** `voidflow try tokens <env> -- <command>` runs a
   command with a throwaway token scoped like that env's, then deletes it.
 
