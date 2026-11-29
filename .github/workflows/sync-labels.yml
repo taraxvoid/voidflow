@@ -18,4 +18,4 @@ jobs:
     permissions:
       contents: read
       issues: write
-    uses: taraxvoid/rookery/.github/workflows/sync-labels-reusable.yml@221841ecd4547361377c62dd6ea2fc0c10d78f33 # main
+    uses: taraxvoid/rookery/.github/workflows/sync-labels-reusable.yml@1b95016daf64c98a54066ba179135acc1474a309 # v0.4.0
