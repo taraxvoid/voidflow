@@ -219,7 +219,14 @@ describe('tool-release.yml npm-publish: false releases without npm', () => {
     })
 
     test('gates the publish job, and only the publish job', () => {
-        expect(wf.jobs.publish.if).toContain('inputs.npm-publish')
+        // A plain && term: `!inputs.npm-publish` or an `||` would let
+        // npm-publish: false still reach the publish job.
+        // Parenthesised groups are other terms' business; strip them first.
+        const top = (wf.jobs.publish.if as string).replace(/\([^()]*\)/g, '()')
+        expect(top).not.toContain('||')
+        expect(top.split('&&').map((t) => t.trim())).toContain(
+            'inputs.npm-publish',
+        )
         for (const [name, job] of Object.entries<any>(wf.jobs))
             if (name !== 'publish')
                 expect(String(job.if ?? '')).not.toContain('npm-publish')

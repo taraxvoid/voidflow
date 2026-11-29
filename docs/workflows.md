@@ -244,7 +244,9 @@ jobs:
       npm-publish: false
     secrets:
       release-bot-private-key: ${{ secrets.RELEASE_BOT_APP_PRIVATE_KEY }}
-``` voidflow's own release
+```
+
+voidflow's own release
 (`release-please.yml`) still runs separately: it also publishes to JSR and an
 unscoped mirror and back-merges `main` into `next`.
 
