@@ -42,7 +42,7 @@ Every preset, flag, skip name, file and setting `init` handles, and how to try a
 - **Files:** `lefthook`, `mise`, `renovate`, `bunfig`, `biome`, `gitignore`,
   `ci`, `codeowners`, `config`, `drift`, `zizmor`, `tsconfig` (tool), `playwright` and
   `unlighthouse` (site), `package`, `security` (with `--enable-pvr`), `agentic`
-  (with `--enable-agentic`), `actions-lock` and `actions-relock` (with
+  and `sync-labels` (with `--enable-agentic`), `actions-lock` and `actions-relock` (with
   `--enable-actions-lock` / `--enable-actions-relock`)
 - **Settings:** `pr-policy`, `issue-policy`, `dependabot-alerts`,
   `dependabot-security-updates`, `secret-scanning`, `codeql`, `pvr`, `ai-scan`,
@@ -162,7 +162,13 @@ with push protection, and CodeQL default setup. Opt-ins are never turned off.
 - `--enable-agentic` adds: allow auto-merge, always suggest updating PR
   branches, delete head branches on merge, a read-only workflow token with
   Actions unable to approve PRs, and the `low-risk` and `needs-you`
-  labels.
+  labels. From the first push to main on, `.github/workflows/sync-labels.yml`
+  keeps rookery's whole shared label set
+  ([CONVENTIONS.md](https://github.com/taraxvoid/rookery/blob/main/CONVENTIONS.md#labels))
+  in sync, at the rookery commit voidflow pins; the two labels init creates
+  are the stopgap until that first run. A label voidflow used to create under
+  an old name (`deps:low-risk`, `deps:needs-you`) is renamed in place, so
+  issues and PRs keep it.
 - `--enable-actions-relock` adds the `relock-actions` label.
 - Settings with no API (Dependabot malware alerts, the AI previews, the
   `COPILOT_GITHUB_TOKEN` secret) are printed as manual steps with a link.

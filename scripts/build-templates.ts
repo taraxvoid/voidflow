@@ -278,6 +278,23 @@ function lockPins(root: string) {
 
 type LockPins = ReturnType<typeof lockPins>
 
+/**
+ * rookery's label sync caller, as voidflow runs it on itself: Renovate bumps
+ * the rookery pin here, and every repo init sets up gets the same one. A
+ * commit SHA, since reusable workflows are outside actions.lock and callers'
+ * zizmor policy wants a hash on anything that isn't voidflow's.
+ */
+function syncLabels(root: string): string {
+    const text = read(root, '.github/workflows/sync-labels.yml')
+    need(
+        /^\s+uses: taraxvoid\/rookery\/\.github\/workflows\/sync-labels-reusable\.yml@[0-9a-f]{40} # \S+$/m.exec(
+            text,
+        )?.[0],
+        'sync-labels.yml rookery pin (@<sha> # <ref>)',
+    )
+    return text
+}
+
 const versionLine = (v: string) =>
     `VERSION: ${v} # renovate: datasource=github-releases depName=github/gh-actions-lock`
 
@@ -523,6 +540,7 @@ export default { kind: '{{kind}}' } satisfies VoidflowConfig
     t.set('common/verify-lockfile.yml', verifyLockfile(pins))
     t.set('common/relock-actions.yml', relockActions(pins))
     t.set('common/voidflow-drift.yml', voidflowDrift)
+    t.set('common/sync-labels.yml', syncLabels(root))
     // zizmor (run by site-ci/tool-ci on the caller's .github) requires hash
     // pins by default, which fails on init's tag-pinned voidflow refs and, with
     // actions.lock, on every action. Same policy as .github/zizmor.yml here.
