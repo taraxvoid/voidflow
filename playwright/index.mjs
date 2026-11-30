@@ -51,6 +51,9 @@ export function definePreviewConfig({
     // Chromium aborts: its parent registers a Mach rendezvous name, which the
     // profile never allows. --single-process skips that handshake. Not used in
     // CI or outside the sandbox, where multi-process Chromium works.
+    // A single-process browser survives only one BrowserContext: creating a
+    // second one or closing the first kills it. reuseContext keeps one context
+    // per worker and resets its state between tests, so every test runs.
     const sandboxed = !process.env.CI && process.env.SANDBOX_RUNTIME === '1'
 
     return {
@@ -60,7 +63,10 @@ export function definePreviewConfig({
         use: {
             baseURL,
             serviceWorkers: 'block',
-            ...(sandboxed && { launchOptions: { args: ['--single-process'] } }),
+            ...(sandboxed && {
+                launchOptions: { args: ['--single-process'] },
+                reuseContext: true,
+            }),
         },
         // Set PLAYWRIGHT_BASE_URL to test a deployed site or preview instead.
         webServer: external

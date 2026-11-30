@@ -67,7 +67,13 @@ export default definePreviewConfig({ ciPort: 4141 })
 Inside the Claude Code sandbox (`SANDBOX_RUNTIME=1`, outside CI) the config
 launches Chromium with `--single-process`. The sandbox profile never allows the
 Mach name Chromium registers for its child processes, so normal launches abort
-with `bootstrap_check_in ... Permission denied (1100)`.
+with `bootstrap_check_in ... Permission denied (1100)`. A single-process
+browser survives only one browser context, so the config also sets
+`reuseContext`: each worker keeps one context and Playwright resets it between
+tests. `test.use()` options Playwright can apply to a live context (such as
+`colorScheme`) work. A test that needs a new context still crashes the browser
+in the sandbox: `test.use()` with options like `isMobile`, its own
+`browser.newContext()`, or video recording.
 
 **Biome** (v2) - 4-space indent, width 80, single quotes, `recommended` rules.
 Markdown and YAML formatting and linting are off (Biome 2.6 rewrites
