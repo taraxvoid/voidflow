@@ -53,7 +53,7 @@ npx @taraxvoid/voidflow@<version> apply tokens --rotate  # the same bin under No
 ```
 
 **Playwright** - for Astro sites testing against `astro preview`. Needs
-`@playwright/test`. Options: `ciPort` (required in CI), `runner` (`bun`),
+`@playwright/test` 1.62 or later. Options: `ciPort` (required in CI), `runner` (`bun`),
 `timeout` (`30000`), `projects` (Pixel 7, Desktop Chrome), `testDir`
 (`./test/e2e`). Skips `webServer` when `PLAYWRIGHT_BASE_URL` is set.
 
@@ -69,8 +69,10 @@ launches Chromium with `--single-process`. The sandbox profile never allows the
 Mach name Chromium registers for its child processes, so normal launches abort
 with `bootstrap_check_in ... Permission denied (1100)`. A single-process
 browser survives only one browser context, so the config also sets
-`reuseContext`: each worker keeps one context and Playwright resets it between
-tests. `test.use()` options Playwright can apply to a live context (such as
+`reuseContext` (Playwright 1.62+): each worker keeps one context and
+Playwright resets most of its state between tests. The reset is best-effort:
+granted permissions, history and `window.name` can carry over, so tests must
+not rely on them being cleared. `test.use()` options Playwright can apply to a live context (such as
 `colorScheme`) work. A test that needs a new context still crashes the browser
 in the sandbox: `test.use()` with options like `isMobile`, its own
 `browser.newContext()`, or video recording.

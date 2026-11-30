@@ -17,7 +17,7 @@
         "typescript": "7.0.2",
       },
       "peerDependencies": {
-        "@playwright/test": ">=1.40",
+        "@playwright/test": ">=1.62",
       },
       "optionalPeers": [
         "@playwright/test",
