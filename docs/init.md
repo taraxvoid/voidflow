@@ -22,7 +22,7 @@ Every preset, flag, skip name, file and setting `init` handles, and how to try a
 |---|---|
 | `--kind tool\|site` | which starter files to write; required except with `--preset settings`, or `--preset rulesets` in a repo with a `voidflow.config.ts` |
 | `--skip <name>` | leave one file or setting out (repeatable, [names below](#skip-names)) |
-| `--only <name>` | do just this file or setting and skip the rest (repeatable, same [names](#skip-names)). Cannot be combined with `--skip`, and is not recorded in `voidflow.config.ts` |
+| `--only <name>` | do just this file or setting and skip the rest (repeatable, same [names](#skip-names)). An opt-in's name (`pvr`, `ai-scan`, `agentic`, `actions-lock`, `actions-relock`) also turns it on with all its files and settings, plus the base files it changes (`zizmor` for `actions-lock`, `renovate` for `agentic` at the gate stage): `--only pvr` is `--enable-pvr` with just the `pvr` setting and `SECURITY.md`. A `--preset` still limits the halves that run, so `--only pvr --preset files` writes `SECURITY.md` but leaves the setting. Cannot be combined with `--skip`. The selection itself is not recorded in `voidflow.config.ts`; an opt-in it turns on is, when the file exists |
 | `--enable-pvr` | opt in: private vulnerability reporting, and a `SECURITY.md` pointing at it |
 | `--enable-ai-scan` | opt in: AI Scan for pull requests and for the repository (`repository_scan`, preview) |
 | `--enable-agentic` | opt in, experimental: [deps-review](agentic.md#deps-review) and the repo settings and labels it relies on. The `COPILOT_GITHUB_TOKEN` secret is a manual step: add it as an Actions secret and again as a Dependabot secret, since runs Dependabot triggers only see Dependabot secrets |
@@ -54,7 +54,14 @@ Every preset, flag, skip name, file and setting `init` handles, and how to try a
 
 The `--enable-*` groups and the settings you skip are recorded in
 `voidflow.config.ts` (`settings`), so `voidflow check` keeps covering them; see
-[docs/config.md](config.md#settings).
+[docs/config.md](config.md#settings). A config edited by hand is changed by
+insertion only: init adds the new names to `settings.enable` or
+`settings.skip` (or a `settings` key) and keeps every existing line,
+comments included. When the file is not a plain `export default { ... }`
+object with string-literal lists (a spread, settings built in code, a
+one-line object), it is left alone and init prints what to add instead.
+`--only <opt-in>` records the opt-in in an existing config the same way, but
+never creates one.
 
 ## Files
 
@@ -71,7 +78,7 @@ on `main`), and `tsconfig.json`
 `.gitignore` and `package.json` are merged: missing lines, scripts and
 devDependencies are added and the rest kept. `voidflow.config.ts` and
 `.gitleaks.toml` belong to the repo: an existing one is kept as it is unless
-`--force`, and carries no version comment.
+`--force` (bar the settings insert above), and carries no version comment.
 
 If any other file exists with different content, or `package.json` has a
 script with a different value, `init` lists them, writes no files and exits 1;

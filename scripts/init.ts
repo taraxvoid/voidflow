@@ -12,7 +12,7 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { toFleet, type VoidflowConfig } from '../config/index.ts'
-import { enabledGroups } from '../config/settings.ts'
+import { enabledGroups, GROUPS, SETTING_GROUPS } from '../config/settings.ts'
 import {
     credentialNotes,
     defaultGhActionsLock,
@@ -106,7 +106,8 @@ const usage = (prog: string) => `usage: ${prog} --kind tool|site [flags] [dir]
   --kind tool|site        required, except with --preset settings (it writes no files)
   --preset <name>         ${Object.keys(PRESETS).join('|')}(default full)
   --skip <name>           leave this file or setting out (repeatable, names below)
-  --only <name>           do just this file or setting, skipping the rest (repeatable, names below; not with --skip)
+  --only <name>           do just this file or setting, skipping the rest (repeatable, names below; not with --skip);
+                          an opt-in's name (pvr, ai-scan, agentic, actions-lock, actions-relock) also turns it on, with all its files and settings
   --enable-pvr            opt in: private vulnerability reporting and SECURITY.md
   --enable-ai-scan        opt in: AI Scan for pull requests and the repository
   --enable-agentic        opt in (experimental): deps-review, its caller workflow, rookery's label sync, PR template and agent-task issue form, and the repo settings and labels it relies on
@@ -244,6 +245,13 @@ async function isWorkTree(dir: string): Promise<boolean> {
     }
 }
 
+/** The values `added` (`path + value` entries) adds to `path`. */
+const addedTo = (path: string, added: string[]) =>
+    added.flatMap((a) => {
+        const [p, v] = a.split(' + ')
+        return p === path && v ? [v] : []
+    })
+
 /** `prog` names the command in the --help usage; `deps` are for tests. */
 export async function main(
     argv: string[],
@@ -291,12 +299,33 @@ export async function main(
     }
     if (values.only.length > 0 && values.skip.length > 0)
         fail('--only and --skip cannot be combined', prog)
+    // An opt-in group named in --only turns it on and selects all of it:
+    // `--only pvr` is `--enable-pvr` with its setting and SECURITY.md. An
+    // existing voidflow.config.ts is selected too, so it records the opt-in;
+    // --only never creates one.
+    const only = new Set(values.only)
+    const onlyGroups = enabledGroups(GROUPS.filter((g) => only.has(g)))
+    for (const g of onlyGroups) {
+        values[`enable-${g}`] = true
+        for (const i of FILE_ITEMS) if (i.optIn === g) only.add(i.name)
+        for (const [name, group] of Object.entries(SETTING_GROUPS))
+            if (group === g) only.add(name)
+    }
+    // Base files whose content an opt-in changes come along: the lock picks
+    // zizmor's policy (gh actions-lock writes tag refs it must accept), and
+    // the agentic gate adds Renovate's automerge.
+    if (onlyGroups.has('actions-lock')) only.add('zizmor')
+    if (onlyGroups.has('agentic') && values['agentic-stage'] === 'gate')
+        only.add('renovate')
+    if (
+        onlyGroups.size > 0 &&
+        existsSync(join(resolve(positionals[0] ?? '.'), CONFIG_FILE))
+    )
+        only.add('config')
     // --only is a one-run selection: it skips every other name but, unlike
     // --skip, is never recorded in voidflow.config.ts (values.skip is).
     const skipNames =
-        values.only.length > 0
-            ? valid.filter((n) => !values.only.includes(n))
-            : values.skip
+        only.size > 0 ? valid.filter((n) => !only.has(n)) : values.skip
 
     const dir = resolve(positionals[0] ?? '.')
     if (!(await isWorkTree(dir)))
@@ -478,6 +507,10 @@ export async function main(
                 existingConfig && merged.added.length > 0
                     ? merged.added.join(', ')
                     : undefined,
+            configAdd: {
+                enable: addedTo('settings.enable', merged.added),
+                skip: addedTo('settings.skip', merged.added),
+            },
             configBefore: existingConfig,
         }
         const scope = enableActionsLock

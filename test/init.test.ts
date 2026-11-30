@@ -282,7 +282,40 @@ describe('voidflow init', () => {
         expect(again.out).toMatch(/unchanged\s+config/)
     })
 
-    test('a config edited by hand is never rewritten; the settings to add are notes', async () => {
+    test('a config edited by hand gets the settings inserted, nothing else changed', async () => {
+        const dir = repo()
+        const file = join(dir, 'voidflow.config.ts')
+        const mine =
+            "// mine\nexport default {\n    kind: 'tool',\n    // CI job names\n    rulesets: { checks: ['ci'] },\n}\n"
+        writeFileSync(file, mine)
+        const r = await run(['--kind', 'tool', '--enable-pvr', dir])
+        expect(r.code).toBe(0)
+        expect(r.out).toMatch(/merge\s+config\s+.*settings\.enable \+ pvr/)
+        expect(r.out).not.toContain("add 'pvr'")
+        expect(readFileSync(file, 'utf8')).toBe(
+            mine.replace('\n}', "\n    settings: { enable: ['pvr'] },\n}"),
+        )
+        const { default: cfg } = await import(`${file}?v=2`)
+        expect(cfg.settings).toEqual({ enable: ['pvr'] })
+    })
+
+    test('--only <opt-in> records it in an existing config, and never creates one', async () => {
+        const dir = repo()
+        const file = join(dir, 'voidflow.config.ts')
+        const r = await run(['--kind', 'tool', '--only', 'pvr', dir])
+        expect(r.code).toBe(0)
+        expect(existsSync(file)).toBe(false)
+
+        writeFileSync(file, "export default {\n    kind: 'tool',\n}\n")
+        writeFileSync(join(dir, 'mise.toml'), '[tools]\n')
+        const again = await run(['--kind', 'tool', '--only', 'pvr', dir])
+        expect(again.code).toBe(0)
+        expect(readFileSync(file, 'utf8')).toBe(
+            "export default {\n    kind: 'tool',\n    settings: { enable: ['pvr'] },\n}\n",
+        )
+    })
+
+    test('a config edited by hand that cannot take an insert is kept; the settings to add are notes', async () => {
         const dir = repo()
         const file = join(dir, 'voidflow.config.ts')
         const mine =
@@ -351,6 +384,18 @@ describe('voidflow init', () => {
         expect(existsSync(join(dir, 'lefthook.yml'))).toBe(false)
         expect(readFileSync(join(dir, 'mise.toml'), 'utf8')).toBe('[tools]\n')
         expect(f.writes.length).toBeGreaterThan(0)
+    })
+
+    test('--only pvr turns PVR on: its setting and SECURITY.md, nothing else', async () => {
+        const dir = repo()
+        const f = fakeGh()
+        const r = await run(['--kind', 'tool', '--only', 'pvr', dir], f.gh)
+        expect(r.code).toBe(0)
+        expect(existsSync(join(dir, 'SECURITY.md'))).toBe(true)
+        expect(existsSync(join(dir, 'mise.toml'))).toBe(false)
+        expect(f.writes).toEqual([
+            'PUT repos/o/r/private-vulnerability-reporting',
+        ])
     })
 
     test('the config retry after a conflict keeps the opt-ins and lists the skips', async () => {

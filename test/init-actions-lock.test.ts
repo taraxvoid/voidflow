@@ -603,6 +603,41 @@ describe('voidflow init --enable-actions-relock', () => {
         expect(r.out).not.toContain('relock')
     })
 
+    test('--only actions-lock turns the opt-in on and leaves conflicts alone', async () => {
+        repo()
+        writeFileSync(join(dir, 'mise.toml'), '[tools]\n')
+        const r = await run(
+            ['--kind', 'tool', '--only', 'actions-lock', '--apply'],
+            okLock,
+        )
+        expect(r.code).toBe(0)
+        expect(r.calls).toEqual([[]])
+        expect(r.out).toMatch(/create\s+actions-lock/)
+        expect(r.out).not.toContain('conflict')
+        expect(
+            existsSync(join(dir, '.github/workflows/verify-lockfile.yml')),
+        ).toBe(true)
+        // The lock's zizmor policy comes along; the rest does not.
+        expect(readFileSync(join(dir, '.github/zizmor.yml'), 'utf8')).toContain(
+            "'*': ref-pin",
+        )
+        expect(r.out).toMatch(/create\s+zizmor/)
+        expect(existsSync(join(dir, 'lefthook.yml'))).toBe(false)
+    })
+
+    test('--only actions-relock brings verify along', async () => {
+        repo()
+        const r = await run(
+            ['--kind', 'tool', '--preset', 'files', '--only', 'actions-relock'],
+            okLock,
+        )
+        expect(r.code).toBe(0)
+        expect(r.out).toMatch(/would create\s+actions-lock/)
+        expect(r.out).toMatch(/would create\s+actions-relock/)
+        expect(r.out).toMatch(/would-apply\s+actions-lock\s+gh actions-lock$/m)
+        expect(r.out).not.toMatch(/\blefthook\b/)
+    })
+
     test('a lock failure exits 1', async () => {
         repo()
         const r = await run(
