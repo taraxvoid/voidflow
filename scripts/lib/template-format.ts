@@ -10,6 +10,8 @@ export const TEMPLATE_PLACEHOLDERS = [
     '{{cron_minute}}',
     '{{repo}}',
     '{{owner}}',
+    '{{migrate_d1}}',
+    '{{deploy_command}}',
 ] as const
 
 /**

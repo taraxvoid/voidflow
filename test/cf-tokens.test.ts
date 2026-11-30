@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import {
+    accountVarChange,
     checkRepos,
     D1_WRITE,
     expiresOn,
@@ -297,6 +298,20 @@ describe('plan', () => {
             'old',
             'new',
         ])
+    })
+})
+
+describe('account variable', () => {
+    const acct = 'a'.repeat(32)
+    test('an unset or empty variable needs setting', () => {
+        expect(accountVarChange(undefined, acct)).toBe('not set')
+        expect(accountVarChange('', acct)).toBe('not set')
+    })
+    test('the repo account is no change; another one names it', () => {
+        expect(accountVarChange(acct, acct)).toBeNull()
+        expect(accountVarChange('b'.repeat(32), acct)).toBe(
+            `is ${'b'.repeat(32)}`,
+        )
     })
 })
 

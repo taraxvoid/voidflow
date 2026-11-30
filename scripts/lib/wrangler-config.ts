@@ -1,3 +1,5 @@
+import { existsSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import {
     type ParseError,
     parse as parseJsonc,
@@ -22,4 +24,63 @@ export function parseWranglerConfig(path: string, text: string): unknown {
         )
     }
     return value
+}
+
+/** The wrangler config files at a repo's root, in the order wrangler picks them. */
+export const WRANGLER_FILES = [
+    'wrangler.jsonc',
+    'wrangler.json',
+    'wrangler.toml',
+] as const
+
+/**
+ * The first wrangler config at `dir`'s root, parsed; null when there is none,
+ * or it does not parse to an object (the token plan reports that later).
+ */
+export function readRootWrangler(dir: string): Record<string, unknown> | null {
+    for (const file of WRANGLER_FILES) {
+        const path = join(dir, file)
+        if (!existsSync(path)) continue
+        try {
+            const v = parseWranglerConfig(path, readFileSync(path, 'utf8'))
+            return typeof v === 'object' && v !== null && !Array.isArray(v)
+                ? (v as Record<string, unknown>)
+                : null
+        } catch {
+            return null
+        }
+    }
+    return null
+}
+
+const isObject = (v: unknown): v is Record<string, unknown> =>
+    typeof v === 'object' && v !== null && !Array.isArray(v)
+
+/**
+ * The prod Worker in a wrangler config, as the token plan resolves env
+ * `prod`: the `env.prod` block when there is one (`viaEnv`, so a deploy
+ * needs `--env prod`), else the top level. Bindings do not inherit into an
+ * env block, so `config` is the block alone; `account` falls back to the top
+ * level, as wrangler's does.
+ */
+export function prodWorker(wrangler: Record<string, unknown> | null): {
+    config: Record<string, unknown>
+    viaEnv: boolean
+    account: string | undefined
+} | null {
+    if (wrangler === null) return null
+    const env = isObject(wrangler.env) ? wrangler.env.prod : undefined
+    const block = isObject(env) ? env : null
+    const account = block?.account_id ?? wrangler.account_id
+    return {
+        config: block ?? wrangler,
+        viaEnv: block !== null,
+        account: typeof account === 'string' ? account : undefined,
+    }
+}
+
+/** Whether the prod Worker (see prodWorker) binds a D1 database. */
+export function bindsD1(wrangler: Record<string, unknown> | null): boolean {
+    const d1 = prodWorker(wrangler)?.config.d1_databases
+    return Array.isArray(d1) && d1.length > 0
 }

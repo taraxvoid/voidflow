@@ -149,7 +149,97 @@ jobs:
     uses: taraxvoid/voidflow/.github/workflows/voidflow-drift.yml@{{sha}} # v{{version}}
 `
 
-const siteCi = `name: CI
+type DeployPins = { checkout: string; mise: string }
+
+/**
+ * A third-party action's pin as voidflow's own actions.lock records it,
+ * `<owner/repo>@<sha> # <tag>`: the shape a caller's zizmor policy wants for
+ * anything that isn't voidflow's. Renovate bumps the lock here, so callers
+ * start on the commit voidflow runs. With several locked versions, the last
+ * (newest, as the lock sorts them) wins.
+ */
+export function lockedPin(lock: string, action: string): string {
+    const lines = lock.split('\n').map((l) => l.trim())
+    const head = `'${action}@v`
+    let found: string | undefined
+    lines.forEach((line, i) => {
+        if (!line.startsWith(head) || !line.endsWith("':")) return
+        const tag = line.slice(head.length - 1, -2)
+        const commitLine = lines[i + 2] ?? ''
+        const prefix = "commit: 'sha1-"
+        const commit = commitLine.slice(prefix.length, -1)
+        const isSha =
+            commit.length === 40 &&
+            [...commit].every((c) => '0123456789abcdef'.includes(c))
+        if (
+            commitLine.startsWith(prefix) &&
+            commitLine.endsWith("'") &&
+            isSha &&
+            lines[i + 1] === `ref: '${tag}'`
+        )
+            found = `${action}@${commit} # ${tag}`
+    })
+    if (!found)
+        throw new Error(`build-templates: ${action} not in actions.lock`)
+    return found
+}
+
+/**
+ * The prod deploy job a site's caller runs after validate on pushes to main.
+ * It stays skipped until `voidflow apply tokens` sets the
+ * CLOUDFLARE_ACCOUNT_ID variable (with the token secret), so a fresh repo's
+ * CI is green before Cloudflare is set up.
+ */
+const siteDeployJob = (pins: DeployPins) => `
+  # Deploys main to prod once Cloudflare is set up: add the cloudflare section
+  # to voidflow.config.ts and run \`voidflow apply tokens\`, which sets the
+  # CLOUDFLARE_API_TOKEN secret (environment prod) and the CLOUDFLARE_ACCOUNT_ID
+  # variable. Skipped until then. Steps:
+  # https://github.com/taraxvoid/voidflow/blob/main/docs/init.md#deploys
+  deploy:
+    name: Deploy [prod]
+    needs: validate
+    # Never from a fork or a PR.
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.CLOUDFLARE_ACCOUNT_ID != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: prod
+    concurrency:
+      group: deploy-prod
+      cancel-in-progress: false
+    permissions:
+      contents: read
+    steps:
+      - uses: ${pins.checkout}
+        with:
+          persist-credentials: false
+
+      - uses: ${pins.mise}
+
+      - uses: taraxvoid/voidflow/actions/bun-install@{{sha}} # v{{version}}
+
+      # The deploy action leaves the build to this job (Astro writes the
+      # Worker's real config into its build output).
+      - name: Build
+        run: if jq -e '.scripts.build' package.json >/dev/null; then bun run build; fi
+
+      # migrate-d1 runs \`bun run db:migrate:prod\` (a package.json script the
+      # repo adds) before the deploy, and needs D1 Write: \`d1: true\` on prod
+      # in voidflow.config.ts. init writes 'true' here when the prod Worker
+      # binds a D1 database, and \`--env prod\` below when wrangler has an
+      # env.prod block. This job runs Bun; switch it with site-ci's
+      # package-manager input.
+      - uses: taraxvoid/voidflow/actions/cloudflare-deploy@{{sha}} # v{{version}}
+        with:
+          env: prod
+          cloudflare-api-token: \${{ secrets.CLOUDFLARE_API_TOKEN }}
+          cloudflare-account-id: \${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          token-fallback: \${{ vars.CF_TOKEN_FALLBACK }}
+          migrate-d1: '{{migrate_d1}}'
+          command: {{deploy_command}}
+`
+
+const siteCi = (pins: DeployPins) => `name: CI
 on:
   push:
     branches: [main]
@@ -168,7 +258,7 @@ permissions:
 jobs:
   validate:
     uses: taraxvoid/voidflow/.github/workflows/site-ci.yml@{{sha}} # v{{version}}
-
+${siteDeployJob(pins)}
 ${sarifJob}`
 
 const agenticCaller = (gate: boolean) => `name: Agentic
@@ -198,6 +288,25 @@ ${
 `
         : ''
 }`
+
+/**
+ * The repo's gitleaks config: the default rules plus allowlists for values
+ * that are public by design. Repo-owned, so a repo adds its own entries.
+ */
+const gitleaksToml = `# gitleaks settings: CI and the pre-commit hook scan with gitleaks' default
+# rules and the allowlists below. Add allowlists for values that are public by
+# design; a one-off finding goes in .gitleaksignore (its fingerprint) instead.
+# https://github.com/gitleaks/gitleaks#configuration
+
+[extend]
+useDefault = true
+
+# PostHog project API keys are public: they ship in client code to send
+# events. Personal API keys (phx_) are secret and stay flagged.
+[[allowlists]]
+description = "PostHog project API keys (phc_)"
+regexes = ['''^phc_[A-Za-z0-9]+$''']
+`
 
 const lefthook = `remotes:
   - git_url: https://github.com/taraxvoid/voidflow
@@ -502,6 +611,7 @@ export function buildTemplates(root: string): Map<string, string> {
         }),
     )
     t.set('common/bunfig.toml', bunfig)
+    t.set('common/gitleaks.toml', gitleaksToml)
     const biomeConfig = (includes: string[]) =>
         json({
             $schema: `https://biomejs.dev/schemas/${biome}/schema.json`,
@@ -626,7 +736,14 @@ rules:
         }),
     )
 
-    t.set('site/ci.yml', siteCi)
+    const lock = read(root, '.github/workflows/actions.lock')
+    t.set(
+        'site/ci.yml',
+        siteCi({
+            checkout: lockedPin(lock, 'actions/checkout'),
+            mise: lockedPin(lock, 'jdx/mise-action'),
+        }),
+    )
     t.set(
         'site/playwright.config.js',
         `import { definePreviewConfig } from '@taraxvoid/voidflow/playwright'

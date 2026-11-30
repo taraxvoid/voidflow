@@ -64,6 +64,13 @@ export const FILE_ITEMS: FileItem[] = [
         kinds: BOTH,
     },
     {
+        name: 'gitleaks',
+        target: '.gitleaks.toml',
+        templates: ['common/gitleaks.toml'],
+        kinds: BOTH,
+        repoOwned: true,
+    },
+    {
         name: 'biome',
         target: 'biome.json',
         templates: ['{kind}/biome.json'],

@@ -41,6 +41,7 @@ const TOOL_TARGETS = [
     'mise.toml',
     'renovate.json',
     'bunfig.toml',
+    '.gitleaks.toml',
     'biome.json',
     '.gitignore',
     '.github/workflows/ci.yml',
