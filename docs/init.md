@@ -22,7 +22,7 @@ Every preset, flag, skip name, file and setting `init` handles, and how to try a
 |---|---|
 | `--kind tool\|site` | which starter files to write; required except with `--preset settings`, or `--preset rulesets` in a repo with a `voidflow.config.ts` |
 | `--skip <name>` | leave one file or setting out (repeatable, [names below](#skip-names)) |
-| `--only <name>` | do just this file or setting and skip the rest (repeatable, same [names](#skip-names)). Cannot be combined with `--skip`, and is not recorded in `voidflow.config.ts` |
+| `--only <name>` | do just this file or setting and skip the rest (repeatable, same [names](#skip-names)). An opt-in's name (`pvr`, `ai-scan`, `agentic`, `actions-lock`, `actions-relock`) also turns it on with all its files and settings: `--only pvr` is `--enable-pvr` with just the `pvr` setting and `SECURITY.md`. Cannot be combined with `--skip`, and is not recorded in `voidflow.config.ts` |
 | `--enable-pvr` | opt in: private vulnerability reporting, and a `SECURITY.md` pointing at it |
 | `--enable-ai-scan` | opt in: AI Scan for pull requests and for the repository (`repository_scan`, preview) |
 | `--enable-agentic` | opt in, experimental: [deps-review](agentic.md#deps-review) and the repo settings and labels it relies on. The `COPILOT_GITHUB_TOKEN` secret is a manual step: add it as an Actions secret and again as a Dependabot secret, since runs Dependabot triggers only see Dependabot secrets |

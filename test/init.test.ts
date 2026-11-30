@@ -353,6 +353,18 @@ describe('voidflow init', () => {
         expect(f.writes.length).toBeGreaterThan(0)
     })
 
+    test('--only pvr turns PVR on: its setting and SECURITY.md, nothing else', async () => {
+        const dir = repo()
+        const f = fakeGh()
+        const r = await run(['--kind', 'tool', '--only', 'pvr', dir], f.gh)
+        expect(r.code).toBe(0)
+        expect(existsSync(join(dir, 'SECURITY.md'))).toBe(true)
+        expect(existsSync(join(dir, 'mise.toml'))).toBe(false)
+        expect(f.writes).toEqual([
+            'PUT repos/o/r/private-vulnerability-reporting',
+        ])
+    })
+
     test('the config retry after a conflict keeps the opt-ins and lists the skips', async () => {
         const dir = repo()
         writeFileSync(join(dir, 'mise.toml'), '[tools]\n')
