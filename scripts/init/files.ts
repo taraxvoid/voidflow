@@ -14,6 +14,7 @@ import { basename, dirname, join, resolve } from 'node:path'
 import { packageRoot } from '../lib/package-root.ts'
 import { json } from '../lib/template-format.ts'
 import { scopeLockWorkflow } from './actions-lock.ts'
+import { addSettings, type SettingsAdd } from './config-edit.ts'
 import {
     type Kind,
     type RenderCtx,
@@ -284,6 +285,8 @@ type Selection = {
     lockPaths?: string[] | null
     /** What merging settings changes in an existing voidflow.config.ts; unset when nothing. */
     configChange?: string
+    /** The same change as values, for an insert-only edit of a hand-edited file. */
+    configAdd?: SettingsAdd
     /**
      * The existing voidflow.config.ts's data, before the merge: the file is
      * rewritten only when it is exactly what init would write for it.
@@ -479,6 +482,7 @@ function planRepoOwned(
     sel: Selection,
     change?: string,
     pristine?: string,
+    add?: SettingsAdd,
 ): Pick<FileAction, 'status' | 'content' | 'detail'> {
     if (!existsSync(path)) return { status: 'create', content }
     const existing = readFileSync(path, 'utf8')
@@ -486,6 +490,10 @@ function planRepoOwned(
     if (sel.force) return { status: 'overwrite', content }
     if (change && existing === pristine)
         return { status: 'merge', content, detail: change }
+    // Hand-edited: insert the additions, never rewriting what is there.
+    const added = change && add ? addSettings(existing, add) : null
+    if (change && added !== null && added !== existing)
+        return { status: 'merge', content: added, detail: change }
     if (change)
         return {
             status: 'unchanged',
@@ -565,6 +573,7 @@ export function planFiles(
                               config: sel.configBefore,
                           })[0]
                         : undefined,
+                    item.name === 'config' ? sel.configAdd : undefined,
                 ),
             })
             continue

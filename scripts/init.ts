@@ -245,6 +245,13 @@ async function isWorkTree(dir: string): Promise<boolean> {
     }
 }
 
+/** The values `added` (`path + value` entries) adds to `path`. */
+const addedTo = (path: string, added: string[]) =>
+    added.flatMap((a) => {
+        const [p, v] = a.split(' + ')
+        return p === path && v ? [v] : []
+    })
+
 /** `prog` names the command in the --help usage; `deps` are for tests. */
 export async function main(
     argv: string[],
@@ -293,14 +300,22 @@ export async function main(
     if (values.only.length > 0 && values.skip.length > 0)
         fail('--only and --skip cannot be combined', prog)
     // An opt-in group named in --only turns it on and selects all of it:
-    // `--only pvr` is `--enable-pvr` with its setting and SECURITY.md.
+    // `--only pvr` is `--enable-pvr` with its setting and SECURITY.md. An
+    // existing voidflow.config.ts is selected too, so it records the opt-in;
+    // --only never creates one.
     const only = new Set(values.only)
-    for (const g of enabledGroups(GROUPS.filter((g) => only.has(g)))) {
+    const onlyGroups = enabledGroups(GROUPS.filter((g) => only.has(g)))
+    for (const g of onlyGroups) {
         values[`enable-${g}`] = true
         for (const i of FILE_ITEMS) if (i.optIn === g) only.add(i.name)
         for (const [name, group] of Object.entries(SETTING_GROUPS))
             if (group === g) only.add(name)
     }
+    if (
+        onlyGroups.size > 0 &&
+        existsSync(join(resolve(positionals[0] ?? '.'), CONFIG_FILE))
+    )
+        only.add('config')
     // --only is a one-run selection: it skips every other name but, unlike
     // --skip, is never recorded in voidflow.config.ts (values.skip is).
     const skipNames =
@@ -486,6 +501,10 @@ export async function main(
                 existingConfig && merged.added.length > 0
                     ? merged.added.join(', ')
                     : undefined,
+            configAdd: {
+                enable: addedTo('settings.enable', merged.added),
+                skip: addedTo('settings.skip', merged.added),
+            },
             configBefore: existingConfig,
         }
         const scope = enableActionsLock
