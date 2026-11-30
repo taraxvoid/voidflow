@@ -165,10 +165,18 @@ export function lockedPin(lock: string, action: string): string {
     lines.forEach((line, i) => {
         if (!line.startsWith(head) || !line.endsWith("':")) return
         const tag = line.slice(head.length - 1, -2)
-        const commit = /^commit: 'sha1-([0-9a-f]{40})'$/.exec(
-            lines[i + 2] ?? '',
-        )?.[1]
-        if (commit && lines[i + 1] === `ref: '${tag}'`)
+        const commitLine = lines[i + 2] ?? ''
+        const prefix = "commit: 'sha1-"
+        const commit = commitLine.slice(prefix.length, -1)
+        const isSha =
+            commit.length === 40 &&
+            [...commit].every((c) => '0123456789abcdef'.includes(c))
+        if (
+            commitLine.startsWith(prefix) &&
+            commitLine.endsWith("'") &&
+            isSha &&
+            lines[i + 1] === `ref: '${tag}'`
+        )
             found = `${action}@${commit} # ${tag}`
     })
     if (!found)

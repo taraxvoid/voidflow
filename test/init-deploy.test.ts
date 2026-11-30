@@ -40,9 +40,12 @@ describe('site ci.yml deploy job', () => {
         const names = (deploy.steps ?? []).map(
             (s) => (s as { name?: string }).name ?? s.uses,
         )
-        expect(names.indexOf('Build')).toBeLessThan(
-            names.findIndex((n) => n?.includes('/cloudflare-deploy@')),
+        const build = names.indexOf('Build')
+        const deployAt = names.findIndex((n) =>
+            n?.includes('/cloudflare-deploy@'),
         )
+        expect(build).toBeGreaterThanOrEqual(0)
+        expect(deployAt).toBeGreaterThan(build)
         const step = deploy.steps?.find((s) =>
             s.uses?.startsWith('taraxvoid/voidflow/actions/cloudflare-deploy@'),
         )
