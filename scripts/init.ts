@@ -311,6 +311,12 @@ export async function main(
         for (const [name, group] of Object.entries(SETTING_GROUPS))
             if (group === g) only.add(name)
     }
+    // Base files whose content an opt-in changes come along: the lock picks
+    // zizmor's policy (gh actions-lock writes tag refs it must accept), and
+    // the agentic gate adds Renovate's automerge.
+    if (onlyGroups.has('actions-lock')) only.add('zizmor')
+    if (onlyGroups.has('agentic') && values['agentic-stage'] === 'gate')
+        only.add('renovate')
     if (
         onlyGroups.size > 0 &&
         existsSync(join(resolve(positionals[0] ?? '.'), CONFIG_FILE))

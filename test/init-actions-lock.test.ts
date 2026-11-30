@@ -617,6 +617,11 @@ describe('voidflow init --enable-actions-relock', () => {
         expect(
             existsSync(join(dir, '.github/workflows/verify-lockfile.yml')),
         ).toBe(true)
+        // The lock's zizmor policy comes along; the rest does not.
+        expect(readFileSync(join(dir, '.github/zizmor.yml'), 'utf8')).toContain(
+            "'*': ref-pin",
+        )
+        expect(r.out).toMatch(/create\s+zizmor/)
         expect(existsSync(join(dir, 'lefthook.yml'))).toBe(false)
     })
 
