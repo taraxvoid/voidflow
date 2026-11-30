@@ -66,17 +66,25 @@ describe('definePreviewConfig in the Claude sandbox', () => {
         expect(use.launchOptions.args).toEqual(['--single-process'])
     })
 
+    test('reuses one context per worker', () => {
+        process.env.PLAYWRIGHT_TEST_PORT = '5123'
+        process.env.SANDBOX_RUNTIME = '1'
+        expect(definePreviewConfig().use.reuseContext).toBe(true)
+    })
+
     test('leaves launch options alone outside the sandbox', () => {
         process.env.PLAYWRIGHT_TEST_PORT = '5123'
-        expect(definePreviewConfig().use.launchOptions).toBeUndefined()
+        const { use } = definePreviewConfig()
+        expect(use.launchOptions).toBeUndefined()
+        expect(use.reuseContext).toBeUndefined()
     })
 
     test('never applies in CI', () => {
         process.env.CI = 'true'
         process.env.SANDBOX_RUNTIME = '1'
-        expect(
-            definePreviewConfig({ ciPort: 4141 }).use.launchOptions,
-        ).toBeUndefined()
+        const { use } = definePreviewConfig({ ciPort: 4141 })
+        expect(use.launchOptions).toBeUndefined()
+        expect(use.reuseContext).toBeUndefined()
     })
 })
 

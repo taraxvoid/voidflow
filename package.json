@@ -84,7 +84,7 @@
         "test": "bun test"
     },
     "peerDependencies": {
-        "@playwright/test": ">=1.40"
+        "@playwright/test": ">=1.62"
     },
     "peerDependenciesMeta": {
         "@playwright/test": {
