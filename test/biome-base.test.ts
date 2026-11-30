@@ -93,23 +93,14 @@ describe('biome/base.json', () => {
         expect(code).toBe(0)
     })
 
-    test('still formats YAML', () => {
-        const dir = site(extendsBase, { 'ci.yml': 'a:   1\nb:\n    - c\n' })
-        expect(check(dir, 'ci.yml').code).not.toBe(0)
-    })
+    test('leaves YAML alone (formatting and linting)', () => {
+        const messy = 'a:   1\nb:\n    - c\n'
+        const bare = site({}, { 'ci.yml': messy })
+        expect(check(bare, 'ci.yml').code).not.toBe(0)
 
-    test('does not lint YAML', () => {
-        // Formatting stays on; only the YAML lint rules are off.
-        const yml = 'true: 1\n'
-        const rules = {
-            linter: { rules: { nursery: { noYamlBooleanKeys: 'error' } } },
-        }
-        const bare = site(rules, { 'ci.yml': yml })
-        expect(check(bare, 'ci.yml').out).toContain('noYamlBooleanKeys')
-
-        const dir = site({ ...extendsBase, ...rules }, { 'ci.yml': yml })
+        const dir = site(extendsBase, { 'ci.yml': messy })
         const { code, out } = check(dir, 'ci.yml')
-        expect(out).not.toContain('lint/')
+        expect(out).not.toContain('Formatter')
         expect(code).toBe(0)
     })
 

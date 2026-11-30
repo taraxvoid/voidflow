@@ -66,15 +66,6 @@
     },
     "overrides": [
         {
-            "includes": ["**/*.yml", "**/*.yaml"],
-            "linter": {
-                "enabled": false
-            },
-            "formatter": {
-                "enabled": true
-            }
-        },
-        {
             "includes": ["**/*.astro"],
             "linter": {
                 "rules": {
