@@ -93,9 +93,17 @@ describe('biome/base.json', () => {
         expect(code).toBe(0)
     })
 
-    test('still formats YAML', () => {
-        const dir = site(extendsBase, { 'ci.yml': 'a:   1\nb:\n    - c\n' })
-        expect(check(dir, 'ci.yml').code).not.toBe(0)
+    test('leaves YAML alone (formatting and linting)', () => {
+        const messy = 'a:   1\nb:\n    - c\n'
+        for (const name of ['ci.yml', 'ci.yaml']) {
+            const bare = site({}, { [name]: messy })
+            expect(check(bare, name).code).not.toBe(0)
+
+            const dir = site(extendsBase, { [name]: messy })
+            const { code, out } = check(dir, name)
+            expect(out).not.toContain('Formatter')
+            expect(code).toBe(0)
+        }
     })
 
     test('a setting in the site overrides the base', () => {

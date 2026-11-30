@@ -70,13 +70,13 @@ Mach name Chromium registers for its child processes, so normal launches abort
 with `bootstrap_check_in ... Permission denied (1100)`.
 
 **Biome** (v2) - 4-space indent, width 80, single quotes, `recommended` rules.
-Markdown formatting and linting are off (Biome 2.6 rewrites release-please's
-`CHANGELOG.md` and fails every release PR); YAML is still formatted.
+Markdown and YAML formatting and linting are off (Biome 2.6 rewrites
+release-please's `CHANGELOG.md` and fails every release PR).
 Lists merge with the base; scalar values in your config win.
 
 ```json
 {
-  "$schema": "https://biomejs.dev/schemas/2.5.14/schema.json",
+  "$schema": "https://biomejs.dev/schemas/2.6.8/schema.json",
   "extends": ["@taraxvoid/voidflow/biome"],
   "files": {
     "includes": ["**", "!**/bun.lock", "!public/admin/**"]

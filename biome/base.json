@@ -45,6 +45,14 @@
             "enabled": false
         }
     },
+    "yaml": {
+        "formatter": {
+            "enabled": false
+        },
+        "linter": {
+            "enabled": false
+        }
+    },
     "css": {
         "linter": {
             "enabled": false
