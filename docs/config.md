@@ -62,6 +62,8 @@ sites ran a single `main`. They are deleted only with `--prune`.
 
 ## Cloudflare tokens
 
+Setting up a new site's deploys, in order: [Deploys](init.md#deploys).
+
 The `cloudflare` section lists the repo's scoped deploy tokens (see
 [`cloudflare/tokens.ts`](../cloudflare/tokens.ts) for every `envs` field), and
 names the variable holding the admin token:

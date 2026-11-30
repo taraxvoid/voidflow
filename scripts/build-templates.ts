@@ -266,6 +266,25 @@ ${
         : ''
 }`
 
+/**
+ * The repo's gitleaks config: the default rules plus allowlists for values
+ * that are public by design. Repo-owned, so a repo adds its own entries.
+ */
+const gitleaksToml = `# gitleaks settings: CI and the pre-commit hook scan with gitleaks' default
+# rules and the allowlists below. Add allowlists for values that are public by
+# design; a one-off finding goes in .gitleaksignore (its fingerprint) instead.
+# https://github.com/gitleaks/gitleaks#configuration
+
+[extend]
+useDefault = true
+
+# PostHog project API keys are public: they ship in client code to send
+# events. Personal API keys (phx_) are secret and stay flagged.
+[[allowlists]]
+description = "PostHog project API keys (phc_)"
+regexes = ['''^phc_[A-Za-z0-9]+$''']
+`
+
 const lefthook = `remotes:
   - git_url: https://github.com/taraxvoid/voidflow
     ref: v{{version}} # a tag, not a SHA
@@ -569,6 +588,7 @@ export function buildTemplates(root: string): Map<string, string> {
         }),
     )
     t.set('common/bunfig.toml', bunfig)
+    t.set('common/gitleaks.toml', gitleaksToml)
     const biomeConfig = (includes: string[]) =>
         json({
             $schema: `https://biomejs.dev/schemas/${biome}/schema.json`,

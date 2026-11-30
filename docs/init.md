@@ -39,9 +39,9 @@ Every preset, flag, skip name, file and setting `init` handles, and how to try a
 
 `--skip` and `--only` take any file or setting name; `init --help` lists them all.
 
-- **Files:** `lefthook`, `mise`, `renovate`, `bunfig`, `biome`, `gitignore`,
-  `ci`, `codeowners`, `config`, `drift`, `zizmor`, `tsconfig` (tool), `playwright` and
-  `unlighthouse` (site), `package`, `security` (with `--enable-pvr`), `agentic`,
+- **Files:** `lefthook`, `mise`, `renovate`, `bunfig`, `gitleaks`, `biome`, `gitignore`,
+  `ci`, `codeowners`, `config`, `drift`, `zizmor`, `tsconfig` (tool), `playwright`,
+  `fnox` and `unlighthouse` (site), `package`, `security` (with `--enable-pvr`), `agentic`,
   `sync-labels`, `pr-template` and `agent-task` (with `--enable-agentic`),
   `actions-lock` and `actions-relock` (with
   `--enable-actions-lock` / `--enable-actions-relock`)
@@ -58,18 +58,20 @@ The `--enable-*` groups and the settings you skip are recorded in
 
 ## Files
 
-`lefthook.yml`, `mise.toml`, `renovate.json`, `bunfig.toml`, `biome.json`,
+`lefthook.yml`, `mise.toml`, `renovate.json`, `bunfig.toml`,
+`.gitleaks.toml` (gitleaks' default rules plus an allowlist for values public
+by design, such as PostHog `phc_` project keys), `biome.json`,
 `.github/workflows/ci.yml` (the CI caller for the kind, pinned to the release
-tag, see [Pinning](../README.md#pinning)), `.github/zizmor.yml` (the policy
+tag, see [Pinning](../README.md#pinning); a site's also [deploys](#deploys)), `.github/zizmor.yml` (the policy
 that lets zizmor accept those tag refs), `.github/CODEOWNERS`, `voidflow.config.ts` (the repo's
 [per-repo config](config.md), holding only `kind`),
 `.github/workflows/voidflow-drift.yml` (the [drift check](config.md#reviewing-and-applying-a-change)
 on `main`), and `tsconfig.json`
 (tool) or `playwright.config.js` and `unlighthouse.config.ts` (site).
 `.gitignore` and `package.json` are merged: missing lines, scripts and
-devDependencies are added and the rest kept. `voidflow.config.ts` belongs to
-the repo: an existing one is kept as it is unless `--force`, and carries no
-version comment.
+devDependencies are added and the rest kept. `voidflow.config.ts` and
+`.gitleaks.toml` belong to the repo: an existing one is kept as it is unless
+`--force`, and carries no version comment.
 
 If any other file exists with different content, or `package.json` has a
 script with a different value, `init` lists them, writes no files and exits 1;
@@ -91,6 +93,62 @@ With `--enable-agentic`, `init` also installs deps-review with `gh aw add`
 (pinned to this version, needs the gh-aw extension) and writes
 `.github/workflows/agentic.yml`. Moving from `shadow` to `gate` merges both
 files, no `--force` needed.
+
+## Deploys
+
+A site's `ci.yml` has a `deploy` job: after `validate`, each push to `main`
+runs `wrangler deploy` for the top-level Worker in the repo's wrangler config,
+in the `prod` environment. It is skipped until the `CLOUDFLARE_ACCOUNT_ID`
+repo variable is set, so CI is green before Cloudflare is set up. `init`
+writes `migrate-d1: 'true'` (run `bun run db:migrate:prod` first) when the
+wrangler config binds a D1 database, and prints these steps under `next:`
+while `voidflow.config.ts` has no `cloudflare` section.
+
+1. **The Worker.** Commit a `wrangler.jsonc` (name, routes, bindings). If the
+   Worker has never been deployed, deploy it once with your own login
+   (`bunx wrangler deploy`): the token plan looks the Worker up and fails
+   without it.
+2. **The config.** Add a `cloudflare` section to `voidflow.config.ts` with
+   the account id (the dashboard URL, or `account_id` in wrangler) and one
+   env per deploy target. Set `d1: true` on `prod` when the deploy migrates
+   D1 (see [D1 migrations](../CONTRIBUTING.md#d1-migrations)):
+
+   ```ts
+   export default {
+       kind: 'site',
+       cloudflare: {
+           account: '0123456789abcdef0123456789abcdef',
+           envs: [{ env: 'prod', d1: true }],
+       },
+   } satisfies VoidflowConfig
+   ```
+
+   Add `{ env: 'preview', zones: [] }` only with a preview job (see
+   [First preview](../CONTRIBUTING.md#first-preview)).
+3. **The admin token.** Create a user-owned Cloudflare API token with the
+   permissions in [Cloudflare deploy tokens as code](../CONTRIBUTING.md#cloudflare-deploy-tokens-as-code)
+   and store it once with fnox (the `fnox.toml` init writes declares it):
+
+   ```sh
+   fnox set -k "voidflow-cf-token-admin:<owner/name>" CF_TOKEN_ADMIN
+   ```
+
+   It mints deploy tokens, so it stays on your machine and never goes into
+   CI ([Keeping the admin token out of voidflow](config.md#keeping-the-admin-token-out-of-voidflow)).
+4. **The deploy token.** Plan, then apply:
+
+   ```sh
+   fnox proxy run -- bun run voidflow plan tokens
+   fnox proxy run -- bun run voidflow apply tokens
+   ```
+
+   `apply` mints a token scoped to the Worker and its zones, stores it as the
+   `CLOUDFLARE_API_TOKEN` secret of the `prod` environment (creating the
+   environment), and sets the `CLOUDFLARE_ACCOUNT_ID` variable. The next push
+   to `main` deploys.
+
+Tokens expire after 90 days; the drift workflow opens an issue before then,
+and `apply tokens` again rotates them.
 
 ## actions.lock
 
