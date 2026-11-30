@@ -8,7 +8,7 @@ runs with your repo's permissions, secrets and (for private repos) private logs.
 Copilot is the default engine; pass `--engine` to `gh aw add` for another.
 
 ```sh
-gh extension install github/gh-aw --pin v1.0.1
+gh extension install github/gh-aw --pin v1.2.2
 gh aw add taraxvoid/voidflow/agentic@vX.Y.Z   # pin a release, like the workflows
 gh aw compile && git add .github/workflows && git commit -m "ci: add voidflow agentic workflows"
 ```

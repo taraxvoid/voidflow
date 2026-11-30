@@ -19,6 +19,7 @@ import { packageRoot } from './lib/package-root.ts'
 export const ROOKERY_FILES = [
     '.github/PULL_REQUEST_TEMPLATE.md',
     '.github/ISSUE_TEMPLATE/agent-task.yml',
+    '.github/workflows/agent-dispatch.md',
 ] as const
 
 export const VENDOR_DIR = 'vendor/rookery'

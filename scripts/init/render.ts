@@ -100,6 +100,10 @@ export function withMarker(
     )
         return prefixed('# ')
     if (SLASH.has(ext)) return prefixed('// ')
+    // A gh-aw workflow must open with its frontmatter, and its body is the
+    // agent's prompt: the marker goes in as YAML comments.
+    if (ext === '.md' && content.startsWith('---\n'))
+        return `---\n${lines.map((l) => `# ${l}`).join('\n')}\n${content.slice(4)}`
     if (ext === '.md') return `<!--\n${lines.join('\n')}\n-->\n\n${content}`
     return content
 }
