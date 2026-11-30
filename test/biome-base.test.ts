@@ -98,6 +98,21 @@ describe('biome/base.json', () => {
         expect(check(dir, 'ci.yml').code).not.toBe(0)
     })
 
+    test('does not lint YAML', () => {
+        // Formatting stays on; only the YAML lint rules are off.
+        const yml = 'true: 1\n'
+        const rules = {
+            linter: { rules: { nursery: { noYamlBooleanKeys: 'error' } } },
+        }
+        const bare = site(rules, { 'ci.yml': yml })
+        expect(check(bare, 'ci.yml').out).toContain('noYamlBooleanKeys')
+
+        const dir = site({ ...extendsBase, ...rules }, { 'ci.yml': yml })
+        const { code, out } = check(dir, 'ci.yml')
+        expect(out).not.toContain('lint/')
+        expect(code).toBe(0)
+    })
+
     test('a setting in the site overrides the base', () => {
         const dir = site(
             {

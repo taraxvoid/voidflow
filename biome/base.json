@@ -45,6 +45,14 @@
             "enabled": false
         }
     },
+    "yaml": {
+        "formatter": {
+            "enabled": false
+        },
+        "linter": {
+            "enabled": false
+        }
+    },
     "css": {
         "linter": {
             "enabled": false
@@ -57,6 +65,15 @@
         }
     },
     "overrides": [
+        {
+            "includes": ["**/*.yml", "**/*.yaml"],
+            "linter": {
+                "enabled": false
+            },
+            "formatter": {
+                "enabled": true
+            }
+        },
         {
             "includes": ["**/*.astro"],
             "linter": {
