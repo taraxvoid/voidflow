@@ -705,11 +705,11 @@ export async function tokens(
     }
 
     /**
-     * Keep ACCOUNT_VAR (repo-wide) at the repo's account. The deploy job in
+     * Keep ACCOUNT_VAR (repo-wide) at prod's account. The deploy job in
      * the site caller reads it, and skips until it is set: a job-level `if`
      * cannot see environment variables, so it lives on the repo.
      */
-    async function syncAccountVar(repo: string, cfg: RepoConfig) {
+    async function syncAccountVar(repo: string, account: string) {
         let have: string | undefined
         try {
             have = (
@@ -718,11 +718,11 @@ export async function tokens(
         } catch (e) {
             if (!/not found|HTTP 404/i.test((e as Error).message)) throw e
         }
-        const why = accountVarChange(have, cfg.account)
+        const why = accountVarChange(have, account)
         if (why === null) return
         pending++
         console.log(
-            `~ set the ${ACCOUNT_VAR} variable to ${cfg.account} (${why}), for the deploy job`,
+            `~ set the ${ACCOUNT_VAR} variable to ${account} (${why}), for the deploy job`,
         )
         if (!apply) return
         await gh([
@@ -732,7 +732,7 @@ export async function tokens(
             '-R',
             repo,
             '--body',
-            cfg.account,
+            account,
         ])
         console.log('  set')
     }
@@ -807,11 +807,13 @@ export async function tokens(
             continue
         }
         let envsOk = true
+        let prodOk = false
         const known = new Map<string, string>()
         for (const env of cfg.envs) {
             try {
                 const expires = await run(repo, cfg, env, tokens)
                 if (expires) known.set(env.env, expires)
+                if (env.env === 'prod') prodOk = true
             } catch (e) {
                 envsOk = false
                 failed++
@@ -824,8 +826,12 @@ export async function tokens(
             failed++
             console.error(`  x ${EXPIRY_VAR}: ${(e as Error).message}`)
         }
+        // The deploy job deploys prod, so the variable that enables it follows
+        // prod's account, and only once prod's secret is in place.
+        const prod = cfg.envs.find((e) => e.env === 'prod')
         try {
-            await syncAccountVar(repo, cfg)
+            if (prod && prodOk)
+                await syncAccountVar(repo, envAccount(cfg, prod))
         } catch (e) {
             failed++
             console.error(`  x ${ACCOUNT_VAR}: ${(e as Error).message}`)

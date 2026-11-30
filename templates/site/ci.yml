@@ -45,9 +45,17 @@ jobs:
 
       - uses: taraxvoid/voidflow/actions/bun-install@{{sha}} # v{{version}}
 
-      # migrate-d1 runs `bun run db:migrate:prod` before the deploy and needs
-      # D1 Write: `d1: true` on prod in voidflow.config.ts. init writes 'true'
-      # here when the wrangler config binds a D1 database.
+      # The deploy action leaves the build to this job (Astro writes the
+      # Worker's real config into its build output).
+      - name: Build
+        run: if jq -e '.scripts.build' package.json >/dev/null; then bun run build; fi
+
+      # migrate-d1 runs `bun run db:migrate:prod` (a package.json script the
+      # repo adds) before the deploy, and needs D1 Write: `d1: true` on prod
+      # in voidflow.config.ts. init writes 'true' here when the prod Worker
+      # binds a D1 database, and `--env prod` below when wrangler has an
+      # env.prod block. This job runs Bun; switch it with site-ci's
+      # package-manager input.
       - uses: taraxvoid/voidflow/actions/cloudflare-deploy@{{sha}} # v{{version}}
         with:
           env: prod
@@ -55,7 +63,7 @@ jobs:
           cloudflare-account-id: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
           token-fallback: ${{ vars.CF_TOKEN_FALLBACK }}
           migrate-d1: '{{migrate_d1}}'
-          command: deploy
+          command: {{deploy_command}}
 
 # Uncomment to upload gitleaks/zizmor results to code scanning (public repos, or private with GitHub Code Security).
 #   sarif:

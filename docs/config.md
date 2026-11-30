@@ -223,7 +223,7 @@ voidflow apply rulesets     # make GitHub match the file
 voidflow plan settings      # the settings section, on top of the baseline
 voidflow apply settings     # turn on the settings that differ
 voidflow plan tokens        # the cloudflare section's tokens
-voidflow apply tokens       # create, update and rotate them; set each env's secret and CLOUDFLARE_ACCOUNT_ID
+voidflow apply tokens       # create, update and rotate them; set each env's secret and the repo's CLOUDFLARE_ACCOUNT_ID variable
 voidflow apply tokens --prune    # also delete `retire` tokens
 voidflow plan tokens --groups    # the live names of the permission groups used
 voidflow validate           # load and check the file, with no network calls

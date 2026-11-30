@@ -23,7 +23,7 @@ import {
 } from './init/actions-lock.ts'
 import { colorEnabled, type Paint, painter, statusStyle } from './init/color.ts'
 import { mergeSettings, withSettings } from './init/config-settings.ts'
-import { deploySteps } from './init/deploy-steps.ts'
+import { deployCtx, deploySteps } from './init/deploy-steps.ts'
 import {
     applyFiles,
     FILE_ITEMS,
@@ -57,7 +57,7 @@ import { parseOrExit } from './lib/args.ts'
 import { packageRoot } from './lib/package-root.ts'
 import { capture } from './lib/proc.ts'
 import { CONFIG_FILE, loadVoidflowConfig } from './lib/repo-config.ts'
-import { bindsD1, readRootWrangler } from './lib/wrangler-config.ts'
+import { readRootWrangler } from './lib/wrangler-config.ts'
 
 /**
  * Presets are data: each names the file items it selects and whether the
@@ -459,11 +459,7 @@ export async function main(
             actionsLock,
             owner: ownerHandle,
             config: withSettings(existingConfig ?? { kind }, merged.settings),
-            d1:
-                bindsD1(readRootWrangler(dir)) ||
-                (existingConfig?.cloudflare?.envs ?? []).some(
-                    (e) => e.env === 'prod' && e.d1 === true,
-                ),
+            ...deployCtx(dir, existingConfig),
         }
         const skip = new Set([
             ...skipNames,

@@ -97,17 +97,23 @@ files, no `--force` needed.
 ## Deploys
 
 A site's `ci.yml` has a `deploy` job: after `validate`, each push to `main`
-runs `wrangler deploy` for the top-level Worker in the repo's wrangler config,
-in the `prod` environment. It is skipped until the `CLOUDFLARE_ACCOUNT_ID`
-repo variable is set, so CI is green before Cloudflare is set up. `init`
-writes `migrate-d1: 'true'` (run `bun run db:migrate:prod` first) when the
-wrangler config binds a D1 database, and prints these steps under `next:`
-while `voidflow.config.ts` has no `cloudflare` section.
+builds (`bun run build`, when the repo has that script) and deploys the prod
+Worker, in the `prod` GitHub environment. The prod Worker is the wrangler
+config's `env.prod` block when it has one (the job then runs
+`wrangler deploy --env prod`), else its top level, the same Worker the
+`prod` token is scoped to. The job is skipped until the `CLOUDFLARE_ACCOUNT_ID`
+repository variable is set, so CI is green before Cloudflare is set up.
+
+When the prod Worker binds a D1 database, `init` writes `migrate-d1: 'true'`:
+the deploy runs `bun run db:migrate:prod` first, so add that script to
+`package.json` (for example `wrangler d1 migrations apply DB --remote`, with
+`--env prod` for an `env.prod` block). `init` prints these steps under
+`next:` while `voidflow.config.ts` has no `cloudflare` section.
 
 1. **The Worker.** Commit a `wrangler.jsonc` (name, routes, bindings). If the
    Worker has never been deployed, deploy it once with your own login
-   (`bunx wrangler deploy`): the token plan looks the Worker up and fails
-   without it.
+   (`bunx wrangler deploy`, plus `--env prod` for an `env.prod` block): the
+   token plan looks the Worker up and fails without it.
 2. **The config.** Add a `cloudflare` section to `voidflow.config.ts` with
    the account id (the dashboard URL, or `account_id` in wrangler) and one
    env per deploy target. Set `d1: true` on `prod` when the deploy migrates
@@ -142,10 +148,11 @@ while `voidflow.config.ts` has no `cloudflare` section.
    fnox proxy run -- bun run voidflow apply tokens
    ```
 
-   `apply` mints a token scoped to the Worker and its zones, stores it as the
-   `CLOUDFLARE_API_TOKEN` secret of the `prod` environment (creating the
-   environment), and sets the `CLOUDFLARE_ACCOUNT_ID` variable. The next push
-   to `main` deploys.
+   `apply` mints a token scoped to the Worker and its zones (with `d1: true`,
+   also D1 Write, which covers every D1 database in the account), stores it as
+   the `CLOUDFLARE_API_TOKEN` secret of the `prod` environment (creating the
+   environment), and then sets the `CLOUDFLARE_ACCOUNT_ID` repository variable
+   to prod's account. The next push to `main` deploys.
 
 Tokens expire after 90 days; the drift workflow opens an issue before then,
 and `apply tokens` again rotates them.

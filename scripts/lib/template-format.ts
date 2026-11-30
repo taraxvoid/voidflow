@@ -11,6 +11,7 @@ export const TEMPLATE_PLACEHOLDERS = [
     '{{repo}}',
     '{{owner}}',
     '{{migrate_d1}}',
+    '{{deploy_command}}',
 ] as const
 
 /**

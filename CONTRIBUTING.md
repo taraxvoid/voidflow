@@ -316,7 +316,8 @@ $vf plan tokens --groups      # live names of the permission group ids the confi
 repo variable, which the drift workflow reads without the admin token: a token
 due to rotate (or an env with no record) opens its drift issue, and running
 `apply tokens` here closes it on the next run. It also sets the
-`CLOUDFLARE_ACCOUNT_ID` repo variable to the section's `account`: the site
+`CLOUDFLARE_ACCOUNT_ID` repo variable to the `prod` env's account, once
+prod's secret is in place: the site
 caller's deploy job passes it to wrangler and is skipped while it is unset
 (a job-level `if` cannot read environment variables, so it is repo-wide).
 

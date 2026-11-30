@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { lockedPin } from '../scripts/build-templates.ts'
-import { deploySteps } from '../scripts/init/deploy-steps.ts'
+import { deployCtx, deploySteps } from '../scripts/init/deploy-steps.ts'
 import { type RenderCtx, render } from '../scripts/init/render.ts'
 import { bindsD1, readRootWrangler } from '../scripts/lib/wrangler-config.ts'
 
@@ -34,9 +34,15 @@ describe('site ci.yml deploy job', () => {
         const deploy = siteCi(ctx).jobs.deploy
         expect(deploy.needs).toBe('validate')
         expect(deploy.environment).toBe('prod')
-        expect(deploy.if).toContain("github.event_name == 'push'")
-        expect(deploy.if).toContain("github.ref == 'refs/heads/main'")
-        expect(deploy.if).toContain("vars.CLOUDFLARE_ACCOUNT_ID != ''")
+        expect(deploy.if).toBe(
+            "github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.CLOUDFLARE_ACCOUNT_ID != ''",
+        )
+        const names = (deploy.steps ?? []).map(
+            (s) => (s as { name?: string }).name ?? s.uses,
+        )
+        expect(names.indexOf('Build')).toBeLessThan(
+            names.findIndex((n) => n?.includes('/cloudflare-deploy@')),
+        )
         const step = deploy.steps?.find((s) =>
             s.uses?.startsWith('taraxvoid/voidflow/actions/cloudflare-deploy@'),
         )
@@ -47,10 +53,32 @@ describe('site ci.yml deploy job', () => {
         })
     })
 
-    test('migrates D1 when the repo binds a database', () => {
-        const deploy = siteCi({ ...ctx, d1: true }).jobs.deploy
+    test('a repo whose prod Worker binds D1 in env.prod migrates and deploys --env prod', () => {
+        const d = mkdtempSync(join(tmpdir(), 'vf-deploy-'))
+        writeFileSync(
+            join(d, 'wrangler.jsonc'),
+            '{ "name": "w", "env": { "prod": { "name": "w-prod", "d1_databases": [{ "binding": "DB" }] } } }\n',
+        )
+        const deploy = siteCi({ ...ctx, ...deployCtx(d, undefined) }).jobs
+            .deploy
         const step = deploy.steps?.find((s) => s.with?.['migrate-d1'])
-        expect(step?.with?.['migrate-d1']).toBe('true')
+        expect(step?.with).toMatchObject({
+            'migrate-d1': 'true',
+            command: 'deploy --env prod',
+        })
+    })
+
+    test("the config's prod d1 turns migrations on without a wrangler binding", () => {
+        const d = mkdtempSync(join(tmpdir(), 'vf-deploy-'))
+        expect(
+            deployCtx(d, {
+                kind: 'site',
+                cloudflare: {
+                    account: 'a'.repeat(32),
+                    envs: [{ env: 'prod', d1: true }],
+                },
+            }),
+        ).toEqual({ d1: true, deployCommand: 'deploy' })
     })
 
     test('third-party actions are SHA-pinned, voidflow ones follow the voidflow pin', () => {
@@ -133,6 +161,19 @@ describe('deploySteps', () => {
         expect(text).toContain('voidflow apply tokens')
         expect(text).toContain('docs/init.md#deploys')
         expect(text).not.toContain('add a wrangler.jsonc')
+    })
+
+    test("an env.prod block's account and D1 win, and the first deploy names --env prod", () => {
+        const text = deploySteps({
+            account_id: 'c'.repeat(32),
+            d1_databases: [{ binding: 'TOP' }],
+            env: { prod: { account_id: 'd'.repeat(32) } },
+        }).join('\n')
+        expect(text).toContain(
+            `account: '${'d'.repeat(32)}', envs: [{ env: 'prod' }]`,
+        )
+        expect(text).toContain('bunx wrangler deploy --env prod')
+        expect(text).not.toContain('db:migrate:prod')
     })
 
     test('placeholders without a wrangler config', () => {

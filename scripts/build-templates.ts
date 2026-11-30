@@ -159,14 +159,21 @@ type DeployPins = { checkout: string; mise: string }
  * (newest, as the lock sorts them) wins.
  */
 export function lockedPin(lock: string, action: string): string {
-    const esc = action.replace(/[/.-]/g, '\\$&')
-    const entry = new RegExp(
-        `^\\s+'${esc}@(v[^']+)':\\n\\s+ref: '[^']+'\\n\\s+commit: 'sha1-([0-9a-f]{40})'`,
-        'gm',
-    )
-    const last = [...lock.matchAll(entry)].at(-1)
-    if (!last) throw new Error(`build-templates: ${action} not in actions.lock`)
-    return `${action}@${last[2]} # ${last[1]}`
+    const lines = lock.split('\n').map((l) => l.trim())
+    const head = `'${action}@v`
+    let found: string | undefined
+    lines.forEach((line, i) => {
+        if (!line.startsWith(head) || !line.endsWith("':")) return
+        const tag = line.slice(head.length - 1, -2)
+        const commit = /^commit: 'sha1-([0-9a-f]{40})'$/.exec(
+            lines[i + 2] ?? '',
+        )?.[1]
+        if (commit && lines[i + 1] === `ref: '${tag}'`)
+            found = `${action}@${commit} # ${tag}`
+    })
+    if (!found)
+        throw new Error(`build-templates: ${action} not in actions.lock`)
+    return found
 }
 
 /**
@@ -203,9 +210,17 @@ const siteDeployJob = (pins: DeployPins) => `
 
       - uses: taraxvoid/voidflow/actions/bun-install@{{sha}} # v{{version}}
 
-      # migrate-d1 runs \`bun run db:migrate:prod\` before the deploy and needs
-      # D1 Write: \`d1: true\` on prod in voidflow.config.ts. init writes 'true'
-      # here when the wrangler config binds a D1 database.
+      # The deploy action leaves the build to this job (Astro writes the
+      # Worker's real config into its build output).
+      - name: Build
+        run: if jq -e '.scripts.build' package.json >/dev/null; then bun run build; fi
+
+      # migrate-d1 runs \`bun run db:migrate:prod\` (a package.json script the
+      # repo adds) before the deploy, and needs D1 Write: \`d1: true\` on prod
+      # in voidflow.config.ts. init writes 'true' here when the prod Worker
+      # binds a D1 database, and \`--env prod\` below when wrangler has an
+      # env.prod block. This job runs Bun; switch it with site-ci's
+      # package-manager input.
       - uses: taraxvoid/voidflow/actions/cloudflare-deploy@{{sha}} # v{{version}}
         with:
           env: prod
@@ -213,7 +228,7 @@ const siteDeployJob = (pins: DeployPins) => `
           cloudflare-account-id: \${{ vars.CLOUDFLARE_ACCOUNT_ID }}
           token-fallback: \${{ vars.CF_TOKEN_FALLBACK }}
           migrate-d1: '{{migrate_d1}}'
-          command: deploy
+          command: {{deploy_command}}
 `
 
 const siteCi = (pins: DeployPins) => `name: CI

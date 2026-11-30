@@ -53,8 +53,34 @@ export function readRootWrangler(dir: string): Record<string, unknown> | null {
     return null
 }
 
-/** Whether a wrangler config binds a D1 database at its top level (the prod Worker). */
-export function bindsD1(config: Record<string, unknown> | null): boolean {
-    const d1 = config?.d1_databases
+const isObject = (v: unknown): v is Record<string, unknown> =>
+    typeof v === 'object' && v !== null && !Array.isArray(v)
+
+/**
+ * The prod Worker in a wrangler config, as the token plan resolves env
+ * `prod`: the `env.prod` block when there is one (`viaEnv`, so a deploy
+ * needs `--env prod`), else the top level. Bindings do not inherit into an
+ * env block, so `config` is the block alone; `account` falls back to the top
+ * level, as wrangler's does.
+ */
+export function prodWorker(wrangler: Record<string, unknown> | null): {
+    config: Record<string, unknown>
+    viaEnv: boolean
+    account: string | undefined
+} | null {
+    if (wrangler === null) return null
+    const env = isObject(wrangler.env) ? wrangler.env.prod : undefined
+    const block = isObject(env) ? env : null
+    const account = block?.account_id ?? wrangler.account_id
+    return {
+        config: block ?? wrangler,
+        viaEnv: block !== null,
+        account: typeof account === 'string' ? account : undefined,
+    }
+}
+
+/** Whether the prod Worker (see prodWorker) binds a D1 database. */
+export function bindsD1(wrangler: Record<string, unknown> | null): boolean {
+    const d1 = prodWorker(wrangler)?.config.d1_databases
     return Array.isArray(d1) && d1.length > 0
 }

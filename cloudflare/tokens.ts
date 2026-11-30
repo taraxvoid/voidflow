@@ -611,9 +611,10 @@ export function plan(
 // ---- account variable -------------------------------------------------------
 
 /**
- * Repo variable `apply` sets to the repo's `account`. The site caller's
- * deploy job passes it to wrangler and skips while it is empty, so a repo
- * deploys only once its token exists. Not a secret.
+ * Repo variable `apply` sets to the `prod` env's account, once prod's token
+ * secret is in place. The site caller's deploy job passes it to wrangler and
+ * skips while it is empty, so a repo deploys only once its token exists. Not
+ * a secret.
  */
 export const ACCOUNT_VAR = 'CLOUDFLARE_ACCOUNT_ID'
 
