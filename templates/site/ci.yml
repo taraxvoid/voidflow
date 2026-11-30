@@ -18,6 +18,45 @@ jobs:
   validate:
     uses: taraxvoid/voidflow/.github/workflows/site-ci.yml@{{sha}} # v{{version}}
 
+  # Deploys main to prod once Cloudflare is set up: add the cloudflare section
+  # to voidflow.config.ts and run `voidflow apply tokens`, which sets the
+  # CLOUDFLARE_API_TOKEN secret (environment prod) and the CLOUDFLARE_ACCOUNT_ID
+  # variable. Skipped until then. Steps:
+  # https://github.com/taraxvoid/voidflow/blob/main/docs/init.md#deploys
+  deploy:
+    name: Deploy [prod]
+    needs: validate
+    # Never from a fork or a PR.
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.CLOUDFLARE_ACCOUNT_ID != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: prod
+    concurrency:
+      group: deploy-prod
+      cancel-in-progress: false
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: jdx/mise-action@2d8d4cafcbd33be2ea37d2b6f5ad595363d1f1ca # v5.1.1
+
+      - uses: taraxvoid/voidflow/actions/bun-install@{{sha}} # v{{version}}
+
+      # migrate-d1 runs `bun run db:migrate:prod` before the deploy and needs
+      # D1 Write: `d1: true` on prod in voidflow.config.ts. init writes 'true'
+      # here when the wrangler config binds a D1 database.
+      - uses: taraxvoid/voidflow/actions/cloudflare-deploy@{{sha}} # v{{version}}
+        with:
+          env: prod
+          cloudflare-api-token: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          cloudflare-account-id: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          token-fallback: ${{ vars.CF_TOKEN_FALLBACK }}
+          migrate-d1: '{{migrate_d1}}'
+          command: deploy
+
 # Uncomment to upload gitleaks/zizmor results to code scanning (public repos, or private with GitHub Code Security).
 #   sarif:
 #     needs: validate

@@ -1,3 +1,5 @@
+import { existsSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import {
     type ParseError,
     parse as parseJsonc,
@@ -22,4 +24,37 @@ export function parseWranglerConfig(path: string, text: string): unknown {
         )
     }
     return value
+}
+
+/** The wrangler config files at a repo's root, in the order wrangler picks them. */
+export const WRANGLER_FILES = [
+    'wrangler.jsonc',
+    'wrangler.json',
+    'wrangler.toml',
+] as const
+
+/**
+ * The first wrangler config at `dir`'s root, parsed; null when there is none,
+ * or it does not parse to an object (the token plan reports that later).
+ */
+export function readRootWrangler(dir: string): Record<string, unknown> | null {
+    for (const file of WRANGLER_FILES) {
+        const path = join(dir, file)
+        if (!existsSync(path)) continue
+        try {
+            const v = parseWranglerConfig(path, readFileSync(path, 'utf8'))
+            return typeof v === 'object' && v !== null && !Array.isArray(v)
+                ? (v as Record<string, unknown>)
+                : null
+        } catch {
+            return null
+        }
+    }
+    return null
+}
+
+/** Whether a wrangler config binds a D1 database at its top level (the prod Worker). */
+export function bindsD1(config: Record<string, unknown> | null): boolean {
+    const d1 = config?.d1_databases
+    return Array.isArray(d1) && d1.length > 0
 }

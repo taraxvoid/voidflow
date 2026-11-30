@@ -23,6 +23,7 @@ import {
 } from './init/actions-lock.ts'
 import { colorEnabled, type Paint, painter, statusStyle } from './init/color.ts'
 import { mergeSettings, withSettings } from './init/config-settings.ts'
+import { deploySteps } from './init/deploy-steps.ts'
 import {
     applyFiles,
     FILE_ITEMS,
@@ -56,6 +57,7 @@ import { parseOrExit } from './lib/args.ts'
 import { packageRoot } from './lib/package-root.ts'
 import { capture } from './lib/proc.ts'
 import { CONFIG_FILE, loadVoidflowConfig } from './lib/repo-config.ts'
+import { bindsD1, readRootWrangler } from './lib/wrangler-config.ts'
 
 /**
  * Presets are data: each names the file items it selects and whether the
@@ -457,6 +459,11 @@ export async function main(
             actionsLock,
             owner: ownerHandle,
             config: withSettings(existingConfig ?? { kind }, merged.settings),
+            d1:
+                bindsD1(readRootWrangler(dir)) ||
+                (existingConfig?.cloudflare?.envs ?? []).some(
+                    (e) => e.env === 'prod' && e.d1 === true,
+                ),
         }
         const skip = new Set([
             ...skipNames,
@@ -776,6 +783,13 @@ export async function main(
                 ? `  voidflow plan   (checks this repo against ${CONFIG_FILE})`
                 : `  write a ${CONFIG_FILE} (voidflow init --kind ${kind ?? 'tool|site'} --apply) so voidflow plan and check cover this repo`,
         )
+    }
+    if (
+        kind === 'site' &&
+        fileActions.some((a) => a.name === 'ci') &&
+        !existingConfig?.cloudflare
+    ) {
+        out.push(...deploySteps(readRootWrangler(dir), repo))
     }
     if (dryRun) out.push('plan only: re-run with --apply to make these changes')
     console.log([...refusal, ...out].join('\n'))

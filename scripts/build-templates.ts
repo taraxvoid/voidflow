@@ -149,7 +149,74 @@ jobs:
     uses: taraxvoid/voidflow/.github/workflows/voidflow-drift.yml@{{sha}} # v{{version}}
 `
 
-const siteCi = `name: CI
+type DeployPins = { checkout: string; mise: string }
+
+/**
+ * A third-party action's pin as voidflow's own actions.lock records it,
+ * `<owner/repo>@<sha> # <tag>`: the shape a caller's zizmor policy wants for
+ * anything that isn't voidflow's. Renovate bumps the lock here, so callers
+ * start on the commit voidflow runs. With several locked versions, the last
+ * (newest, as the lock sorts them) wins.
+ */
+export function lockedPin(lock: string, action: string): string {
+    const esc = action.replace(/[/.-]/g, '\\$&')
+    const entry = new RegExp(
+        `^\\s+'${esc}@(v[^']+)':\\n\\s+ref: '[^']+'\\n\\s+commit: 'sha1-([0-9a-f]{40})'`,
+        'gm',
+    )
+    const last = [...lock.matchAll(entry)].at(-1)
+    if (!last) throw new Error(`build-templates: ${action} not in actions.lock`)
+    return `${action}@${last[2]} # ${last[1]}`
+}
+
+/**
+ * The prod deploy job a site's caller runs after validate on pushes to main.
+ * It stays skipped until `voidflow apply tokens` sets the
+ * CLOUDFLARE_ACCOUNT_ID variable (with the token secret), so a fresh repo's
+ * CI is green before Cloudflare is set up.
+ */
+const siteDeployJob = (pins: DeployPins) => `
+  # Deploys main to prod once Cloudflare is set up: add the cloudflare section
+  # to voidflow.config.ts and run \`voidflow apply tokens\`, which sets the
+  # CLOUDFLARE_API_TOKEN secret (environment prod) and the CLOUDFLARE_ACCOUNT_ID
+  # variable. Skipped until then. Steps:
+  # https://github.com/taraxvoid/voidflow/blob/main/docs/init.md#deploys
+  deploy:
+    name: Deploy [prod]
+    needs: validate
+    # Never from a fork or a PR.
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.CLOUDFLARE_ACCOUNT_ID != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: prod
+    concurrency:
+      group: deploy-prod
+      cancel-in-progress: false
+    permissions:
+      contents: read
+    steps:
+      - uses: ${pins.checkout}
+        with:
+          persist-credentials: false
+
+      - uses: ${pins.mise}
+
+      - uses: taraxvoid/voidflow/actions/bun-install@{{sha}} # v{{version}}
+
+      # migrate-d1 runs \`bun run db:migrate:prod\` before the deploy and needs
+      # D1 Write: \`d1: true\` on prod in voidflow.config.ts. init writes 'true'
+      # here when the wrangler config binds a D1 database.
+      - uses: taraxvoid/voidflow/actions/cloudflare-deploy@{{sha}} # v{{version}}
+        with:
+          env: prod
+          cloudflare-api-token: \${{ secrets.CLOUDFLARE_API_TOKEN }}
+          cloudflare-account-id: \${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          token-fallback: \${{ vars.CF_TOKEN_FALLBACK }}
+          migrate-d1: '{{migrate_d1}}'
+          command: deploy
+`
+
+const siteCi = (pins: DeployPins) => `name: CI
 on:
   push:
     branches: [main]
@@ -168,7 +235,7 @@ permissions:
 jobs:
   validate:
     uses: taraxvoid/voidflow/.github/workflows/site-ci.yml@{{sha}} # v{{version}}
-
+${siteDeployJob(pins)}
 ${sarifJob}`
 
 const agenticCaller = (gate: boolean) => `name: Agentic
@@ -626,7 +693,14 @@ rules:
         }),
     )
 
-    t.set('site/ci.yml', siteCi)
+    const lock = read(root, '.github/workflows/actions.lock')
+    t.set(
+        'site/ci.yml',
+        siteCi({
+            checkout: lockedPin(lock, 'actions/checkout'),
+            mise: lockedPin(lock, 'jdx/mise-action'),
+        }),
+    )
     t.set(
         'site/playwright.config.js',
         `import { definePreviewConfig } from '@taraxvoid/voidflow/playwright'
