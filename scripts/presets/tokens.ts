@@ -28,7 +28,9 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import {
+    ACCOUNT_VAR,
     type Action,
+    accountVarChange,
     D1_WRITE,
     type EnvConfig,
     EXPIRY_VAR,
@@ -702,6 +704,39 @@ export async function tokens(
         console.log('  recorded')
     }
 
+    /**
+     * Keep ACCOUNT_VAR (repo-wide) at the repo's account. The deploy job in
+     * the site caller reads it, and skips until it is set: a job-level `if`
+     * cannot see environment variables, so it lives on the repo.
+     */
+    async function syncAccountVar(repo: string, cfg: RepoConfig) {
+        let have: string | undefined
+        try {
+            have = (
+                await gh(['variable', 'get', ACCOUNT_VAR, '-R', repo])
+            ).trim()
+        } catch (e) {
+            if (!/not found|HTTP 404/i.test((e as Error).message)) throw e
+        }
+        const why = accountVarChange(have, cfg.account)
+        if (why === null) return
+        pending++
+        console.log(
+            `~ set the ${ACCOUNT_VAR} variable to ${cfg.account} (${why}), for the deploy job`,
+        )
+        if (!apply) return
+        await gh([
+            'variable',
+            'set',
+            ACCOUNT_VAR,
+            '-R',
+            repo,
+            '--body',
+            cfg.account,
+        ])
+        console.log('  set')
+    }
+
     // ---- --try ------------------------------------------------------------------
 
     /**
@@ -788,6 +823,12 @@ export async function tokens(
         } catch (e) {
             failed++
             console.error(`  x ${EXPIRY_VAR}: ${(e as Error).message}`)
+        }
+        try {
+            await syncAccountVar(repo, cfg)
+        } catch (e) {
+            failed++
+            console.error(`  x ${ACCOUNT_VAR}: ${(e as Error).message}`)
         }
         // Retire old tokens (and a shadowed repo secret) only once every env, in
         // every account, has its replacement.

@@ -315,7 +315,10 @@ $vf plan tokens --groups      # live names of the permission group ids the confi
 `apply` also records each token's expiry in the `VOIDFLOW_CF_TOKEN_EXPIRY`
 repo variable, which the drift workflow reads without the admin token: a token
 due to rotate (or an env with no record) opens its drift issue, and running
-`apply tokens` here closes it on the next run.
+`apply tokens` here closes it on the next run. It also sets the
+`CLOUDFLARE_ACCOUNT_ID` repo variable to the section's `account`: the site
+caller's deploy job passes it to wrangler and is skipped while it is unset
+(a job-level `if` cannot read environment variables, so it is repo-wide).
 
 The plan prints when each token was last used, so a CI deploy shows up there.
 To prove a token's policies are enough before CI depends on them, run the

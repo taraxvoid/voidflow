@@ -608,6 +608,24 @@ export function plan(
     return [{ kind: 'ok', token }]
 }
 
+// ---- account variable -------------------------------------------------------
+
+/**
+ * Repo variable `apply` sets to the repo's `account`. The site caller's
+ * deploy job passes it to wrangler and skips while it is empty, so a repo
+ * deploys only once its token exists. Not a secret.
+ */
+export const ACCOUNT_VAR = 'CLOUDFLARE_ACCOUNT_ID'
+
+/** Why the variable needs setting (`have` is its value, undefined when unset); null when it is right. */
+export function accountVarChange(
+    have: string | undefined,
+    want: string,
+): string | null {
+    if (have === undefined || have === '') return 'not set'
+    return have === want ? null : `is ${have}`
+}
+
 // ---- recorded expiry --------------------------------------------------------
 
 /**
