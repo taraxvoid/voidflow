@@ -645,19 +645,20 @@ export async function main(
             out.push('agentic:')
             out.push(row(r.status, r.name, r.detail))
             if (r.status === 'failed' && !dryRun) exitCode = 1
-            const dispatch = fileActions.find(
-                (a) => a.name === 'agent-dispatch',
+        }
+        // Compiled whenever its Markdown is planned, also when --only or
+        // --skip leaves deps-review out.
+        const dispatch = fileActions.find((a) => a.name === 'agent-dispatch')
+        if (enableAgentic && dispatch && conflicts.length === 0) {
+            const c = await compileAgentDispatch(
+                dir,
+                dispatch,
+                dryRun,
+                deps.ghAw ?? defaultGhAw,
             )
-            if (dispatch) {
-                const c = await compileAgentDispatch(
-                    dir,
-                    dispatch,
-                    dryRun,
-                    deps.ghAw ?? defaultGhAw,
-                )
-                out.push(row(c.status, c.name, c.detail))
-                if (c.status === 'failed' && !dryRun) exitCode = 1
-            }
+            if (!agenticPlanned) out.push('agentic:')
+            out.push(row(c.status, c.name, c.detail))
+            if (c.status === 'failed' && !dryRun) exitCode = 1
         }
         // Lock last, after every workflow (deps-review included) is in place.
         const lockPlanned = fileActions.some((a) => a.name === 'actions-lock')

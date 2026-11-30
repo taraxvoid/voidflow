@@ -294,6 +294,31 @@ describe('init --enable-agentic', () => {
         expect(calls).toEqual([])
     })
 
+    test('compiles the dispatch when deps-review is left out', async () => {
+        const dir = repo()
+        const calls: string[][] = []
+        const aw = async (args: string[]) => (
+            calls.push(args), { code: 0, err: '' }
+        )
+        const r = await run(
+            [
+                '--kind',
+                'tool',
+                '--enable-agentic',
+                '--only',
+                'agent-dispatch',
+                dir,
+            ],
+            fakeGh().gh,
+            aw,
+        )
+        expect(existsSync(join(dir, '.github/workflows/agentic.yml'))).toBe(
+            false,
+        )
+        expect(r.out).toMatch(/applied\s+agent-dispatch/)
+        expect(calls).toEqual([['compile', 'agent-dispatch']])
+    })
+
     test('a failed compile fails the run with the command to retry', async () => {
         const dir = repo()
         const aw = async (args: string[]) =>
@@ -518,13 +543,14 @@ describe('init --enable-agentic', () => {
     })
 
     test('--skip agentic also skips the deps-review install', async () => {
-        let ran = false
+        const calls: string[][] = []
         const r = await run(
             ['--kind', 'tool', '--enable-agentic', '--skip', 'agentic', repo()],
             fakeGh().gh,
-            async () => ((ran = true), { code: 0, err: '' }),
+            async (args) => (calls.push(args), { code: 0, err: '' }),
         )
-        expect(ran).toBe(false)
+        // The dispatch caller is still written, so it is still compiled.
+        expect(calls).toEqual([['compile', 'agent-dispatch']])
         expect(r.out).toContain('deps-review was not installed')
     })
 
