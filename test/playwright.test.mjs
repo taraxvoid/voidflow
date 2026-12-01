@@ -60,6 +60,13 @@ describe('definePreviewConfig outside CI', () => {
         expect(custom.testDir).toBe('./e2e')
         expect(custom.projects).toEqual([])
     })
+
+    test('npm forwards the preview flags after --', () => {
+        process.env.PLAYWRIGHT_TEST_PORT = '5123'
+        expect(definePreviewConfig({ runner: 'npm' }).webServer.command).toBe(
+            'npm run preview -- --port 5123 --ignore-lock',
+        )
+    })
 })
 
 describe('definePreviewConfig in the Claude sandbox', () => {
