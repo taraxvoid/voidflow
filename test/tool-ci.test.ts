@@ -76,6 +76,9 @@ describe('tool-ci.yml shares its steps with site-ci and actions/bun-install', ()
         const pinned = read('justfile').match(
             /^zizmor_version := "([^"]+)"/m,
         )![1]
+        expect(step('Audit CI workflows').uses).toMatch(
+            /^zizmorcore\/zizmor-action@v\d+\.\d+\.\d+$/,
+        )
         expect(step('Audit CI workflows').with).toMatchObject({
             version: pinned,
             inputs: '.github',
@@ -143,6 +146,14 @@ describe('SARIF for code scanning', () => {
             expect(step(name).if).toStartWith('${{ !cancelled()')
         },
     )
+
+    test('no uv or zizmor SARIF steps remain', () => {
+        for (const s of [...steps, ...siteSteps]) {
+            expect(s.name).not.toBe('Setup uv')
+            expect(s.name).not.toBe('Setup uv (SARIF)')
+            expect(s.name).not.toBe('zizmor SARIF')
+        }
+    })
 
     test('the SARIF steps come last, after every gate', () => {
         expect(steps.slice(-1).map((s) => s.name)).toEqual(sarifSteps)

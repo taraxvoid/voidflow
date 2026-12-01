@@ -71,6 +71,9 @@ describe('site-ci.yml job shape', () => {
         const pinned = read('justfile').match(
             /^zizmor_version := "([^"]+)"/m,
         )![1]
+        expect(validateStep('Audit CI workflows').uses).toMatch(
+            /^zizmorcore\/zizmor-action@v\d+\.\d+\.\d+$/,
+        )
         expect(validateStep('Audit CI workflows').with).toMatchObject({
             version: pinned,
             inputs: '.github',
