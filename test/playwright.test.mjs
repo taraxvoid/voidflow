@@ -26,7 +26,9 @@ describe('definePreviewConfig outside CI', () => {
         process.env.PLAYWRIGHT_TEST_PORT = '5123'
         const config = definePreviewConfig()
         expect(config.use.baseURL).toBe('http://localhost:5123')
-        expect(config.webServer.command).toBe('bun run preview --port 5123')
+        expect(config.webServer.command).toBe(
+            'bun run preview --port 5123 --ignore-lock',
+        )
         expect(config.webServer.url).toBe('http://localhost:5123')
         expect(config.webServer.reuseExistingServer).toBe(true)
     })
@@ -50,7 +52,9 @@ describe('definePreviewConfig outside CI', () => {
             testDir: './e2e',
             projects: [],
         })
-        expect(custom.webServer.command).toBe('pnpm run preview --port 5123')
+        expect(custom.webServer.command).toBe(
+            'pnpm run preview --port 5123 --ignore-lock',
+        )
         expect(custom.timeout).toBe(5_000)
         expect(custom.webServer.timeout).toBe(5_000)
         expect(custom.testDir).toBe('./e2e')
@@ -99,7 +103,9 @@ describe('definePreviewConfig in CI', () => {
         process.env.PLAYWRIGHT_TEST_PORT = '5123'
         const config = definePreviewConfig({ ciPort: 4141 })
         expect(config.use.baseURL).toBe('http://localhost:4141')
-        expect(config.webServer.command).toBe('bun run preview --port 4141')
+        expect(config.webServer.command).toBe(
+            'bun run preview --port 4141 --ignore-lock',
+        )
         expect(config.webServer.reuseExistingServer).toBe(false)
     })
 })

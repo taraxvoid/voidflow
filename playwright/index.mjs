@@ -72,7 +72,12 @@ export function definePreviewConfig({
         webServer: external
             ? undefined
             : {
-                  command: `${runner} run preview --port ${port}`,
+                  // Astro 7.3+ keeps a lock in .astro/preview.json and refuses
+                  // to start while its PID looks alive. Playwright kills the
+                  // server without clearing it, and in the Claude sandbox a
+                  // stale PID always looks alive (EPERM, no `ps`). Playwright
+                  // owns this server, so skip the lock.
+                  command: `${runner} run preview --port ${port} --ignore-lock`,
                   url: baseURL,
                   reuseExistingServer: !process.env.CI,
                   timeout,
