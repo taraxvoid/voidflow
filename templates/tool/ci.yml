@@ -15,7 +15,7 @@ jobs:
   validate:
     uses: taraxvoid/voidflow/.github/workflows/tool-ci.yml@{{sha}} # v{{version}}
 
-# Uncomment to upload gitleaks/zizmor results to code scanning (public repos, or private with GitHub Code Security).
+# Uncomment to upload gitleaks results to code scanning (public repos, or private with GitHub Code Security).
 #   sarif:
 #     needs: validate
 #     if: ${{ !cancelled() && needs.validate.result != 'skipped' }}

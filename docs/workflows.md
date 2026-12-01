@@ -254,8 +254,8 @@ unscoped mirror and back-merges `main` into `next`.
 
 ## Code scanning
 
-Both CI workflows save gitleaks and zizmor results as a `voidflow-sarif`
-artifact. To upload them to GitHub code scanning, add a job (it needs
+Both CI workflows save gitleaks results as a `voidflow-sarif`
+artifact. To upload it to GitHub code scanning, add a job (it needs
 `security-events: write`, so it's separate):
 
 ```yaml

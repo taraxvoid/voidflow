@@ -48,13 +48,11 @@ describe('site-ci.yml job shape', () => {
     })
 
     // The trailing SARIF steps are the exception: they belong to the scan, so a
-    // docs-only PR still keeps its gitleaks and zizmor SARIF (see tool-ci.test.ts).
+    // docs-only PR still keeps its gitleaks SARIF (see tool-ci.test.ts).
     test('every step after decide is gated on it, so a docs-only PR stops after the scan', () => {
         const ids = validate.steps.map((s: any) => s.id)
-        const after = validate.steps.slice(ids.indexOf('decide') + 1, -3)
-        expect(validate.steps.slice(-3).map((s: any) => s.name)).toEqual([
-            'Setup uv (SARIF)',
-            'zizmor SARIF',
+        const after = validate.steps.slice(ids.indexOf('decide') + 1, -1)
+        expect(validate.steps.slice(-1).map((s: any) => s.name)).toEqual([
             'Keep SARIF',
         ])
         expect(after.length).toBeGreaterThan(10)
@@ -62,11 +60,7 @@ describe('site-ci.yml job shape', () => {
     })
 
     test('workflow linting and zizmor run only when workflows changed', () => {
-        for (const name of [
-            'Lint CI workflows',
-            'Setup uv',
-            'Audit CI workflows',
-        ]) {
+        for (const name of ['Lint CI workflows', 'Audit CI workflows']) {
             expect(validateStep(name).if).toBe(
                 `${GATE} && steps.changes.outputs.workflows == 'true'`,
             )
@@ -77,9 +71,12 @@ describe('site-ci.yml job shape', () => {
         const pinned = read('justfile').match(
             /^zizmor_version := "([^"]+)"/m,
         )![1]
-        expect(validateStep('Audit CI workflows').run).toBe(
-            `uvx zizmor@${pinned} --min-severity medium .github`,
-        )
+        expect(validateStep('Audit CI workflows').with).toMatchObject({
+            version: pinned,
+            inputs: '.github',
+            'min-severity': 'medium',
+            'advanced-security': false,
+        })
     })
 
     test('every action is pinned to a version tag (commits live in actions.lock)', () => {
