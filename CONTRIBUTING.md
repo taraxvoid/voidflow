@@ -306,6 +306,7 @@ Run the verbs inside the repo, with that variable set (or behind
 vf="bunx @taraxvoid/voidflow@<version>"
 $vf plan tokens               # read-only: diff the repo's tokens against the config
 $vf check tokens              # exit 1 on drift or a token within 14 days of expiry
+$vf check tokens --recorded   # no Cloudflare token: recorded expiry and secrets only (the pre-push hook)
 $vf apply tokens              # create/update, rotate tokens due, set CLOUDFLARE_API_TOKEN per env
 $vf apply tokens --rotate     # rotate its tokens now
 $vf apply tokens --prune      # also delete `retire` tokens and a leftover repo-wide secret

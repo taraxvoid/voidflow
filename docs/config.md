@@ -97,7 +97,9 @@ export default {
   none.
 
 The admin token can mint tokens, so it stays on a maintainer's machine:
-token commands run locally, never from CI. A plan needs `gh` with admin on the
+token commands run locally, never from CI, and voidflow refuses the admin
+token variable when `CI` or `GITHUB_ACTIONS` is set. Checks that run elsewhere
+use less (see [Token checks in three tiers](#token-checks-in-three-tiers)). A plan needs `gh` with admin on the
 repo; it reads the wrangler config from the default branch,
 prints where each env's Worker and zones came from, and warns when the
 checkout's wrangler file resolves differently or its `account_id` is not the
@@ -106,6 +108,48 @@ instead, for a first preview whose `env.preview` block is not merged yet: until 
 `preview` resolves to the prod Worker (see
 [First preview](../CONTRIBUTING.md#first-preview)). The admin token's permissions are listed in
 [Cloudflare deploy tokens as code](../CONTRIBUTING.md#cloudflare-deploy-tokens-as-code).
+
+### Token checks in three tiers
+
+No check needs the admin token, and none runs it in CI:
+
+1. **Pre-push, no Cloudflare credential.** The `cf-tokens` command in
+   `lefthook/base.yml` runs `voidflow check tokens --recorded`: it reads the
+   `VOIDFLOW_CF_TOKEN_EXPIRY` repo variable and each env's
+   `CLOUDFLARE_API_TOKEN` secret (whether it exists, and its update date)
+   through `gh`, and makes no call to Cloudflare. It warns when a token is
+   inside its 14-day rotation window, has no record, has no secret, or its
+   secret was written after the recorded token was minted (an `apply` that
+   stopped before recording). Advisory: it never blocks a push, and
+   `--no-verify` skips it, so it is no gate.
+2. **Deploy preflight, the job's own token.** `actions/cloudflare-deploy` and
+   `actions/cloudflare-preview` verify their token before anything uses it,
+   with `GET /accounts/<account>/tokens/verify` (account-owned tokens, which
+   voidflow mints; `/user/tokens/verify` for a user-owned `cfut_` token passed
+   without an account id). That endpoint needs no permission. Any status but
+   `active` fails the job; an expiry inside 14 days warns. Verify proves the
+   token is valid, not that it is scoped right, so the step then reads the
+   Worker named by the action's `worker` input and fails when the token
+   cannot. Without `worker` it lists the account's Workers and only warns.
+3. **Scheduled reconciliation, a read-only token.** Pass the drift workflow
+   a Cloudflare token with only Account API Tokens Read, Workers Scripts
+   Read and Zone Read as `cf-token-read`, and run it daily. Its check then
+   lists the live tokens (and reads each match, since the list omits
+   policies) and reports, without changing anything, a token due to rotate,
+   one changed or deleted in the dashboard, and a `VOIDFLOW_CF_TOKEN_EXPIRY`
+   that disagrees with a live `expires_on`. voidflow reads that token from
+   `VOIDFLOW_CF_TOKEN_READ`, sends it only GETs, and refuses it outside CI,
+   so it never lives on a laptop.
+
+```yaml
+    uses: taraxvoid/voidflow/.github/workflows/voidflow-drift.yml@<sha> # vX.Y.Z
+    secrets:
+      cf-token-read: ${{ secrets.VOIDFLOW_CF_TOKEN_READ }}
+```
+
+Like `gh-token`, it is seen only by the `check` step, which has installed
+your dependencies. `GITHUB_TOKEN` cannot list secrets, so that run says it
+did not check them; tier 1 does.
 
 ### Keeping the admin token out of voidflow
 
