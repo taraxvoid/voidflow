@@ -55,17 +55,18 @@ jobs:
           while IFS= read -r f; do files+=("$f"); done < <(git ls-files -- '.github/workflows/*.yml' '.github/workflows/*.yaml')
           uvx check-jsonschema@0.38.0 --builtin-schema vendor.github-workflows "${files[@]}"
 
-      # The agentic package ships Markdown that consumers compile; compile it
-      # here (strict, nothing written) so a broken frontmatter never releases.
+      # The agentic package and init's agent dispatch caller are Markdown that
+      # consumers compile; compile them here (strict, nothing written) so a
+      # broken frontmatter never releases.
       # Same gh-aw pin as agentic-locks.yml's default (test/agentic.test.ts).
       - name: Compile agentic package
         run: |
           gh extension install github/gh-aw --pin "$GH_AW_VERSION"
-          cp agentic/workflows/*.md .github/workflows/
+          cp agentic/workflows/*.md templates/common/agent-dispatch.md .github/workflows/
           gh aw compile --strict --no-emit
         env:
           GH_TOKEN: ${{ github.token }}
-          GH_AW_VERSION: v1.0.1
+          GH_AW_VERSION: v1.2.2
 
       - name: zizmor (security)
         run: uvx zizmor@1.32.0 --min-severity medium .

@@ -7,7 +7,7 @@ body:
     attributes:
       value: |
         Check this against the "What makes an issue ready-for-agent" bar in
-        [rookery's CONVENTIONS.md](https://github.com/taraxvoid/rookery/blob/1b95016daf64c98a54066ba179135acc1474a309/CONVENTIONS.md#what-makes-an-issue-ready-for-agent) first. If it needs an architecture call or a product
+        [rookery's CONVENTIONS.md](https://github.com/taraxvoid/rookery/blob/3850a9508a9828d1d4b386d8a713c206d9e07de9/CONVENTIONS.md#what-makes-an-issue-ready-for-agent) first. If it needs an architecture call or a product
         decision, or you can't state the acceptance criteria, file a plain
         issue instead.
   - type: textarea

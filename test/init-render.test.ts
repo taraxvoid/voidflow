@@ -132,6 +132,13 @@ describe('withMarker', () => {
         expect(md.startsWith('<!--')).toBe(true)
         expect(md).toContain(L1)
         expect(md).toContain(L2)
+        // A gh-aw workflow keeps its frontmatter first: YAML comments inside.
+        expect(
+            withMarker('agent-dispatch.md', '---\non: {}\n---\n\nBody\n', ctx),
+        ).toBe(`---\n# ${L1}\n# ${L2}\non: {}\n---\n\nBody\n`)
+        expect(withMarker('a.md', '---\r\non: {}\r\n---\r\n', ctx)).toBe(
+            `---\r\n# ${L1}\r\n# ${L2}\r\non: {}\r\n---\r\n`,
+        )
         expect(withMarker('.gitignore', 'x\n', ctx).startsWith('# ')).toBe(true)
         expect(withMarker('a.ts', 'x\n', ctx).startsWith('// ')).toBe(true)
         expect(

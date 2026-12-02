@@ -418,6 +418,46 @@ function agentTask(root: string): string {
     )
 }
 
+/**
+ * rookery's agent dispatch caller, vendored at the pin. rookery's own copy
+ * imports the shared component by its local path; a caller imports it from
+ * rookery at the same pinned commit, and its comments point at rookery's
+ * docs instead of paths only rookery has.
+ */
+function agentDispatch(root: string): string {
+    const { sha, ref } = rookeryPin(root)
+    const blob = `https://github.com/taraxvoid/rookery/blob/${sha}`
+    let text = read(root, `${VENDOR_DIR}/.github/workflows/agent-dispatch.md`)
+    const swap = (from: RegExp, to: string, what: string) => {
+        need(from.exec(text)?.[0], `agent-dispatch.md ${what}`)
+        text = text.replace(from, to)
+    }
+    swap(
+        /^ {2}- shared\/agent-dispatch\.md$/m,
+        `  - taraxvoid/rookery/.github/workflows/shared/agent-dispatch.md@${sha} # ${ref}`,
+        'shared import',
+    )
+    swap(
+        /^description: >-\n(?: {2}.*\n)+/m,
+        `description: >-
+  Hands an issue labeled ready-for-agent to crow on the Copilot engine
+  (rookery agent dispatch). The rules live in rookery's shared component;
+  what each gate guards: ${blob}/docs/agent-dispatch.md
+`,
+        'description',
+    )
+    swap(
+        /^ {2}# The flock's App \(flocks\/<name>\/flock\.toml\)\..*\n(?: {2}#.*\n)*/m,
+        `  # The flock's App, with the secret names from its flock.toml:
+  # ${blob}/docs/agent-dispatch.md#the-flocks-github-app
+  # Until its secrets exist, writes fall back to GITHUB_TOKEN and the PR
+  # won't trigger CI.
+`,
+        'App comment',
+    )
+    return text
+}
+
 const versionLine = (v: string) =>
     `VERSION: ${v} # renovate: datasource=github-releases depName=github/gh-actions-lock`
 
@@ -670,6 +710,7 @@ export default { kind: '{{kind}}' } satisfies VoidflowConfig
         read(root, `${VENDOR_DIR}/.github/PULL_REQUEST_TEMPLATE.md`),
     )
     t.set('common/agent-task.yml', agentTask(root))
+    t.set('common/agent-dispatch.md', agentDispatch(root))
     // zizmor (run by site-ci/tool-ci on the caller's .github) requires hash
     // pins by default, which fails on init's tag-pinned voidflow refs and, with
     // actions.lock, on every action. Same policy as .github/zizmor.yml here.

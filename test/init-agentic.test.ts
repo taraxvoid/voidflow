@@ -234,7 +234,113 @@ describe('init --enable-agentic', () => {
                 'add',
                 'taraxvoid/voidflow/agentic@v' + calls[0][1].split('@v')[1],
             ],
+            ['compile', 'agent-dispatch'],
         ])
+    })
+
+    test("writes rookery's agent dispatch caller, importing at voidflow's rookery pin, and compiles it", async () => {
+        const dir = repo()
+        const calls: string[][] = []
+        const aw = async (args: string[]) => (
+            calls.push(args), { code: 0, err: '' }
+        )
+        const r = await run(
+            ['--kind', 'tool', '--enable-agentic', dir],
+            fakeGh().gh,
+            aw,
+        )
+        expect(r.out).toMatch(
+            /applied\s+agent-dispatch\s+gh aw compile agent-dispatch/,
+        )
+        const text = readFileSync(
+            join(dir, '.github/workflows/agent-dispatch.md'),
+            'utf8',
+        )
+        const own = readFileSync(
+            join(import.meta.dir, '../.github/workflows/sync-labels.yml'),
+            'utf8',
+        )
+        const [, sha, ref] = own.match(
+            /sync-labels-reusable\.yml@([0-9a-f]{40}) # (\S+)/,
+        )!
+        // Frontmatter first, marker inside it, so gh-aw still parses it.
+        expect(text).toMatch(/^---\n# Written by voidflow v/)
+        const front = Bun.YAML.parse(text.split('\n---\n')[0].slice(4)) as {
+            imports: string[]
+            on: { label_command: { name: string } }
+        }
+        expect(front.imports).toEqual([
+            `taraxvoid/rookery/.github/workflows/shared/agent-dispatch.md@${sha}`,
+        ])
+        expect(text).toContain(`@${sha} # ${ref}\n`)
+        expect(front.on.label_command.name).toBe('ready-for-agent')
+        expect(text).not.toContain('shared/agent-dispatch.md\n')
+        expect(text).not.toContain('flocks/<name>')
+        expect(calls).toContainEqual(['compile', 'agent-dispatch'])
+
+        // Unchanged Markdown with its lock in place: not compiled again.
+        writeFileSync(
+            join(dir, '.github/workflows/agent-dispatch.lock.yml'),
+            'x\n',
+        )
+        writeFileSync(join(dir, '.github/workflows/deps-review.md'), 'x\n')
+        calls.length = 0
+        const again = await run(
+            ['--kind', 'tool', '--enable-agentic', dir],
+            fakeGh().gh,
+            aw,
+        )
+        expect(again.out).toMatch(/unchanged\s+agent-dispatch/)
+        expect(calls).toEqual([])
+    })
+
+    test('compiles the dispatch when deps-review is left out', async () => {
+        const dir = repo()
+        const calls: string[][] = []
+        const aw = async (args: string[]) => (
+            calls.push(args), { code: 0, err: '' }
+        )
+        const r = await run(
+            [
+                '--kind',
+                'tool',
+                '--enable-agentic',
+                '--only',
+                'agent-dispatch',
+                dir,
+            ],
+            fakeGh().gh,
+            aw,
+        )
+        expect(existsSync(join(dir, '.github/workflows/agentic.yml'))).toBe(
+            false,
+        )
+        expect(r.out).toMatch(/applied\s+agent-dispatch/)
+        expect(calls).toEqual([['compile', 'agent-dispatch']])
+    })
+
+    test('a failed compile fails the run with the command to retry', async () => {
+        const dir = repo()
+        const aw = async (args: string[]) =>
+            args[0] === 'compile'
+                ? { code: 1, err: 'unknown command "aw"\n' }
+                : { code: 0, err: '' }
+        const r = await run(
+            ['--kind', 'tool', '--enable-agentic', dir],
+            fakeGh().gh,
+            aw,
+        )
+        expect(r.code).toBe(1)
+        expect(r.out).toMatch(
+            /failed\s+agent-dispatch\s+unknown command "aw"; install gh-aw and run: gh aw compile agent-dispatch/,
+        )
+    })
+
+    test('prints the App setup as a manual step, linking rookery at the pin', async () => {
+        const r = await run([...ARGV, '--dry-run', repo()], fakeGh().gh)
+        expect(r.out).toMatch(
+            /flock's GitHub App.*https:\/\/github\.com\/taraxvoid\/rookery\/blob\/[0-9a-f]{40}\/docs\/agent-dispatch\.md#the-flocks-github-app/,
+        )
     })
 
     test("writes rookery's label sync caller, pinned like voidflow's own", async () => {
@@ -261,6 +367,7 @@ describe('init --enable-agentic', () => {
         await run(['--kind', 'tool', dir], fakeGh().gh)
         for (const f of [
             '.github/workflows/sync-labels.yml',
+            '.github/workflows/agent-dispatch.md',
             '.github/pull_request_template.md',
             '.github/ISSUE_TEMPLATE/agent-task.yml',
         ])
@@ -436,13 +543,14 @@ describe('init --enable-agentic', () => {
     })
 
     test('--skip agentic also skips the deps-review install', async () => {
-        let ran = false
+        const calls: string[][] = []
         const r = await run(
             ['--kind', 'tool', '--enable-agentic', '--skip', 'agentic', repo()],
             fakeGh().gh,
-            async () => ((ran = true), { code: 0, err: '' }),
+            async (args) => (calls.push(args), { code: 0, err: '' }),
         )
-        expect(ran).toBe(false)
+        // The dispatch caller is still written, so it is still compiled.
+        expect(calls).toEqual([['compile', 'agent-dispatch']])
         expect(r.out).toContain('deps-review was not installed')
     })
 

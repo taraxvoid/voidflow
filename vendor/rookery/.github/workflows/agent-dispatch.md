@@ -1,0 +1,53 @@
+---
+description: >-
+  Hands an issue labeled ready-for-agent to crow on the Copilot engine. The
+  rules live in the shared component; this file is the caller other repos copy
+  (docs/agent-dispatch.md).
+on:
+  label_command:
+    name: ready-for-agent
+    events: [issues]
+  # Only issues written by someone with a stake in the repo are dispatched,
+  # whoever adds the label.
+  skip-author-associations:
+    issues: [contributor, first_time_contributor, first_timer, mannequin, none]
+  status-comment: true
+  # Default, spelled out: only these roles can trigger it by labeling.
+  roles: [admin, maintainer, write]
+
+# Label events only: label_command also adds a workflow_dispatch trigger,
+# which would skip the author check above. no-agents wins over
+# ready-for-agent.
+if: "github.event_name == 'issues' && !contains(github.event.issue.labels.*.name, 'no-agents')"
+
+permissions:
+  contents: read
+  issues: read
+  pull-requests: read
+
+imports:
+  - shared/agent-dispatch.md
+
+engine:
+  id: copilot
+  model: gpt-6.1-sol
+
+concurrency:
+  group: agent-dispatch-${{ github.event.issue.number }}
+  cancel-in-progress: false
+
+timeout-minutes: 30
+strict: true
+max-ai-credits: 200
+max-daily-ai-credits: 600
+
+safe-outputs:
+  # The flock's App (flocks/<name>/flock.toml). Until its secrets exist,
+  # writes fall back to GITHUB_TOKEN and the PR won't trigger CI.
+  github-app:
+    client-id: ${{ secrets.AVIARY_BOT_CLIENT_ID }}
+    private-key: ${{ secrets.AVIARY_BOT_APP_PRIVATE_KEY }}
+    ignore-if-missing: true
+---
+
+Work the triggering issue as the imported instructions describe.

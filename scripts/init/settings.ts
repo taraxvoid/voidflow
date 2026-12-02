@@ -514,9 +514,14 @@ export async function runSettings(
     return { results }
 }
 
+export const ROOKERY_DISPATCH_DOCS =
+    'https://github.com/taraxvoid/rookery/blob/main/docs/agent-dispatch.md'
+
 export function manualReminders(
     repo: string,
     enabled: ReadonlySet<SettingsGroup>,
+    /** rookery's agent dispatch docs, at the commit the caller pins. */
+    dispatchDocs = ROOKERY_DISPATCH_DOCS,
 ): string[] {
     const url = `https://github.com/${repo}/settings/security_analysis`
     const lines = [`Turn on Dependabot malware alerts (no API setting): ${url}`]
@@ -527,7 +532,8 @@ export function manualReminders(
     }
     if (enabled.has('agentic')) {
         lines.push(
-            `Add the COPILOT_GITHUB_TOKEN secret for the deps-review engine (cannot be created from nothing), as an Actions secret (https://github.com/${repo}/settings/secrets/actions) and again as a Dependabot secret (https://github.com/${repo}/settings/secrets/dependabot)`,
+            `Add the COPILOT_GITHUB_TOKEN secret for the deps-review and agent dispatch engine (cannot be created from nothing), as an Actions secret (https://github.com/${repo}/settings/secrets/actions) and again as a Dependabot secret (https://github.com/${repo}/settings/secrets/dependabot)`,
+            `Optional, for agent PRs that trigger CI and carry a bot identity: set up the flock's GitHub App and add its client ID and private key as Actions secrets, named as in agent-dispatch.md's safe-outputs.github-app (until then, agent PRs are opened as github-actions[bot]): ${dispatchDocs}#the-flocks-github-app`,
         )
     }
     if (enabled.has('ai-scan')) {

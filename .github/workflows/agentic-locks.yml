@@ -10,7 +10,7 @@ on:
       gh-aw-version:
         description: gh-aw release to compile with. Match the version you compile with locally.
         type: string
-        default: v1.0.1
+        default: v1.2.2
 
 permissions:
   contents: read

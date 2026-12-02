@@ -173,6 +173,15 @@ export const FILE_ITEMS: FileItem[] = [
         kinds: BOTH,
         optIn: 'agentic',
     },
+    // rookery's agent dispatch caller (gh-aw Markdown); init compiles its
+    // .lock.yml after writing it.
+    {
+        name: 'agent-dispatch',
+        target: '.github/workflows/agent-dispatch.md',
+        templates: ['common/agent-dispatch.md'],
+        kinds: BOTH,
+        optIn: 'agentic',
+    },
     // rookery's PR template and agent-task issue form: a starting point the
     // repo then edits, so written once and never compared again.
     {

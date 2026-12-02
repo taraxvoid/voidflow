@@ -110,7 +110,7 @@ const usage = (prog: string) => `usage: ${prog} --kind tool|site [flags] [dir]
                           an opt-in's name (pvr, ai-scan, agentic, actions-lock, actions-relock) also turns it on, with all its files and settings
   --enable-pvr            opt in: private vulnerability reporting and SECURITY.md
   --enable-ai-scan        opt in: AI Scan for pull requests and the repository
-  --enable-agentic        opt in (experimental): deps-review, its caller workflow, rookery's label sync, PR template and agent-task issue form, and the repo settings and labels it relies on
+  --enable-agentic        opt in (experimental): deps-review, its caller workflow, rookery's label sync, agent dispatch, PR template and agent-task issue form, and the repo settings and labels it relies on
   --agentic-stage <s>     with --enable-agentic: shadow (default; nothing merges) or gate (adds the gate job and Renovate automerge)
   --enable-actions-lock   opt in: verify-lockfile.yml, then run gh actions-lock once to write .github/workflows/actions.lock
   --enable-actions-relock opt in (implies --enable-actions-lock): relock-actions.yml, which relocks and pushes actions.lock on Renovate PRs and PRs labelled relock-actions; needs a GitHub App
@@ -207,6 +207,21 @@ function agenticLocksGhAwVersion(): string | null {
     }
 }
 
+/** rookery's agent dispatch docs at the commit the shipped caller pins. */
+function dispatchDocs(): string | undefined {
+    try {
+        const text = readFileSync(
+            join(packageRoot(), 'templates/common/agent-dispatch.md'),
+            'utf8',
+        )
+        return /https:\/\/github\.com\/taraxvoid\/rookery\/blob\/[0-9a-f]{40}\/docs\/agent-dispatch\.md/.exec(
+            text,
+        )?.[0]
+    } catch {
+        return undefined
+    }
+}
+
 /** Install the deps-review workflow with `gh aw add`, pinned to this version. */
 async function installDepsReview(
     dir: string,
@@ -227,6 +242,33 @@ async function installDepsReview(
               name,
               status: 'failed',
               detail: `${r.err.trim().split('\n')[0] || `exit ${r.code}`}; install gh-aw and run: gh aw add ${spec}`,
+          }
+}
+
+/**
+ * Compile the agent dispatch caller with `gh aw compile`, which also fetches
+ * rookery's shared component into .github/aw/. Only when init wrote the
+ * Markdown or its lock is missing, so a re-run leaves a committed lock alone.
+ */
+async function compileAgentDispatch(
+    dir: string,
+    action: FileAction,
+    dryRun: boolean,
+    run: NonNullable<Deps['ghAw']>,
+): Promise<{ name: string; status: string; detail: string }> {
+    const name = 'agent-dispatch'
+    const cmd = 'gh aw compile agent-dispatch'
+    const lock = join(dir, '.github/workflows/agent-dispatch.lock.yml')
+    if (action.status === 'unchanged' && existsSync(lock))
+        return { name, status: 'unchanged', detail: '' }
+    if (dryRun) return { name, status: 'would-apply', detail: cmd }
+    const r = await run(['compile', 'agent-dispatch'], dir)
+    return r.code === 0
+        ? { name, status: 'applied', detail: cmd }
+        : {
+              name,
+              status: 'failed',
+              detail: `${r.err.trim().split('\n')[0] || `exit ${r.code}`}; install gh-aw and run: ${cmd}`,
           }
 }
 
@@ -604,6 +646,20 @@ export async function main(
             out.push(row(r.status, r.name, r.detail))
             if (r.status === 'failed' && !dryRun) exitCode = 1
         }
+        // Compiled whenever its Markdown is planned, also when --only or
+        // --skip leaves deps-review out.
+        const dispatch = fileActions.find((a) => a.name === 'agent-dispatch')
+        if (enableAgentic && dispatch && conflicts.length === 0) {
+            const c = await compileAgentDispatch(
+                dir,
+                dispatch,
+                dryRun,
+                deps.ghAw ?? defaultGhAw,
+            )
+            if (!agenticPlanned) out.push('agentic:')
+            out.push(row(c.status, c.name, c.detail))
+            if (c.status === 'failed' && !dryRun) exitCode = 1
+        }
         // Lock last, after every workflow (deps-review included) is in place.
         const lockPlanned = fileActions.some((a) => a.name === 'actions-lock')
         if (enableActionsLock && (!lockPlanned || conflicts.length > 0)) {
@@ -750,7 +806,8 @@ export async function main(
 
     if (repo && preset.settings) {
         out.push('manual:')
-        for (const l of manualReminders(repo, enabled)) out.push(`  ${l}`)
+        for (const l of manualReminders(repo, enabled, dispatchDocs()))
+            out.push(`  ${l}`)
     }
     if (notes.length > 0) {
         out.push('notes:')
