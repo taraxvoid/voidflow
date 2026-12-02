@@ -65,8 +65,15 @@ function apiMessage(r: GhResult): string {
             : typeof body?.message === 'string'
               ? body.message
               : ''
-    const errs = Array.isArray(body?.errors)
-        ? ` ${body.errors
+    // `errors` is usually a list, but some endpoints send one string
+    // ("Fork PR approval is not allowed for private repositories.").
+    const list: unknown[] = Array.isArray(body?.errors)
+        ? body.errors
+        : typeof body?.errors === 'string'
+          ? [body.errors]
+          : []
+    const errs = list.length
+        ? ` ${list
               .map((e) => {
                   if (typeof e === 'string') return e
                   const errorMessage = object(e)?.message
@@ -274,6 +281,18 @@ function repoFlag(
     }
 }
 
+/** A private or internal repo's fork PR workflow switches. */
+async function privateForkPolicy(gh: Gh, repo: string) {
+    return object(
+        (
+            await get(
+                gh,
+                `repos/${repo}/actions/permissions/fork-pr-workflows-private-repos`,
+            )
+        ).body,
+    )
+}
+
 function agenticSettings(): Setting[] {
     return [
         repoFlag('auto-merge', 'allow_auto_merge'),
@@ -307,7 +326,17 @@ function agenticSettings(): Setting[] {
             name: 'fork-pr-approval',
             // Runs from any outside contributor's fork PR wait for approval,
             // so agent-driven workflows never run untrusted code unprompted.
-            async read(gh, repo) {
+            // GitHub refuses that policy on a private or internal repo (422),
+            // where fork PRs have their own switches: there, forks that run no
+            // workflows at all, or need approval to, meet the same goal.
+            async read(gh, repo, info) {
+                if (info.visibility !== 'PUBLIC') {
+                    const p = await privateForkPolicy(gh, repo)
+                    return (
+                        p?.run_workflows_from_fork_pull_requests === false ||
+                        p?.require_approval_for_fork_pr_workflows === true
+                    )
+                }
                 const b = object(
                     (
                         await get(
@@ -318,13 +347,34 @@ function agenticSettings(): Setting[] {
                 )
                 return b?.approval_policy === 'all_external_contributors'
             },
-            write: (gh, repo) =>
-                send(
+            async write(gh, repo, info) {
+                if (info.visibility !== 'PUBLIC') {
+                    // Turn on approval; keep the other fork switches as they are.
+                    const p = await privateForkPolicy(gh, repo)
+                    await send(
+                        gh,
+                        'PUT',
+                        `repos/${repo}/actions/permissions/fork-pr-workflows-private-repos`,
+                        {
+                            run_workflows_from_fork_pull_requests:
+                                p?.run_workflows_from_fork_pull_requests ===
+                                true,
+                            send_write_tokens_to_workflows:
+                                p?.send_write_tokens_to_workflows === true,
+                            send_secrets_and_variables:
+                                p?.send_secrets_and_variables === true,
+                            require_approval_for_fork_pr_workflows: true,
+                        },
+                    )
+                    return
+                }
+                await send(
                     gh,
                     'PUT',
                     `repos/${repo}/actions/permissions/fork-pr-contributor-approval`,
                     { approval_policy: 'all_external_contributors' },
-                ),
+                )
+            },
         },
         ...AGENTIC_LABELS.map(
             (label): Setting => ({
