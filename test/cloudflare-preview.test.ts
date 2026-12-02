@@ -257,11 +257,16 @@ describe('cloudflare-preview action shape', () => {
         expect(pin(action)).toBe(pin(deploy))
     })
 
-    test('delete installs wrangler with npm, so a skipped bun setup cannot break it', () => {
-        const w = step('preview').with
-        expect(w.packageManager).toBe(
-            "${{ inputs.delete == 'true' && 'npm' || '' }}",
+    test('both actions run wrangler with npm, never a lockfile-inferred manager', () => {
+        const deploy: any = Bun.YAML.parse(
+            read('actions/cloudflare-deploy/action.yml'),
         )
+        const w = (a: any) =>
+            a.runs.steps.find((s: any) =>
+                s.uses?.startsWith('cloudflare/wrangler-action@'),
+            ).with
+        expect(w(action).packageManager).toBe('npm')
+        expect(w(deploy).packageManager).toBe('npm')
     })
 
     test('the secrets file is removed even when the deploy fails', () => {
