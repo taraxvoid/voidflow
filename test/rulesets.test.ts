@@ -559,3 +559,63 @@ describe('environment branch policies', () => {
         ).toEqual(['- branch feature/*', '- tag v*'])
     })
 })
+
+describe('agent tier', () => {
+    const AVIARY = app(6028648)
+    const cfg = tool({ tiers: ['main', 'agent'], bypass: { agent: [AVIARY] } })
+
+    test('only the App may create or push agent/** branches', () => {
+        const r = build('agent', cfg)
+        expect(r.name).toBe('agent/** (agents)')
+        // Nested, for crow's agent/crow/<slug>.
+        expect(r.conditions.ref_name.include).toEqual(['refs/heads/agent/**/*'])
+        expect(r.bypass_actors).toEqual([AVIARY])
+        expect(r.rules.map((x) => x.type).sort()).toEqual([
+            'creation',
+            'update',
+        ])
+    })
+
+    test('leaves deletion open and adds no PR or check rules', () => {
+        const types = build('agent', cfg).rules.map((x) => x.type)
+        for (const t of ['deletion', 'pull_request', 'required_status_checks'])
+            expect(types).not.toContain(t)
+    })
+
+    test("main's bypass is not widened by the App", () => {
+        expect(build('main', cfg).bypass_actors).not.toContainEqual(AVIARY)
+    })
+
+    test('checkFleet accepts the tier with an App in bypass.agent', () => {
+        expect(checkFleet({ 'a/b': cfg })['a/b']).toEqual(cfg)
+    })
+
+    test('checkFleet refuses the tier without an App, and agent environments', () => {
+        let msg = ''
+        try {
+            checkFleet({
+                'a/b': { tiers: ['main', 'agent'] },
+                'a/c': {
+                    tiers: ['agent'],
+                    bypass: {
+                        agent: [
+                            {
+                                actor_id: 5,
+                                actor_type: 'RepositoryRole',
+                                bypass_mode: 'always',
+                            },
+                        ],
+                    },
+                },
+                'a/d': { environments: { prod: ['main', 'agent'] } },
+            })
+        } catch (e) {
+            msg = (e as Error).message
+        }
+        expect(msg).toContain('"a/b".bypass.agent: the agent tier needs')
+        expect(msg).toContain('"a/c".bypass.agent: the agent tier needs')
+        expect(msg).toContain(
+            '"a/d".environments."prod"[1]: agent branches never deploy',
+        )
+    })
+})

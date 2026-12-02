@@ -60,6 +60,40 @@ change. A field you set replaces the default for that field.
 A site's `retire` list names the old `next` and `live` rulesets from before
 sites ran a single `main`. They are deleted only with `--prune`.
 
+### Agent branches
+
+With rookery's agent dispatch (`init --enable-agentic`), agents push to
+`agent/**` branches (crow uses `agent/crow/<slug>`). The `agent` tier makes
+that namespace the flock's GitHub App's alone: its ruleset blocks creating
+and pushing `agent/**` branches for everyone but the App, so agent work
+always carries the App's identity. Deleting them stays allowed, so GitHub can
+delete a merged head branch and you can clear stale ones.
+
+```ts
+export default {
+    kind: 'tool',
+    rulesets: {
+        tiers: ['main', 'agent'],
+        bypass: {
+            // The App ID (not the client ID): gh api apps/<app-slug> --jq .id
+            agent: [
+                { actor_id: 6028648, actor_type: 'Integration', bypass_mode: 'always' },
+            ],
+        },
+    },
+} satisfies VoidflowConfig
+```
+
+- The tier needs an `Integration` actor in `bypass.agent`; without one the
+  config is an error, since the ruleset would lock `agent/**` for everyone.
+- Install the App on the repo and add its secrets (see
+  [init](init.md#files)) before applying. Until then the dispatch pushes as
+  `github-actions[bot]`, which this ruleset refuses.
+- Admins are not exempt. To let them push to agent branches too, add
+  `{ actor_id: 5, actor_type: 'RepositoryRole', bypass_mode: 'always' }`.
+- `agent` cannot be one of an environment's tiers: agent branches never
+  deploy.
+
 ## Cloudflare tokens
 
 Setting up a new site's deploys, in order: [Deploys](init.md#deploys).
