@@ -42,12 +42,13 @@ max-ai-credits: 200
 max-daily-ai-credits: 600
 
 safe-outputs:
-  # The flock's App, with the secret names from its flock.toml:
+  # The flock's App, named as in its flock.toml: the client ID is a
+  # variable (it isn't secret), the private key a secret.
   # https://github.com/taraxvoid/rookery/blob/3850a9508a9828d1d4b386d8a713c206d9e07de9/docs/agent-dispatch.md#the-flocks-github-app
-  # Until its secrets exist, writes fall back to GITHUB_TOKEN and the PR
-  # won't trigger CI.
+  # Until both exist, writes fall back to GITHUB_TOKEN and the PR won't
+  # trigger CI.
   github-app:
-    client-id: ${{ secrets.AVIARY_BOT_CLIENT_ID }}
+    client-id: ${{ vars.AVIARY_BOT_CLIENT_ID }}
     private-key: ${{ secrets.AVIARY_BOT_APP_PRIVATE_KEY }}
     ignore-if-missing: true
 ---
