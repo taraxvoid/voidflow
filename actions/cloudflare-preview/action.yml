@@ -39,6 +39,13 @@ inputs:
   delete:
     description: If 'true', delete the Preview instead of deploying it.
     default: 'false'
+  worker:
+    description: >
+      Name of the Worker that holds the Previews (with env, env.<env>.name,
+      default <name>-<env>). When set, the token preflight reads that Worker
+      and fails the job if the token cannot. Empty only lists the account's
+      Workers and warns.
+    default: ''
   github-token:
     description: >
       Token with pull-requests write, used to comment the Preview URL. Leave
@@ -113,6 +120,17 @@ runs:
           cmd="$cmd --secrets-file $file"
         fi
         echo "cmd=$cmd" >> "$GITHUB_OUTPUT"
+
+    # Fails fast on a token that is expired, disabled, deleted or scoped to
+    # another Worker. Uses only this token; see
+    # ../cloudflare-deploy/token-preflight.sh.
+    - name: Verify Cloudflare token
+      shell: bash
+      env:
+        CLOUDFLARE_API_TOKEN: ${{ inputs.cloudflare-api-token }}
+        CLOUDFLARE_ACCOUNT_ID: ${{ inputs.cloudflare-account-id }}
+        WORKER: ${{ inputs.worker }}
+      run: '"$GITHUB_ACTION_PATH/../cloudflare-deploy/token-preflight.sh"'
 
     - name: Preview
       id: preview
