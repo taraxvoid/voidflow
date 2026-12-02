@@ -1,6 +1,6 @@
 name: Upload SARIF
 
-# Uploads the gitleaks and zizmor SARIF that site-ci.yml and tool-ci.yml keep
+# Uploads the gitleaks SARIF that site-ci.yml and tool-ci.yml keep
 # as the `voidflow-sarif` artifact, so findings show up in code scanning (and
 # in voidlight's counts) instead of only failing a run.
 #
@@ -56,10 +56,3 @@ jobs:
         with:
           sarif_file: sarif/gitleaks.sarif
           category: gitleaks
-
-      - name: Upload zizmor
-        if: ${{ steps.fetch.outcome == 'success' && hashFiles('sarif/zizmor.sarif') != '' }}
-        uses: github/codeql-action/upload-sarif@v4.39.0
-        with:
-          sarif_file: sarif/zizmor.sarif
-          category: zizmor

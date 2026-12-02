@@ -44,12 +44,17 @@ describe('tool pins match the justfile', () => {
         ).toBe(pin('jactionlint'))
     })
 
-    test('zizmor: every uvx call matches', () => {
+    test('zizmor: every pin matches', () => {
         const want = pin('zizmor')
-        const all = workflows.flatMap(([f, text]) =>
-            [...text.matchAll(/zizmor@(\S+)/g)].map(([, v]) => [f, v]),
-        )
-        expect(all.length).toBeGreaterThanOrEqual(5)
+        const all = workflows.flatMap(([f, text]) => [
+            ...[...text.matchAll(/zizmor@(\S+)/g)].map(([, v]) => [f, v]),
+            ...[
+                ...text.matchAll(
+                    /version: (\S+) # renovate: .*zizmorcore\/zizmor/g,
+                ),
+            ].map(([, v]) => [f, v]),
+        ])
+        expect(all.length).toBeGreaterThanOrEqual(3)
         for (const [f, v] of all) expect(v, f).toBe(want)
     })
 })

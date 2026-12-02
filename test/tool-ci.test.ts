@@ -76,9 +76,15 @@ describe('tool-ci.yml shares its steps with site-ci and actions/bun-install', ()
         const pinned = read('justfile').match(
             /^zizmor_version := "([^"]+)"/m,
         )![1]
-        expect(step('Audit CI workflows').run).toBe(
-            `uvx zizmor@${pinned} --min-severity medium .github`,
+        expect(step('Audit CI workflows').uses).toMatch(
+            /^zizmorcore\/zizmor-action@v\d+\.\d+\.\d+$/,
         )
+        expect(step('Audit CI workflows').with).toMatchObject({
+            version: pinned,
+            inputs: '.github',
+            'min-severity': 'medium',
+            'advanced-security': false,
+        })
     })
 })
 
@@ -122,11 +128,7 @@ describe('tool-ci.yml script steps', () => {
     })
 
     test('workflow linting and zizmor run only when workflows changed', () => {
-        for (const name of [
-            'Lint CI workflows',
-            'Setup uv',
-            'Audit CI workflows',
-        ]) {
+        for (const name of ['Lint CI workflows', 'Audit CI workflows']) {
             expect(step(name).if).toBe(
                 "steps.changes.outputs.workflows == 'true'",
             )
@@ -135,7 +137,7 @@ describe('tool-ci.yml script steps', () => {
 })
 
 describe('SARIF for code scanning', () => {
-    const sarifSteps = ['Setup uv (SARIF)', 'zizmor SARIF', 'Keep SARIF']
+    const sarifSteps = ['Keep SARIF']
 
     test.each(sarifSteps)(
         '"%s" is identical to site-ci and runs after failures',
@@ -145,9 +147,17 @@ describe('SARIF for code scanning', () => {
         },
     )
 
+    test('no uv or zizmor SARIF steps remain', () => {
+        for (const s of [...steps, ...siteSteps]) {
+            expect(s.name).not.toBe('Setup uv')
+            expect(s.name).not.toBe('Setup uv (SARIF)')
+            expect(s.name).not.toBe('zizmor SARIF')
+        }
+    })
+
     test('the SARIF steps come last, after every gate', () => {
-        expect(steps.slice(-3).map((s) => s.name)).toEqual(sarifSteps)
-        expect(siteSteps.slice(-3).map((s) => s.name)).toEqual(sarifSteps)
+        expect(steps.slice(-1).map((s) => s.name)).toEqual(sarifSteps)
+        expect(siteSteps.slice(-1).map((s) => s.name)).toEqual(sarifSteps)
     })
 
     test('gitleaks writes SARIF but still gates', () => {
@@ -157,16 +167,6 @@ describe('SARIF for code scanning', () => {
         )
         expect(step('Secrets Scan').if).toBeUndefined()
         expect(step('Secrets Scan')['continue-on-error']).toBeUndefined()
-    })
-
-    test('zizmor SARIF uses the justfile pin and scans all workflows', () => {
-        const pinned = read('justfile').match(
-            /^zizmor_version := "([^"]+)"/m,
-        )![1]
-        expect(step('zizmor SARIF').run).toContain(
-            `uvx zizmor@${pinned} --format sarif .github > "$RUNNER_TEMP/sarif/zizmor.sarif"`,
-        )
-        expect(step('zizmor SARIF').if).not.toContain('steps.changes')
     })
 
     test('kept as the voidflow-sarif artifact', () => {
@@ -200,10 +200,7 @@ describe('upload-sarif.yml', () => {
         const uploads = upSteps.filter((s) =>
             /upload-sarif@/.test(s.uses ?? ''),
         )
-        expect(uploads.map((s) => s.with.category)).toEqual([
-            'gitleaks',
-            'zizmor',
-        ])
+        expect(uploads.map((s) => s.with.category)).toEqual(['gitleaks'])
         for (const s of upSteps.filter((s) => s.uses))
             expect(s.uses).toMatch(/@v\d+\.\d+\.\d+$/)
     })

@@ -93,7 +93,7 @@ CF_TOKEN_ADMIN = { provider = "cf-admin", value = "voidflow-cf-token-admin:{{rep
 ${proxy}`
 }
 
-const sarifJob = `# Uncomment to upload gitleaks/zizmor results to code scanning (public repos, or private with GitHub Code Security).
+const sarifJob = `# Uncomment to upload gitleaks results to code scanning (public repos, or private with GitHub Code Security).
 #   sarif:
 #     needs: validate
 #     if: \${{ !cancelled() && needs.validate.result != 'skipped' }}

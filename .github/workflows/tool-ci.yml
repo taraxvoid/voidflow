@@ -188,15 +188,14 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           VERSION: 2.3.0 # renovate: datasource=github-releases depName=jdx/jactionlint
 
-      - name: Setup uv
-        if: steps.changes.outputs.workflows == 'true'
-        uses: astral-sh/setup-uv@v10.0.1
-
       - name: Audit CI workflows
         if: steps.changes.outputs.workflows == 'true'
-        run: uvx zizmor@1.32.0 --min-severity medium .github
-        env:
-          GH_TOKEN: ${{ github.token }}
+        uses: zizmorcore/zizmor-action@v0.8.1
+        with:
+          version: 1.32.0 # renovate: datasource=github-releases depName=zizmorcore/zizmor
+          inputs: .github
+          min-severity: medium
+          advanced-security: false
 
       - name: Lint
         if: steps.scripts.outputs.lint == 'true'
@@ -251,23 +250,6 @@ jobs:
       - name: Check licenses
         if: steps.scripts.outputs.check_licenses == 'true' && (steps.changes.outputs.lockfile == 'true' || steps.changes.outputs.manifest == 'true' || steps.changes.outputs.scripts == 'true')
         run: bun run check:licenses
-
-      # SARIF for upload-sarif.yml. Runs after failures too, so findings that
-      # failed this job still reach code scanning. zizmor scans every workflow
-      # (not just changed ones) because code scanning closes any alert missing
-      # from the next upload; with --format sarif it never fails the job.
-      - name: Setup uv (SARIF)
-        if: ${{ !cancelled() }}
-        uses: astral-sh/setup-uv@v10.0.1
-
-      - name: zizmor SARIF
-        if: ${{ !cancelled() && hashFiles('.github/workflows/*.yml', '.github/workflows/*.yaml') != '' }}
-        run: |
-          mkdir -p "$RUNNER_TEMP/sarif"
-          uvx zizmor@1.32.0 --format sarif .github > "$RUNNER_TEMP/sarif/zizmor.sarif"
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
 
       - name: Keep SARIF
         if: ${{ !cancelled() }}
