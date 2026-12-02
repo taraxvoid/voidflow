@@ -139,9 +139,11 @@ runs:
         apiToken: ${{ inputs.cloudflare-api-token }}
         accountId: ${{ inputs.cloudflare-account-id }}
         workingDirectory: ${{ inputs.working-directory }}
-        # Delete runs on 'closed', where callers skip install and setup, so
-        # a lockfile-inferred bun would be missing. It needs only Wrangler.
-        packageManager: ${{ inputs.delete == 'true' && 'npm' || '' }}
+        # Always npm: wrangler-action otherwise infers the manager from the
+        # lockfile, and that binary may be missing (aube keeps pnpm-lock.yaml
+        # with no pnpm installed; delete runs skip setup). npx still runs the
+        # project's own node_modules/.bin/wrangler when it is installed.
+        packageManager: npm
         command: ${{ steps.resolve.outputs.cmd }}
 
     - name: Explain a failed Preview

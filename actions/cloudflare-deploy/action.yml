@@ -119,6 +119,9 @@ runs:
         apiToken: ${{ inputs.cloudflare-api-token }}
         accountId: ${{ inputs.cloudflare-account-id }}
         workingDirectory: ${{ inputs.working-directory }}
+        # Always npm, as in cloudflare-preview: a lockfile-inferred manager
+        # may have no binary (aube keeps pnpm-lock.yaml with no pnpm).
+        packageManager: npm
         command: ${{ steps.resolve-command.outputs.cmd }}
 
     - id: sanitize-url
