@@ -511,3 +511,50 @@ describe('lefthook/base.yml pre-push new-commit detection', () => {
         expect(out).not.toContain('PM run')
     })
 })
+
+describe('lefthook/base.yml voidflow pins on pre-commit', () => {
+    const cmd = hooks['pre-commit'].commands['voidflow-pins']
+    // The pins step in a temp dir, with a stub bin exiting `code`.
+    const run = (code: number | null, config = true) => {
+        const dir = mkdtempSync(join(tmpdir(), 'voidflow-pins-hook-'))
+        if (config) writeFileSync(join(dir, 'voidflow.config.ts'), '')
+        if (code !== null) {
+            mkdirSync(join(dir, 'node_modules', '.bin'), { recursive: true })
+            const vf = join(dir, 'node_modules', '.bin', 'voidflow')
+            writeFileSync(vf, `#!/bin/sh\necho "voidflow $*"\nexit ${code}\n`)
+            chmodSync(vf, 0o755)
+        }
+        const p = Bun.spawnSync(['sh', '-c', cmd.run], {
+            cwd: dir,
+            env: { PATH: process.env.PATH },
+        })
+        return { code: p.exitCode, out: p.stdout.toString() }
+    }
+
+    test('runs on dependency, lefthook and workflow changes', () => {
+        for (const f of [
+            'package.json',
+            'pnpm-lock.yaml',
+            'bun.lock',
+            'lefthook.yml',
+            '.github/workflows/',
+            '.github/actions/',
+        ])
+            expect(cmd.glob).toContain(f)
+    })
+
+    test('blocks on drift only', () => {
+        const drift = run(1)
+        expect(drift.code).toBe(1)
+        expect(drift.out).toContain('voidflow check pins')
+        expect(drift.out).toContain('apply pins')
+        expect(run(0).code).toBe(0)
+        // 2: an older voidflow without the preset, or a check that could not finish.
+        expect(run(2).code).toBe(0)
+    })
+
+    test('skips without voidflow.config.ts or an installed bin', () => {
+        expect(run(1, false)).toEqual({ code: 0, out: '' })
+        expect(run(null)).toEqual({ code: 0, out: '' })
+    })
+})

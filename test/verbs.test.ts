@@ -30,7 +30,7 @@ describe('parseVerbArgs', () => {
 
     test('rejects an unknown preset, a second one, or a command after --', () => {
         expect(() => parseVerbArgs('plan', ['nope'])).toThrow(
-            'unknown preset "nope" (rulesets, settings, tokens)',
+            'unknown preset "nope" (pins, rulesets, settings, tokens)',
         )
         expect(() => parseVerbArgs('plan', ['tokens', 'cf'])).toThrow(
             'one preset at a time',
@@ -86,6 +86,9 @@ describe('parseVerbArgs', () => {
         expect(parseVerbArgs('apply', ['tokens', '--rotate']).rotate).toBe(true)
         expect(parseVerbArgs('plan', ['tokens', '--groups']).groups).toBe(true)
         expect(() => parseVerbArgs('apply', ['settings', '--prune'])).toThrow(
+            'rulesets and tokens flag',
+        )
+        expect(() => parseVerbArgs('apply', ['pins', '--prune'])).toThrow(
             'rulesets and tokens flag',
         )
         expect(() => parseVerbArgs('apply', ['rulesets', '--rotate'])).toThrow(
@@ -162,21 +165,21 @@ describe('presetsFor', () => {
 
     test('a bare verb runs tokens after rulesets and settings when the admin variable is set', () => {
         expect(presetsFor(undefined, CF, { CF_TOKEN_ADMIN_Q: 'x' })).toEqual({
-            run: ['rulesets', 'settings', 'tokens'],
+            run: ['pins', 'rulesets', 'settings', 'tokens'],
         })
     })
 
     test('a bare verb checks only the recorded token expiry when the admin variable is unset or empty', () => {
         for (const env of [{}, { CF_TOKEN_ADMIN_Q: '' }])
             expect(presetsFor(undefined, CF, env)).toEqual({
-                run: ['rulesets', 'settings', 'tokens'],
+                run: ['pins', 'rulesets', 'settings', 'tokens'],
                 expiryOnly: true,
             })
     })
 
     test('a bare verb skips tokens without a cloudflare section', () => {
         expect(presetsFor(undefined, { kind: 'tool' }, {})).toEqual({
-            run: ['rulesets', 'settings'],
+            run: ['pins', 'rulesets', 'settings'],
             skipped:
                 'tokens skipped (no cloudflare section in voidflow.config.ts)',
         })
@@ -292,7 +295,7 @@ describe('voidflow plan|check|apply|try', () => {
         const r = await inRepo(['apply', '--help'], null)
         expect(r.code).toBe(0)
         expect(r.out).toContain(
-            'usage: voidflow apply rulesets|settings|tokens',
+            'usage: voidflow apply pins|rulesets|settings|tokens',
         )
     })
 
