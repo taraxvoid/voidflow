@@ -177,6 +177,12 @@ export function parseVerbArgs(verb: Command, argv: string[]): VerbArgs {
         throw new Error('--recorded goes with `voidflow plan|check [tokens]`')
     if (out.recorded && out.groups)
         throw new Error('--recorded and --groups do not go together')
+    // --recorded never writes or reads wrangler config: refuse the flags it
+    // would otherwise ignore.
+    if (out.recorded && (out.rotate || out.prune || out.localWrangler.length))
+        throw new Error(
+            '--recorded checks only the recorded expiry; it takes no --rotate, --prune or --local-wrangler',
+        )
     return out
 }
 
@@ -271,9 +277,13 @@ function credential(
     cfg: VoidflowConfig,
     env: PresetCtx['env'],
 ) {
-    return preset === 'tokens' && cfg.cloudflare
-        ? adminTokenVar(cfg.cloudflare)
-        : credentialSource(env)
+    if (preset !== 'tokens' || !cfg.cloudflare) return credentialSource(env)
+    const admin = adminTokenVar(cfg.cloudflare)
+    // Name the one tokens() picks: the read-only token stands in when the
+    // admin variable is unset.
+    return !env[admin] && env[READ_TOKEN_VAR]
+        ? `${READ_TOKEN_VAR} (read-only)`
+        : admin
 }
 
 function version(): string {

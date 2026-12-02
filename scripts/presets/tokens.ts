@@ -118,9 +118,13 @@ export function tryChildEnv(
     }
 }
 
+/** A CI marker counts when set to anything but empty, `false` or `0`. */
+const marker = (v: string | undefined) =>
+    v !== undefined && v !== '' && v !== 'false' && v !== '0'
+
 /** Whether this process runs in CI, by the variables CI runners set. */
 export const inCI = (env: Record<string, string | undefined>): boolean =>
-    env.CI === 'true' || env.GITHUB_ACTIONS === 'true'
+    marker(env.CI) || marker(env.GITHUB_ACTIONS)
 
 export type AdminCredential =
     | { var: string; value: string; readOnly: boolean }
@@ -403,7 +407,8 @@ export async function tokens(
         const [repo] = Object.keys(REPOS)
         const cfg = REPOS[repo]
         const envs = cfg.envs.map((e) => e.env)
-        const passed = ctx.env[EXPIRY_VAR] !== undefined
+        // Same test as loadRecord: an empty value is not a record.
+        const passed = Boolean(ctx.env[EXPIRY_VAR])
         const recorded = await loadRecord(repo)
         console.log(
             `\n== ${repo} (no Cloudflare token: checking the expiry recorded in the ${EXPIRY_VAR} repo variable)`,

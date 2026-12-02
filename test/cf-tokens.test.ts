@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test'
 import * as fs from 'node:fs'
 import * as os from 'node:os'
 import * as path from 'node:path'
+import { fileURLToPath } from 'node:url'
 import {
     accountVarChange,
     checkRepos,
@@ -685,7 +686,7 @@ describe('tryChildEnv', () => {
 // Pre-push (no Cloudflare credential), deploy preflight (the job's own token),
 // scheduled reconciliation (a read-only token, in CI only).
 
-const repoRoot = new URL('..', import.meta.url).pathname
+const repoRoot = fileURLToPath(new URL('..', import.meta.url))
 const readRepo = (p: string) => fs.readFileSync(path.join(repoRoot, p), 'utf8')
 const tmp = (prefix: string) =>
     fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), prefix)))
@@ -791,12 +792,12 @@ describe('tier 1: pre-push, no Cloudflare credential', () => {
         Bun.spawnSync(['git', 'init', '-q', dir])
         fs.writeFileSync(
             path.join(dir, 'voidflow.config.ts'),
-            "export default { kind: 'site', cloudflare: { account: 'x', envs: [] } }\n",
+            "export default { kind: 'site', cloudflare: { account: 'x', adminTokenEnv: 'CF_TOKEN_ADMIN_Q', envs: [] } }\n",
         )
         fs.mkdirSync(path.join(dir, 'node_modules/.bin'), { recursive: true })
         script(
             path.join(dir, 'node_modules/.bin/voidflow'),
-            'echo "args: $* admin=${CF_TOKEN_ADMIN:-unset}"\nexit 1\n',
+            'echo "args: $* admin=${CF_TOKEN_ADMIN:-unset} custom=${CF_TOKEN_ADMIN_Q:-unset}"\nexit 1\n',
         )
         const bin = path.join(dir, 'fakebin')
         fs.mkdirSync(bin)
@@ -807,12 +808,13 @@ describe('tier 1: pre-push, no Cloudflare credential', () => {
                 PATH: `${bin}:${process.env.PATH}`,
                 HOME: dir,
                 CF_TOKEN_ADMIN: 'must-not-reach-the-check',
+                CF_TOKEN_ADMIN_Q: 'nor-this-one',
             },
         })
         const out = proc.stdout.toString()
         expect(proc.exitCode).toBe(0)
         expect(out).toContain('args: check tokens --recorded --no-color')
-        expect(out).toContain('admin=unset')
+        expect(out).toContain('admin=unset custom=unset')
         expect(out).toContain('not blocking the push')
     })
 
@@ -962,6 +964,17 @@ printf 200
         expect(r.out).toMatch(/expires in [45]d/)
     })
 
+    test('a worker without an account id fails closed, before any call', () => {
+        const r = run({
+            VERIFY: verify('active'),
+            CLOUDFLARE_ACCOUNT_ID: '',
+            WORKER: 'site',
+        })
+        expect(r.code).toBe(1)
+        expect(r.out).toContain('needs the account id')
+        expect(r.urls).toEqual([])
+    })
+
     test('a user-owned cfut_ token without an account verifies as a user token', () => {
         const r = run({
             VERIFY: verify('active'),
@@ -1022,6 +1035,17 @@ describe('tier 3: scheduled reconciliation, read-only token in CI', () => {
             adminCredential('CF_TOKEN_ADMIN', { ...read, ...ci }, 'apply'),
         ).toHaveProperty('error')
         expect(adminCredential('CF_TOKEN_ADMIN', ci, 'check')).toBeUndefined()
+        // Any non-empty CI marker but false or 0 counts.
+        expect(
+            adminCredential('CF_TOKEN_ADMIN', { ...admin, CI: '1' }, 'check'),
+        ).toHaveProperty('error')
+        expect(
+            adminCredential(
+                'CF_TOKEN_ADMIN',
+                { ...admin, CI: 'false' },
+                'check',
+            ),
+        ).toHaveProperty('readOnly', false)
     })
 
     test('a record that disagrees with the live expiry is drift', () => {

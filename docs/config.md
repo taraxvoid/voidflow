@@ -131,6 +131,9 @@ No check needs the admin token, and none runs it in CI:
    token is valid, not that it is scoped right, so the step then reads the
    Worker named by the action's `worker` input and fails when the token
    cannot. Without `worker` it lists the account's Workers and only warns.
+   The probe needs `cloudflare-account-id`: without it, a `cfut_` token is
+   only verified, any other token is not checked at all, and setting
+   `worker` fails the step.
 3. **Scheduled reconciliation, a read-only token.** Pass the drift workflow
    a Cloudflare token with only Account API Tokens Read, Workers Scripts
    Read and Zone Read as `cf-token-read`, and run it daily. Its check then

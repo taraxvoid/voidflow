@@ -218,7 +218,9 @@ pre-push:
         [ -x "$vf" ] || exit 0
         command -v gh >/dev/null 2>&1 || exit 0
         unset $(git rev-parse --local-env-vars)
-        if ! env -u CF_TOKEN_ADMIN -u VOIDFLOW_CF_TOKEN_READ -u CLOUDFLARE_API_TOKEN \
+        # The config may name another admin variable (adminTokenEnv).
+        admin=$(sed -n "s/.*adminTokenEnv:[[:space:]]*['\"]\([A-Z_][A-Z0-9_]*\)['\"].*/\1/p" voidflow.config.ts | head -n1)
+        if ! env -u CF_TOKEN_ADMIN ${admin:+-u "$admin"} -u VOIDFLOW_CF_TOKEN_READ -u CLOUDFLARE_API_TOKEN \
           "$vf" check tokens --recorded --no-color; then
           echo "pre-push: Cloudflare token check found something to do (see above); not blocking the push."
         fi

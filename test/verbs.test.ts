@@ -191,6 +191,14 @@ describe('presetsFor', () => {
         expect(() =>
             parseVerbArgs('check', ['rulesets', '--recorded']),
         ).toThrow('--recorded')
+        for (const flag of [
+            ['--rotate'],
+            ['--prune'],
+            ['--local-wrangler', 'preview'],
+        ])
+            expect(() =>
+                parseVerbArgs('check', ['tokens', '--recorded', ...flag]),
+            ).toThrow('--recorded')
     })
 
     test('a bare verb skips tokens without a cloudflare section', () => {

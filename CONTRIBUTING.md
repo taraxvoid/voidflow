@@ -273,8 +273,10 @@ The token commands need an admin token, in the variable the section's
 (Manage Account > Account API Tokens) on the repo's account, with a short
 expiry and an IP filter, and these on the account. A user-owned token with
 the same account permissions works too, but an account-owned one keeps
-working if its creator leaves the account and reaches only that account,
-which matches one variable per account:
+working if its creator leaves the account and reaches only that account.
+That fits when every env in the config uses the one account; a config whose
+envs set `account` to other accounts needs a user-owned token with access to
+each of them. The permissions, on each account:
 
 - Account API Tokens Edit
 - Workers Scripts Read, shown in the dashboard as Workers Metadata Read-Only

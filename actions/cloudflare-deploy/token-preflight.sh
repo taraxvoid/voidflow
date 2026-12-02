@@ -36,6 +36,13 @@ if [ -n "$worker" ] && ! [[ "$worker" =~ ^[A-Za-z0-9_-]+$ ]]; then
   exit 1
 fi
 
+# The probe needs the account. Asked for, it must run, so fail closed rather
+# than let a migration or deploy run with an unprobed token.
+if [ -n "$worker" ] && [ -z "$account" ]; then
+  echo "::error title=Cloudflare token preflight::worker is set but cloudflare-account-id is empty; the capability probe needs the account id. Pass cloudflare-account-id, or drop worker." >&2
+  exit 1
+fi
+
 tmp=$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/cf-preflight.XXXXXX")
 trap 'rm -rf "$tmp"' EXIT
 # The token goes to curl from a 0600 file, never on its command line.
