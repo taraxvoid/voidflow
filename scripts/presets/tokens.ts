@@ -17,7 +17,19 @@
  * Read (Worker tags; Workers Metadata Read-Only in the dashboard) and Zone
  * Read (zone ids) on the account. Without a read permission Cloudflare lists
  * nothing rather than refusing, so the errors for a missing Worker or zone
- * say so. Keep it local; never put it in CI.
+ * say so. Keep it local; never put it in CI: voidflow refuses it when CI or
+ * GITHUB_ACTIONS is set.
+ *
+ * Three tiers check the tokens with less than that:
+ *   - pre-push: `voidflow check tokens --recorded` reads the expiry `apply`
+ *     recorded and the secrets' dates through `gh`, with no Cloudflare
+ *     credential and no Cloudflare call.
+ *   - deploy: actions/cloudflare-deploy and cloudflare-preview verify their own
+ *     token (no permission needed) and read the Worker before deploying.
+ *   - scheduled: `voidflow check tokens` in CI with a read-only token in
+ *     READ_TOKEN_VAR (Account API Tokens Read, Workers Scripts Read, Zone
+ *     Read), which reconciles the record with the live expiries. That token
+ *     only ever sends GETs, and voidflow refuses it outside CI.
  *
  * GitHub goes through the `gh` CLI, with admin on the repo: even a plan reads
  * the repo's wrangler config (for envs that don't spell out worker and zones)
@@ -37,6 +49,7 @@ import {
     type ExpiryRecord,
     envAccount,
     expiresOn,
+    expiryDrift,
     expiryStatus,
     fromWrangler,
     missingWorkerMessage,
@@ -52,6 +65,7 @@ import {
     resolveTarget,
     retireTargets,
     sameToken,
+    secretStatus,
     type Token,
     tokenName,
     UNMERGED_WRANGLER_HINT,
@@ -61,7 +75,14 @@ import {
     type WranglerTarget,
     wranglerWarnings,
 } from '../../cloudflare/tokens.ts'
-import { adminTokenVar, toTokenRepos } from '../../config/index.ts'
+import {
+    adminTokenVar,
+    READ_TOKEN_VAR,
+    toTokenRepos,
+} from '../../config/index.ts'
+
+export { READ_TOKEN_VAR }
+
 import { capture, inherit } from '../lib/proc.ts'
 import { parseWranglerConfig } from '../lib/wrangler-config.ts'
 import type { PresetCtx } from './context.ts'
@@ -95,6 +116,48 @@ export function tryChildEnv(
         CLOUDFLARE_API_TOKEN: value,
         CLOUDFLARE_ACCOUNT_ID: account,
     }
+}
+
+/** Whether this process runs in CI, by the variables CI runners set. */
+export const inCI = (env: Record<string, string | undefined>): boolean =>
+    env.CI === 'true' || env.GITHUB_ACTIONS === 'true'
+
+export type AdminCredential =
+    | { var: string; value: string; readOnly: boolean }
+    | { error: string }
+    | undefined
+
+/**
+ * The Cloudflare credential a run of `verb` may use: the admin token
+ * (`adminVar`) only outside CI, the read-only one (READ_TOKEN_VAR) only in CI
+ * and never to write. Undefined when neither is set; an error when the one set
+ * is not allowed here.
+ */
+export function adminCredential(
+    adminVar: string,
+    env: Record<string, string | undefined>,
+    verb: 'plan' | 'check' | 'apply',
+): AdminCredential {
+    const ci = inCI(env)
+    const admin = env[adminVar]
+    const read = env[READ_TOKEN_VAR]
+    if (ci && admin)
+        return {
+            error: `${adminVar} is set in CI: the admin token can write tokens and stays on a human's machine; pass a read-only token as ${READ_TOKEN_VAR} for scheduled checks`,
+        }
+    if (!ci && read)
+        return {
+            error: `${READ_TOKEN_VAR} is set outside CI: the read-only token belongs only to the scheduled reconciliation workflow; locally, use ${adminVar} (or \`voidflow check tokens --recorded\`, which needs no Cloudflare token)`,
+        }
+    if (admin) return { var: adminVar, value: admin, readOnly: false }
+    if (read) {
+        if (verb === 'apply')
+            return {
+                error: `${READ_TOKEN_VAR} is read-only: apply runs locally with ${adminVar}`,
+            }
+        return { var: READ_TOKEN_VAR, value: read, readOnly: true }
+    }
+    return undefined
 }
 
 /**
@@ -134,13 +197,25 @@ export async function tokens(
 
     if (mode.kind === 'expiry') return recordedExpiry()
 
-    const ADMIN = ctx.env[adminVar]
-    if (!ADMIN) {
+    const cred = adminCredential(adminVar, ctx.env, ctx.verb)
+    if (cred === undefined) {
         console.error(
-            `${adminVar} is not set (see CONTRIBUTING.md, Cloudflare deploy tokens as code)`,
+            `${adminVar} is not set (see CONTRIBUTING.md, Cloudflare deploy tokens as code); \`voidflow check tokens --recorded\` checks the recorded expiry without it`,
         )
         return 2
     }
+    if ('error' in cred) {
+        console.error(cred.error)
+        return 2
+    }
+    // try mints a token, so it needs the admin token.
+    if (cred.readOnly && mode.kind === 'try') {
+        console.error(`try mints a token: it needs ${adminVar}`)
+        return 2
+    }
+    const ADMIN = cred.value
+    const credVar = cred.var
+    const readOnly = cred.readOnly
 
     const API = 'https://api.cloudflare.com/client/v4'
 
@@ -152,6 +227,11 @@ export async function tokens(
         result: T
         result_info?: { total_pages?: number; total_count?: number }
     }> {
+        // The read-only token never writes, even where Cloudflare would let it.
+        if (readOnly && method !== 'GET')
+            throw new Error(
+                `${method} ${path}: refused, ${credVar} is read-only (only apply writes, with ${adminVar})`,
+            )
         const res = await fetch(`${API}${path}`, {
             method,
             headers: {
@@ -179,9 +259,11 @@ export async function tokens(
                 // outside its IP filter.
                 res.status === 401 ||
                 (json?.errors ?? []).some((e) => e.code === 9109)
-                    ? ` (${adminVar} is invalid, expired, account-owned rather than user-owned, or its IP filter does not allow this address)`
+                    ? ` (${credVar} is invalid, expired, account-owned rather than user-owned, or its IP filter does not allow this address)`
                     : res.status === 403
-                      ? ` (${adminVar} lacks permission for this call; it needs account API token edit rights, see CONTRIBUTING.md)`
+                      ? readOnly
+                          ? ` (${credVar} lacks permission for this call; it needs Account API Tokens Read, Workers Scripts Read and Zone Read, see docs/config.md)`
+                          : ` (${credVar} lacks permission for this call; it needs account API token edit rights, see CONTRIBUTING.md)`
                       : ''
             throw new Error(
                 `${method} ${path}: ${res.status} ${why.join('; ')}${hint}`,
@@ -248,19 +330,82 @@ export async function tokens(
     }
 
     /**
-     * `check` without the admin token: each env's token by the expiry `apply`
-     * recorded. The drift workflow passes the record in the environment (from
-     * the `vars` context, which needs no permission); otherwise `gh` reads it.
+     * The record as a check sees it: CI passes it in the environment (from the
+     * `vars` context, which needs no permission, unlike reading variables
+     * with GITHUB_TOKEN); otherwise `gh` reads it.
+     */
+    async function loadRecord(
+        repo: string,
+    ): Promise<ExpiryRecord | Error | undefined> {
+        const passed = ctx.env[EXPIRY_VAR]
+        return passed ? parseExpiryRecord(passed) : readRecord(repo)
+    }
+
+    /**
+     * Each secret's name and update date at `args`'s scope; undefined when a
+     * plan or check cannot list them (GITHUB_TOKEN never can), so it says it
+     * could not tell instead of calling them missing. A missing environment
+     * is an empty list.
+     */
+    async function listSecrets(
+        args: string[],
+    ): Promise<Map<string, string> | undefined> {
+        let out: string
+        try {
+            out = await gh([
+                'secret',
+                'list',
+                ...args,
+                '--json',
+                'name,updatedAt',
+                '-q',
+                '.[] | "\\(.name) \\(.updatedAt)"',
+            ])
+        } catch (e) {
+            const msg = (e as Error).message
+            if (/HTTP 404|Not Found/i.test(msg)) return new Map()
+            if (!apply && /HTTP 403|not accessible|Forbidden/i.test(msg))
+                return undefined
+            throw e
+        }
+        return new Map(
+            out
+                .split('\n')
+                .filter(Boolean)
+                .map((l): [string, string] => {
+                    const [name, at] = l.split(' ')
+                    return [name, at]
+                }),
+        )
+    }
+
+    /** `gh` flags for where an env's secret and variable live. */
+    function scope(repo: string, env: EnvConfig) {
+        return env.secret === 'repo'
+            ? ['-R', repo]
+            : ['--env', env.env, '-R', repo]
+    }
+
+    function scopeLabel(repo: string, env: EnvConfig) {
+        return env.secret === 'repo'
+            ? `${repo} (repo-wide)`
+            : `${repo} env ${env.env}`
+    }
+
+    /**
+     * `check` without a Cloudflare token (the drift workflow, CI, and the
+     * pre-push hook's `--recorded`): each env's token by the expiry `apply`
+     * recorded, and, where `gh` can list them, each env's secret. Makes no
+     * Cloudflare call.
      */
     async function recordedExpiry(): Promise<number> {
         const [repo] = Object.keys(REPOS)
-        const envs = REPOS[repo].envs.map((e) => e.env)
-        const passed = ctx.env[EXPIRY_VAR]
-        const recorded = passed
-            ? parseExpiryRecord(passed)
-            : await readRecord(repo)
+        const cfg = REPOS[repo]
+        const envs = cfg.envs.map((e) => e.env)
+        const passed = ctx.env[EXPIRY_VAR] !== undefined
+        const recorded = await loadRecord(repo)
         console.log(
-            `\n== ${repo} (${adminVar} not set: checking the expiry recorded in ${EXPIRY_VAR})`,
+            `\n== ${repo} (no Cloudflare token: checking the expiry recorded in the ${EXPIRY_VAR} repo variable)`,
         )
         const rotate = `run \`voidflow apply tokens\` with ${adminVar} (behind \`fnox proxy run --\` when fnox holds it)`
         if (recorded instanceof Error) {
@@ -282,6 +427,29 @@ export async function tokens(
                 const when =
                     s.left < 0 ? 'expired' : `expires in ${Math.floor(s.left)}d`
                 console.log(`@ ${s.env}: ${when} (${s.expires}), rotate it`)
+            }
+        }
+        // CI passes the record and cannot list secrets; locally gh can.
+        if (!passed) {
+            for (const env of cfg.envs) {
+                const secrets = await listSecrets(scope(repo, env))
+                if (secrets === undefined) {
+                    console.log(
+                        `  ? ${env.env}: cannot list secrets in ${scopeLabel(repo, env)} with this gh login`,
+                    )
+                    continue
+                }
+                const s = secretStatus(
+                    recorded?.[env.env],
+                    secrets.get('CLOUDFLARE_API_TOKEN'),
+                )
+                if (s === 'ok') continue
+                due++
+                console.log(
+                    s === 'missing'
+                        ? `! ${env.env}: no CLOUDFLARE_API_TOKEN secret in ${scopeLabel(repo, env)}`
+                        : `! ${env.env}: the CLOUDFLARE_API_TOKEN secret changed after the recorded token was minted, so ${EXPIRY_VAR} is likely stale (an apply that stopped before recording?)`,
+                )
             }
         }
         console.log(
@@ -476,13 +644,6 @@ export async function tokens(
         return { target: t, ids: { scriptTag: script.tag, zoneIds }, source }
     }
 
-    /** `gh` flags for where an env's secret and variable live. */
-    const scope = (repo: string, env: EnvConfig) =>
-        env.secret === 'repo' ? ['-R', repo] : ['--env', env.env, '-R', repo]
-
-    const scopeLabel = (repo: string, env: EnvConfig) =>
-        env.secret === 'repo' ? `${repo} (repo-wide)` : `${repo} env ${env.env}`
-
     async function setSecret(repo: string, env: EnvConfig, value: string) {
         await gh(
             ['secret', 'set', 'CLOUDFLARE_API_TOKEN', ...scope(repo, env)],
@@ -518,21 +679,16 @@ export async function tokens(
      * as missing (the apply creates it); any other gh failure throws.
      */
     async function secretExists(repo: string, env: EnvConfig) {
-        try {
-            const out = await gh([
-                'secret',
-                'list',
-                ...scope(repo, env),
-                '--json',
-                'name',
-                '-q',
-                '.[].name',
-            ])
-            return out.split('\n').includes('CLOUDFLARE_API_TOKEN')
-        } catch (e) {
-            if (/HTTP 404|Not Found/i.test((e as Error).message)) return false
-            throw e
+        const secrets = await listSecrets(scope(repo, env))
+        // Unknown (a check whose gh token cannot list secrets): not reported
+        // as missing, which would ask for a rotation nobody needs.
+        if (secrets === undefined) {
+            console.log(
+                `  ? ${env.env}: cannot list secrets in ${scopeLabel(repo, env)}; secret not checked`,
+            )
+            return true
         }
+        return secrets.has('CLOUDFLARE_API_TOKEN')
     }
 
     /**
@@ -679,8 +835,14 @@ export async function tokens(
         cfg: RepoConfig,
         known: Map<string, string>,
     ) {
-        const read = await readRecord(repo)
+        // apply writes what gh reads; a check reconciles what CI passed.
+        const read = apply ? await readRecord(repo) : await loadRecord(repo)
         const recorded = read instanceof Error || !read ? {} : read
+        for (const d of expiryDrift(recorded, known)) {
+            console.log(
+                `  ! ${d.env}: ${EXPIRY_VAR} records ${d.recorded ?? 'nothing'}, the live token expires ${d.live}`,
+            )
+        }
         const next = nextExpiryRecord(
             cfg.envs.map((e) => e.env),
             recorded,
@@ -697,7 +859,7 @@ export async function tokens(
                   ? 'not set'
                   : 'out of date'
         console.log(
-            `~ record token expiry in the ${EXPIRY_VAR} variable (${why}), for checks without ${adminVar}`,
+            `~ record token expiry in the ${EXPIRY_VAR} variable (${why}), for checks without a Cloudflare token`,
         )
         if (!apply) return
         await gh(['variable', 'set', EXPIRY_VAR, '-R', repo, '--body', text])
@@ -711,12 +873,19 @@ export async function tokens(
      */
     async function syncAccountVar(repo: string, account: string) {
         let have: string | undefined
-        try {
-            have = (
-                await gh(['variable', 'get', ACCOUNT_VAR, '-R', repo])
-            ).trim()
-        } catch (e) {
-            if (!/not found|HTTP 404/i.test((e as Error).message)) throw e
+        // CI passes it from the vars context: GITHUB_TOKEN cannot read
+        // variables. Only in CI, where a developer's shell value for wrangler
+        // cannot stand in for the repo's.
+        if (!apply && inCI(ctx.env) && ctx.env[ACCOUNT_VAR] !== undefined) {
+            have = ctx.env[ACCOUNT_VAR]
+        } else {
+            try {
+                have = (
+                    await gh(['variable', 'get', ACCOUNT_VAR, '-R', repo])
+                ).trim()
+            } catch (e) {
+                if (!/not found|HTTP 404/i.test((e as Error).message)) throw e
+            }
         }
         const why = accountVarChange(have, account)
         if (why === null) return
@@ -861,17 +1030,8 @@ export async function tokens(
         // pre-voidflow leftover: environment jobs never read it, and any job
         // without an environment that still does is deploying with an old token.
         if (!cfg.envs.some((e) => e.secret === 'repo')) {
-            const repoSecrets = await gh([
-                'secret',
-                'list',
-                '-R',
-                repo,
-                '--json',
-                'name',
-                '-q',
-                '.[].name',
-            ])
-            if (repoSecrets.split('\n').includes('CLOUDFLARE_API_TOKEN')) {
+            const repoSecrets = await listSecrets(['-R', repo])
+            if (repoSecrets?.has('CLOUDFLARE_API_TOKEN')) {
                 pending++
                 console.log(
                     `- repo-wide secret CLOUDFLARE_API_TOKEN: every env's is in an environment; jobs without one still read this${note}`,

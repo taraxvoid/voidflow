@@ -18,3 +18,9 @@ jobs:
       issues: write # the drift issue
       actions: read # environments
     uses: taraxvoid/voidflow/.github/workflows/voidflow-drift.yml@{{sha}} # v{{version}}
+    # With a cloudflare section: pass a read-only Cloudflare token (Account API
+    # Tokens Read, Workers Scripts Read, Zone Read; never Edit) to reconcile the
+    # recorded token expiry with the live tokens, and run daily
+    # (cron: '{{cron_minute}} 5 * * *'). See docs/config.md.
+    # secrets:
+    #   cf-token-read: ${{ secrets.VOIDFLOW_CF_TOKEN_READ }}

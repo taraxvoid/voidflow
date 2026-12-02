@@ -1,9 +1,14 @@
 import { describe, expect, test } from 'bun:test'
+import * as fs from 'node:fs'
+import * as os from 'node:os'
+import * as path from 'node:path'
 import {
     accountVarChange,
     checkRepos,
     D1_WRITE,
+    EXPIRY_VAR,
     expiresOn,
+    expiryDrift,
     expiryStatus,
     fromWrangler,
     missingWorkerMessage,
@@ -21,6 +26,7 @@ import {
     retireTargets,
     routeHost,
     sameToken,
+    secretStatus,
     type Token,
     tokenName,
     WORKERS_ROUTES_WRITE,
@@ -28,7 +34,13 @@ import {
     wranglerWarnings,
     zoneOf,
 } from '../cloudflare/tokens.ts'
-import { tryChildEnv } from '../scripts/presets/tokens.ts'
+import { toTokenRepos } from '../config/index.ts'
+import {
+    adminCredential,
+    READ_TOKEN_VAR,
+    tokens,
+    tryChildEnv,
+} from '../scripts/presets/tokens.ts'
 
 // A fleet like taraxvoid/infra's cf-tokens.ts (the real one lives there).
 const REPOS: Record<string, RepoConfig> = {
@@ -666,5 +678,448 @@ describe('tryChildEnv', () => {
             CLOUDFLARE_API_TOKEN: 'tok',
             CLOUDFLARE_ACCOUNT_ID: acct,
         })
+    })
+})
+
+// ---- three tiers ------------------------------------------------------------
+// Pre-push (no Cloudflare credential), deploy preflight (the job's own token),
+// scheduled reconciliation (a read-only token, in CI only).
+
+const repoRoot = new URL('..', import.meta.url).pathname
+const readRepo = (p: string) => fs.readFileSync(path.join(repoRoot, p), 'utf8')
+const tmp = (prefix: string) =>
+    fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), prefix)))
+function script(file: string, body: string) {
+    fs.writeFileSync(file, `#!/usr/bin/env bash\n${body}`)
+    fs.chmodSync(file, 0o755)
+}
+
+const ACCT = 'c6a445a43a801403a8e33968be40c19c'
+const REPO = 'taraxvoid/example'
+const cfgFor = (envs: Array<Record<string, unknown>>): any => ({
+    kind: 'site',
+    cloudflare: { account: ACCT, envs },
+})
+function ctxFor(cfg: any, env: Record<string, string | undefined>): any {
+    return {
+        verb: 'check',
+        file: path.join(repoRoot, 'voidflow.config.ts'),
+        cfg,
+        repo: REPO,
+        env,
+        prune: false,
+        rotate: false,
+        noColor: true,
+        localWrangler: [],
+        bare: false,
+        applyHint: 'run `voidflow apply tokens`',
+    }
+}
+
+/**
+ * Run `fn` with a fake `gh` first on PATH (answering from `answers`, keyed by
+ * its first two args, and failing like a missing resource otherwise), fetch
+ * recording every Cloudflare call and answering from `cf`, and console output
+ * captured.
+ */
+async function withFakes(
+    answers: Record<string, string>,
+    cf: (method: string, url: string) => unknown,
+    fn: () => Promise<number>,
+) {
+    const dir = tmp('voidflow-gh-')
+    const cases = Object.entries(answers)
+        .map(([k, v]) => `  "${k}") cat <<'OUT'\n${v}\nOUT\n    ;;`)
+        .join('\n')
+    script(
+        path.join(dir, 'gh'),
+        `echo "$*" >> "${dir}/calls"\ncase "$1 $2" in\n${cases}\n  *) echo "HTTP 403: Resource not accessible by integration" >&2; exit 1 ;;\nesac\n`,
+    )
+    const calls: Array<{ method: string; url: string }> = []
+    const oldFetch = globalThis.fetch
+    const oldPath = process.env.PATH
+    const oldLog = console.log
+    const oldErr = console.error
+    const lines: string[] = []
+    process.env.PATH = `${dir}:${oldPath}`
+    globalThis.fetch = (async (url: string, init?: RequestInit) => {
+        const method = init?.method ?? 'GET'
+        calls.push({ method, url: String(url) })
+        const result = cf(method, String(url))
+        return new Response(
+            JSON.stringify({ success: true, errors: [], result }),
+        )
+    }) as unknown as typeof fetch
+    console.log = (...a: unknown[]) => lines.push(a.join(' '))
+    console.error = (...a: unknown[]) => lines.push(a.join(' '))
+    try {
+        const code = await fn()
+        const callsFile = path.join(dir, 'calls')
+        const ghCalls = fs.existsSync(callsFile)
+            ? fs.readFileSync(callsFile, 'utf8')
+            : ''
+        return { code, calls, out: lines.join('\n'), ghCalls }
+    } finally {
+        globalThis.fetch = oldFetch
+        process.env.PATH = oldPath
+        console.log = oldLog
+        console.error = oldErr
+    }
+}
+
+const noCloudflare = () => {
+    throw new Error('no Cloudflare call expected')
+}
+
+describe('tier 1: pre-push, no Cloudflare credential', () => {
+    const hooks: any = Bun.YAML.parse(readRepo('lefthook/base.yml'))
+    const hook = hooks['pre-push'].commands['cf-tokens']
+
+    test('runs check tokens --recorded with the Cloudflare tokens unset', () => {
+        expect(hook.run).toContain('check tokens --recorded')
+        for (const v of [
+            'CF_TOKEN_ADMIN',
+            READ_TOKEN_VAR,
+            'CLOUDFLARE_API_TOKEN',
+        ])
+            expect(hook.run).toContain(`-u ${v}`)
+        expect(hook.run).not.toContain('api.cloudflare.com')
+    })
+
+    test('is advisory: a check that finds work still exits 0', () => {
+        const dir = tmp('voidflow-cf-hook-')
+        Bun.spawnSync(['git', 'init', '-q', dir])
+        fs.writeFileSync(
+            path.join(dir, 'voidflow.config.ts'),
+            "export default { kind: 'site', cloudflare: { account: 'x', envs: [] } }\n",
+        )
+        fs.mkdirSync(path.join(dir, 'node_modules/.bin'), { recursive: true })
+        script(
+            path.join(dir, 'node_modules/.bin/voidflow'),
+            'echo "args: $* admin=${CF_TOKEN_ADMIN:-unset}"\nexit 1\n',
+        )
+        const bin = path.join(dir, 'fakebin')
+        fs.mkdirSync(bin)
+        script(path.join(bin, 'gh'), 'exit 0\n')
+        const proc = Bun.spawnSync(['bash', '-c', hook.run], {
+            cwd: dir,
+            env: {
+                PATH: `${bin}:${process.env.PATH}`,
+                HOME: dir,
+                CF_TOKEN_ADMIN: 'must-not-reach-the-check',
+            },
+        })
+        const out = proc.stdout.toString()
+        expect(proc.exitCode).toBe(0)
+        expect(out).toContain('args: check tokens --recorded --no-color')
+        expect(out).toContain('admin=unset')
+        expect(out).toContain('not blocking the push')
+    })
+
+    test('a secret written after the recorded token was minted means a stale record', () => {
+        const expires = expiresOn(now)
+        expect(secretStatus(expires, now.toISOString())).toBe('ok')
+        expect(secretStatus(expires, undefined)).toBe('missing')
+        expect(secretStatus(undefined, now.toISOString())).toBe('ok')
+        const later = new Date(now.getTime() + 3 * 86_400_000).toISOString()
+        expect(secretStatus(expires, later)).toBe('newer')
+    })
+
+    test('--recorded reads the record and secrets through gh and never calls Cloudflare', async () => {
+        const fresh = new Date()
+        const r = await withFakes(
+            {
+                // A record from an older apply, a secret written today.
+                'variable get': JSON.stringify({ prod: expiresOn(now) }),
+                'secret list': `CLOUDFLARE_API_TOKEN ${fresh.toISOString()}`,
+            },
+            noCloudflare,
+            () =>
+                tokens(
+                    // Even with the admin token set, --recorded uses none.
+                    ctxFor(cfgFor([{ env: 'prod' }]), {
+                        CF_TOKEN_ADMIN: 'admin',
+                    }),
+                    { kind: 'expiry' },
+                ),
+        )
+        expect(r.calls).toEqual([])
+        expect(r.ghCalls).toContain(`variable get ${EXPIRY_VAR} -R ${REPO}`)
+        expect(r.ghCalls).toContain(`secret list --env prod -R ${REPO}`)
+        expect(r.out).toContain('the CLOUDFLARE_API_TOKEN secret changed after')
+        expect(r.code).toBe(1)
+    })
+})
+
+describe('tier 2: deploy preflight, the job token only', () => {
+    const preflight = path.join(
+        repoRoot,
+        'actions/cloudflare-deploy/token-preflight.sh',
+    )
+    const future = '2099-01-01T00:00:00Z'
+    const verify = (status: string, expires = future) =>
+        JSON.stringify({
+            success: true,
+            errors: [],
+            result: { id: 'abc', status, expires_on: expires },
+        })
+    const ok = JSON.stringify({ success: true, errors: [], result: {} })
+    const denied = JSON.stringify({
+        success: false,
+        errors: [{ code: 10000, message: 'Authentication error' }],
+    })
+
+    function run(env: Record<string, string>) {
+        const dir = tmp('voidflow-preflight-')
+        const bin = path.join(dir, 'bin')
+        fs.mkdirSync(bin)
+        fs.writeFileSync(path.join(dir, 'verify.json'), env.VERIFY ?? '')
+        fs.writeFileSync(path.join(dir, 'probe.json'), env.PROBE ?? ok)
+        // Answers by path, and logs each call's arguments and URL.
+        script(
+            path.join(bin, 'curl'),
+            `printf '%s\\n' "$*" >> "${dir}/args"
+out=""; url=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    -o) out="$2"; shift 2 ;;
+    -w|-H|--max-time) shift 2 ;;
+    -*) shift ;;
+    *) url="$1"; shift ;;
+  esac
+done
+case "$url" in
+  */tokens/verify) cp "${dir}/verify.json" "$out" ;;
+  *) cp "${dir}/probe.json" "$out" ;;
+esac
+echo "$url" >> "${dir}/urls"
+printf 200
+`,
+        )
+        const proc = Bun.spawnSync(['bash', preflight], {
+            env: {
+                PATH: `${bin}:${process.env.PATH}`,
+                RUNNER_TEMP: dir,
+                CF_API: 'https://cf.test/v4',
+                CLOUDFLARE_API_TOKEN: 'cfat_secret-value',
+                CLOUDFLARE_ACCOUNT_ID: ACCT,
+                ...env,
+            },
+        })
+        const read = (f: string) =>
+            fs.existsSync(path.join(dir, f))
+                ? fs.readFileSync(path.join(dir, f), 'utf8')
+                : ''
+        return {
+            code: proc.exitCode,
+            out: proc.stdout.toString() + proc.stderr.toString(),
+            urls: read('urls').trim().split('\n').filter(Boolean),
+            args: read('args'),
+        }
+    }
+
+    test('an active token passes, verified under its account, then probed', () => {
+        const r = run({ VERIFY: verify('active'), WORKER: 'site' })
+        expect(r.code).toBe(0)
+        expect(r.urls).toEqual([
+            `https://cf.test/v4/accounts/${ACCT}/tokens/verify`,
+            `https://cf.test/v4/accounts/${ACCT}/workers/scripts/site/settings`,
+        ])
+        // The token reaches curl through a header file, not its arguments.
+        expect(r.args).not.toContain('secret-value')
+    })
+
+    for (const status of ['expired', 'disabled']) {
+        test(`a ${status} token fails before the deploy`, () => {
+            const r = run({ VERIFY: verify(status) })
+            expect(r.code).toBe(1)
+            expect(r.out).toContain(`token is ${status}`)
+            expect(r.urls).toHaveLength(1)
+        })
+    }
+
+    test('a token Cloudflare rejects fails', () => {
+        const r = run({ VERIFY: denied })
+        expect(r.code).toBe(1)
+        expect(r.out).toContain('does not accept this token')
+    })
+
+    test('an active token scoped to another Worker fails the probe', () => {
+        const r = run({
+            VERIFY: verify('active'),
+            PROBE: denied,
+            WORKER: 'site',
+        })
+        expect(r.code).toBe(1)
+        expect(r.out).toContain('cannot read Worker site')
+    })
+
+    test('warns inside the rotation window', () => {
+        const soon = `${new Date(Date.now() + 5 * 86_400_000).toISOString().slice(0, 19)}Z`
+        const r = run({ VERIFY: verify('active', soon) })
+        expect(r.code).toBe(0)
+        expect(r.out).toContain('::warning')
+        expect(r.out).toMatch(/expires in [45]d/)
+    })
+
+    test('a user-owned cfut_ token without an account verifies as a user token', () => {
+        const r = run({
+            VERIFY: verify('active'),
+            CLOUDFLARE_ACCOUNT_ID: '',
+            CLOUDFLARE_API_TOKEN: 'cfut_x',
+        })
+        expect(r.code).toBe(0)
+        expect(r.urls).toEqual(['https://cf.test/v4/user/tokens/verify'])
+    })
+
+    test('both actions run it before anything uses the token', () => {
+        for (const [file, first, run] of [
+            [
+                'actions/cloudflare-deploy/action.yml',
+                'Apply D1 migrations',
+                '"$GITHUB_ACTION_PATH/token-preflight.sh"',
+            ],
+            [
+                'actions/cloudflare-preview/action.yml',
+                'Preview',
+                '"$GITHUB_ACTION_PATH/../cloudflare-deploy/token-preflight.sh"',
+            ],
+        ]) {
+            const action: any = Bun.YAML.parse(readRepo(file))
+            const steps: any[] = action.runs.steps
+            const names = steps.map((s) => s.name)
+            const pre = names.indexOf('Verify Cloudflare token')
+            expect(pre).toBeGreaterThanOrEqual(0)
+            expect(pre).toBeLessThan(names.indexOf(first))
+            expect(steps[pre].run).toBe(run)
+            expect(steps[pre].env.CLOUDFLARE_API_TOKEN).toBe(
+                '${{ inputs.cloudflare-api-token }}',
+            )
+        }
+    })
+})
+
+describe('tier 3: scheduled reconciliation, read-only token in CI', () => {
+    test('the admin token only outside CI, the read-only one only in CI', () => {
+        const admin = { CF_TOKEN_ADMIN: 'a' }
+        const read = { [READ_TOKEN_VAR]: 'r' }
+        const ci = { GITHUB_ACTIONS: 'true' }
+        expect(adminCredential('CF_TOKEN_ADMIN', admin, 'apply')).toEqual({
+            var: 'CF_TOKEN_ADMIN',
+            value: 'a',
+            readOnly: false,
+        })
+        expect(
+            adminCredential('CF_TOKEN_ADMIN', { ...admin, ...ci }, 'check'),
+        ).toHaveProperty('error')
+        expect(adminCredential('CF_TOKEN_ADMIN', read, 'check')).toHaveProperty(
+            'error',
+        )
+        expect(
+            adminCredential('CF_TOKEN_ADMIN', { ...read, ...ci }, 'check'),
+        ).toEqual({ var: READ_TOKEN_VAR, value: 'r', readOnly: true })
+        expect(
+            adminCredential('CF_TOKEN_ADMIN', { ...read, ...ci }, 'apply'),
+        ).toHaveProperty('error')
+        expect(adminCredential('CF_TOKEN_ADMIN', ci, 'check')).toBeUndefined()
+    })
+
+    test('a record that disagrees with the live expiry is drift', () => {
+        expect(
+            expiryDrift(
+                {
+                    prod: '2027-01-13T23:59:59Z',
+                    preview: '2027-01-01T00:00:00Z',
+                },
+                new Map([
+                    ['prod', '2027-01-13T23:59:59.000Z'],
+                    ['preview', '2027-02-01T00:00:00Z'],
+                    ['new', '2027-03-01T00:00:00Z'],
+                ]),
+            ),
+        ).toEqual([
+            {
+                env: 'preview',
+                recorded: '2027-01-01T00:00:00Z',
+                live: '2027-02-01T00:00:00Z',
+            },
+            { env: 'new', recorded: undefined, live: '2027-03-01T00:00:00Z' },
+        ])
+    })
+
+    test('check reconciles the passed record with live expires_on, with GETs only', async () => {
+        const cfg = cfgFor([
+            { env: 'prod', worker: 'site', zones: ['example.net'] },
+        ])
+        const entry = toTokenRepos(cfg, REPO)[REPO]
+        const want = policies(
+            entry,
+            entry.envs[0],
+            { scriptTag: 'tag123', zoneIds: { 'example.net': 'zone456' } },
+            ['example.net'],
+        )
+        const live = expiresOn(new Date())
+        const cf = (_m: string, url: string) => {
+            const p = new URL(url).pathname
+            if (p.endsWith(`/accounts/${ACCT}/tokens`))
+                return [{ id: 't1', name: tokenName(REPO, 'prod') }]
+            if (p.endsWith(`/accounts/${ACCT}/tokens/t1`))
+                return {
+                    id: 't1',
+                    name: tokenName(REPO, 'prod'),
+                    policies: want,
+                    expires_on: live,
+                }
+            if (p.endsWith('/zones'))
+                return [{ id: 'zone456', name: 'example.net' }]
+            if (p.endsWith('/workers/scripts'))
+                return [{ id: 'site', tag: 'tag123' }]
+            throw new Error(`unexpected ${url}`)
+        }
+        const r = await withFakes(
+            // GITHUB_TOKEN cannot list secrets: every gh call gets a 403.
+            {},
+            cf,
+            () =>
+                tokens(
+                    ctxFor(cfg, {
+                        GITHUB_ACTIONS: 'true',
+                        [READ_TOKEN_VAR]: 'read-only',
+                        [EXPIRY_VAR]: JSON.stringify({
+                            prod: '2026-01-01T23:59:59Z',
+                        }),
+                        CLOUDFLARE_ACCOUNT_ID: ACCT,
+                    }),
+                ),
+        )
+        expect(r.out).toContain(
+            `${EXPIRY_VAR} records 2026-01-01T23:59:59Z, the live token expires ${live}`,
+        )
+        expect(r.calls.length).toBeGreaterThan(0)
+        expect(r.calls.every((c) => c.method === 'GET')).toBe(true)
+        expect(r.ghCalls).not.toContain('variable get')
+        expect(r.code).toBe(1)
+    })
+
+    test('the drift workflow passes the read-only token, and no workflow carries the admin one', () => {
+        const drift: any = Bun.YAML.parse(
+            readRepo('.github/workflows/voidflow-drift.yml'),
+        )
+        expect(drift.on.workflow_call.secrets['cf-token-read'].required).toBe(
+            false,
+        )
+        const check = drift.jobs.check.steps.find((s: any) => s.id === 'check')
+        expect(check.env[READ_TOKEN_VAR]).toBe('${{ secrets.cf-token-read }}')
+        for (const dir of ['.github/workflows', 'templates', 'actions']) {
+            const files = fs.readdirSync(path.join(repoRoot, dir), {
+                recursive: true,
+            }) as string[]
+            for (const f of files) {
+                if (!/\.ya?ml$/.test(f)) continue
+                expect(readRepo(path.join(dir, f))).not.toContain(
+                    'CF_TOKEN_ADMIN',
+                )
+            }
+        }
     })
 })

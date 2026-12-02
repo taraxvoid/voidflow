@@ -703,3 +703,39 @@ export function expiryStatus(
         return { env, kind: left < RENEW_DAYS ? 'due' : 'ok', expires, left }
     })
 }
+
+/**
+ * Envs whose recorded expiry disagrees with the live token's (`live`, env to
+ * the token's expires_on): the record reflects the last `apply`, so it goes
+ * stale when a token is rotated or deleted in the dashboard, or when `apply`
+ * stops between writing the secret and writing the record. Dates compare as
+ * instants, so `...Z` and `....000Z` agree. Only envs `live` knows are compared.
+ */
+export function expiryDrift(
+    recorded: ExpiryRecord,
+    live: Map<string, string>,
+): Array<{ env: string; recorded?: string; live: string }> {
+    const out: Array<{ env: string; recorded?: string; live: string }> = []
+    for (const [env, date] of live) {
+        const have = recorded[env]
+        if (have === undefined || Date.parse(have) !== Date.parse(date))
+            out.push({ env, recorded: have, live: date })
+    }
+    return out
+}
+
+/**
+ * An env's CLOUDFLARE_API_TOKEN secret against its recorded expiry, with no
+ * Cloudflare call: `missing` without the secret; `newer` when the secret was
+ * written more than a day after the recorded token was minted (expiry less
+ * TTL_DAYS), so a later `apply` set a new value but never recorded its expiry.
+ */
+export function secretStatus(
+    recordedExpiry: string | undefined,
+    updatedAt: string | undefined,
+): 'ok' | 'missing' | 'newer' {
+    if (updatedAt === undefined) return 'missing'
+    if (recordedExpiry === undefined) return 'ok'
+    const minted = Date.parse(recordedExpiry) - TTL_DAYS * 86_400_000
+    return Date.parse(updatedAt) - minted > 86_400_000 ? 'newer' : 'ok'
+}

@@ -174,6 +174,25 @@ describe('presetsFor', () => {
             })
     })
 
+    test('a bare verb runs the full tokens check with the read-only token', () => {
+        expect(
+            presetsFor(undefined, CF, { VOIDFLOW_CF_TOKEN_READ: 'r' }),
+        ).toEqual({ run: ['rulesets', 'settings', 'tokens'] })
+    })
+
+    test('--recorded goes with plan or check, tokens or no preset', () => {
+        expect(parseVerbArgs('check', ['tokens', '--recorded']).recorded).toBe(
+            true,
+        )
+        expect(parseVerbArgs('plan', ['--recorded']).recorded).toBe(true)
+        expect(() => parseVerbArgs('apply', ['tokens', '--recorded'])).toThrow(
+            '--recorded',
+        )
+        expect(() =>
+            parseVerbArgs('check', ['rulesets', '--recorded']),
+        ).toThrow('--recorded')
+    })
+
     test('a bare verb skips tokens without a cloudflare section', () => {
         expect(presetsFor(undefined, { kind: 'tool' }, {})).toEqual({
             run: ['rulesets', 'settings'],

@@ -13,7 +13,11 @@
 import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { createInterface } from 'node:readline/promises'
-import { adminTokenVar, type VoidflowConfig } from '../config/index.ts'
+import {
+    adminTokenVar,
+    READ_TOKEN_VAR,
+    type VoidflowConfig,
+} from '../config/index.ts'
 import { credentialSource } from './init/gh.ts'
 import { packageRoot } from './lib/package-root.ts'
 import {
@@ -55,6 +59,8 @@ export type VerbArgs = {
     prune: boolean
     rotate: boolean
     groups: boolean
+    /** tokens: only the recorded expiry and the secrets, no Cloudflare token. */
+    recorded: boolean
     /** tokens: envs to read the checkout's wrangler config for. */
     localWrangler: string[]
     noColor: boolean
@@ -72,6 +78,7 @@ export function parseVerbArgs(verb: Command, argv: string[]): VerbArgs {
         prune: false,
         rotate: false,
         groups: false,
+        recorded: false,
         localWrangler: [],
         noColor: false,
         help: false,
@@ -99,6 +106,7 @@ export function parseVerbArgs(verb: Command, argv: string[]): VerbArgs {
         else if (a === '--prune') out.prune = true
         else if (a === '--rotate') out.rotate = true
         else if (a === '--groups') out.groups = true
+        else if (a === '--recorded') out.recorded = true
         else if (a === '--no-color') out.noColor = true
         else if (a === '--yes' || a === '-y') out.yes = true
         else if (a.startsWith('-')) throw new Error(`unknown flag ${a}`)
@@ -110,7 +118,7 @@ export function parseVerbArgs(verb: Command, argv: string[]): VerbArgs {
             throw new Error(
                 'validate takes no preset: it checks the whole file',
             )
-        if (out.prune || out.rotate || out.groups || out.yes)
+        if (out.prune || out.rotate || out.groups || out.recorded || out.yes)
             throw new Error('validate takes no flags but --no-color')
         return out
     }
@@ -160,6 +168,15 @@ export function parseVerbArgs(verb: Command, argv: string[]): VerbArgs {
     if (out.prune && out.preset === 'settings')
         throw new Error('--prune is a rulesets and tokens flag')
     if (out.yes && verb !== 'apply') throw new Error('--yes goes with apply')
+    if (
+        out.recorded &&
+        (verb === 'apply' ||
+            verb === 'try' ||
+            (out.preset !== undefined && out.preset !== 'tokens'))
+    )
+        throw new Error('--recorded goes with `voidflow plan|check [tokens]`')
+    if (out.recorded && out.groups)
+        throw new Error('--recorded and --groups do not go together')
     return out
 }
 
@@ -180,7 +197,7 @@ with no network calls: exit 0 when it is valid, 2 naming each problem by path.`
   --prune      ${verb === 'apply' ? 'also delete' : 'with apply, delete'} what the config lists under retire (rulesets, tokens)
   --rotate     tokens: rotate every token now
   --local-wrangler <env>  tokens: read this env's wrangler config from the checkout, not the default branch (to mint a first preview token before its env block merges); repeatable
-${verb === 'plan' ? '  --groups     tokens: print the live names of the permission groups used\n' : ''}${verb === 'apply' ? '  -y, --yes    write without asking (needed without a terminal)\n' : ''}  --no-color   no ANSI colors
+${verb === 'plan' ? '  --groups     tokens: print the live names of the permission groups used\n' : ''}${verb === 'plan' || verb === 'check' ? '  --recorded   tokens: check only the recorded expiry and the secrets through gh, with no Cloudflare token or call (the pre-push hook)\n' : ''}${verb === 'apply' ? '  -y, --yes    write without asking (needed without a terminal)\n' : ''}  --no-color   no ANSI colors
 
 ${
     verb === 'plan'
@@ -194,8 +211,8 @@ ${
         : `
 Without a preset, runs rulesets, then settings (skipped when gh lacks admin
 on the repo), then tokens (skipped without a cloudflare section; without its
-admin token variable, only the token expiry apply recorded in the
-VOIDFLOW_CF_TOKEN_EXPIRY repo variable is checked).`
+admin token variable or, in CI, VOIDFLOW_CF_TOKEN_READ, only the token expiry
+apply recorded in the VOIDFLOW_CF_TOKEN_EXPIRY repo variable is checked).`
 }
 
 Reads the ${CONFIG_FILE} found from here up to the git root. See
@@ -228,7 +245,10 @@ export function presetsFor(
             skipped: `tokens skipped (no cloudflare section in ${CONFIG_FILE})`,
         }
     const admin = adminTokenVar(cf)
-    if (!env[admin]) return { run: [...always, 'tokens'], expiryOnly: true }
+    // The read-only token stands in for the admin one in CI; tokens() refuses
+    // either where it does not belong.
+    if (!env[admin] && !env[READ_TOKEN_VAR])
+        return { run: [...always, 'tokens'], expiryOnly: true }
     return { run: [...always, 'tokens'] }
 }
 
@@ -459,7 +479,7 @@ export function verbMain(verb: Command) {
         for (const preset of presets) {
             const mode: TokensMode | undefined = a.groups
                 ? { kind: 'groups' }
-                : expiryOnly && preset === 'tokens'
+                : (expiryOnly || a.recorded) && preset === 'tokens'
                   ? { kind: 'expiry' }
                   : undefined
             codes.push(
