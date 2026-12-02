@@ -18,16 +18,21 @@ class Exit extends Error {
     }
 }
 
+/** A private repo's fork PR switches: forks run workflows, without approval. */
+const FORKS_RUN = {
+    run_workflows_from_fork_pull_requests: true,
+    // A GitHub setting name, not a credential.
+    // nosemgrep
+    send_write_tokens_to_workflows: false,
+    send_secrets_and_variables: false,
+    require_approval_for_fork_pr_workflows: false,
+}
+
 /** Stateful fake: the agentic knobs start off; writes turn them on. */
 function fakeGh(
     opts: { visibility?: string; privateForks?: Record<string, boolean> } = {},
 ) {
-    let privateForks = opts.privateForks ?? {
-        run_workflows_from_fork_pull_requests: true,
-        send_write_tokens_to_workflows: false,
-        send_secrets_and_variables: false,
-        require_approval_for_fork_pr_workflows: false,
-    }
+    let privateForks = opts.privateForks ?? FORKS_RUN
     const forkWrites: unknown[] = []
     const repoFlags: Record<string, unknown> = {}
     const labels = new Set<string>()
@@ -230,10 +235,8 @@ describe('init --enable-agentic', () => {
         const f = fakeGh({
             visibility: 'PRIVATE',
             privateForks: {
+                ...FORKS_RUN,
                 run_workflows_from_fork_pull_requests: false,
-                send_write_tokens_to_workflows: false,
-                send_secrets_and_variables: false,
-                require_approval_for_fork_pr_workflows: false,
             },
         })
         const r = await run([...ARGV, '--dry-run', repo()], f.gh)
@@ -246,12 +249,7 @@ describe('init --enable-agentic', () => {
         const dir = repo()
         await run([...ARGV, dir], f.gh)
         expect(f.forkWrites).toEqual([
-            {
-                run_workflows_from_fork_pull_requests: true,
-                send_write_tokens_to_workflows: false,
-                send_secrets_and_variables: false,
-                require_approval_for_fork_pr_workflows: true,
-            },
+            { ...FORKS_RUN, require_approval_for_fork_pr_workflows: true },
         ])
         const again = await run([...ARGV, dir], f.gh)
         expect(again.out).toMatch(/unchanged\s+fork-pr-approval/)
