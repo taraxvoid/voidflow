@@ -269,9 +269,12 @@ wrangler's error, and fails before wrangler when the token input is empty
 (no `environment: preview` on the job, or no secret in that environment).
 
 The token commands need an admin token, in the variable the section's
-`adminTokenEnv` names (default `CF_TOKEN_ADMIN`): a user-owned token
-(account-owned tokens reach only their own account) covering the repo's
-account, with a short expiry and an IP filter, and these on the account:
+`adminTokenEnv` names (default `CF_TOKEN_ADMIN`): an account-owned token
+(Manage Account > Account API Tokens) on the repo's account, with a short
+expiry and an IP filter, and these on the account. A user-owned token with
+the same account permissions works too, but an account-owned one keeps
+working if its creator leaves the account and reaches only that account,
+which matches one variable per account:
 
 - Account API Tokens Edit
 - Workers Scripts Read, shown in the dashboard as Workers Metadata Read-Only
