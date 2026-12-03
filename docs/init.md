@@ -60,7 +60,8 @@ insertion only: init adds the new names to `settings.enable` or
 `settings.skip` (or a `settings` key) and keeps every existing line,
 comments included. When the file is not a plain `export default { ... }`
 object with string-literal lists (a spread, settings built in code, a
-one-line object), it is left alone and init prints what to add instead.
+one-line object or `settings` object that needs a new key, an escaped or
+repeated key), it is left alone and init prints what to add instead.
 `--only <opt-in>` records the opt-in in an existing config the same way, but
 never creates one.
 
@@ -247,13 +248,17 @@ with push protection, and CodeQL default setup. Opt-ins are never turned off.
 - `--enable-agentic` adds: allow auto-merge, always suggest updating PR
   branches, delete head branches on merge, a read-only workflow token with
   Actions unable to approve PRs, and the `low-risk` and `needs-you`
-  labels. From the first push to main on, `.github/workflows/sync-labels.yml`
-  keeps rookery's whole shared label set
+  labels. `.github/workflows/sync-labels.yml` applies rookery's whole shared
+  label set
   ([CONVENTIONS.md](https://github.com/taraxvoid/rookery/blob/main/CONVENTIONS.md#labels))
-  in sync, at the rookery commit voidflow pins; the two labels init creates
-  are the stopgap until that first run. A label voidflow used to create under
-  an old name (`deps:low-risk`, `deps:needs-you`) is renamed in place, so
-  issues and PRs keep it.
+  at the rookery commit voidflow pins. It runs when that file changes on
+  main (the first push, then each Renovate bump of the pin) and when
+  dispatched by hand on main, not on a schedule: newer rookery labels arrive
+  only with a pin update. The two labels init creates are the stopgap until
+  its first run. A label voidflow used to create under an old name
+  (`deps:low-risk`, `deps:needs-you`) is renamed in place, so issues and PRs
+  keep it; where the new name exists as well, the old label's issues and PRs
+  get the new one and the old label is deleted.
 - `--enable-agentic` also writes rookery's PR template
   (`.github/pull_request_template.md`) and its `agent-task` issue form
   (`.github/ISSUE_TEMPLATE/agent-task.yml`), taken from rookery at the same

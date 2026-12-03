@@ -36,6 +36,8 @@ function fakeGh(
     const forkWrites: unknown[] = []
     const repoFlags: Record<string, unknown> = {}
     const labels = new Set<string>()
+    /** Issue and PR numbers to their labels. */
+    const issues = new Map<number, Set<string>>()
     let perms = {
         default_workflow_permissions: 'write',
         can_approve_pull_request_reviews: true,
@@ -89,10 +91,32 @@ function fakeGh(
                 labels.add((body as { name: string }).name)
                 return { status: 201, body: body }
             }
+            const q = /^repos\/o\/r\/issues\?labels=([^&]+)&.*page=(\d+)$/.exec(
+                path,
+            )
+            if (q) {
+                const want = decodeURIComponent(q[1] as string)
+                const all = [...issues]
+                    .filter(([, ls]) => ls.has(want))
+                    .map(([number]) => ({ number }))
+                const page = Number(q[2])
+                return {
+                    status: 200,
+                    body: all.slice((page - 1) * 100, page * 100),
+                }
+            }
+            const il = /^repos\/o\/r\/issues\/(\d+)\/labels$/.exec(path)
+            if (il && method === 'POST') {
+                for (const l of (body as { labels: string[] }).labels)
+                    issues.get(Number(il[1]))?.add(l)
+                return { status: 200, body: [] }
+            }
             const m = /^repos\/o\/r\/labels\/(.+)$/.exec(path)
             if (m) {
                 if (method === 'DELETE') {
                     labels.delete(decodeURIComponent(m[1]))
+                    for (const ls of issues.values())
+                        ls.delete(decodeURIComponent(m[1]))
                     return { status: 204, body: {} }
                 }
                 if (method === 'PATCH') {
@@ -119,7 +143,7 @@ function fakeGh(
             },
         }),
     }
-    return { gh, writes, labels, repoFlags, forkWrites }
+    return { gh, writes, labels, issues, repoFlags, forkWrites }
 }
 
 const roots: string[] = []
@@ -267,6 +291,24 @@ describe('init --enable-agentic', () => {
             'PATCH repos/o/r/labels/deps%3Alow-risk',
             'PATCH repos/o/r/labels/deps%3Aneeds-you',
         ])
+    })
+
+    test('moves issues off an old deps: label when the new one exists too', async () => {
+        const f = fakeGh()
+        f.labels.add('deps:low-risk')
+        f.labels.add('low-risk')
+        f.issues.set(1, new Set(['deps:low-risk']))
+        f.issues.set(2, new Set(['deps:low-risk', 'low-risk']))
+        f.issues.set(3, new Set(['bug']))
+        const dir = repo()
+        const r = await run([...ARGV, dir], f.gh)
+        expect(r.out).toMatch(/applied\s+label-low-risk/)
+        expect(f.labels.has('deps:low-risk')).toBe(false)
+        expect([...(f.issues.get(1) ?? [])]).toEqual(['low-risk'])
+        expect([...(f.issues.get(2) ?? [])]).toEqual(['low-risk'])
+        expect([...(f.issues.get(3) ?? [])]).toEqual(['bug'])
+        const again = await run([...ARGV, dir], f.gh)
+        expect(again.out).toMatch(/unchanged\s+label-low-risk/)
     })
 
     test('prints the Copilot token secret as a manual step', async () => {
