@@ -135,4 +135,22 @@ describe('addSettings', () => {
         test(`declines ${why}`, () => {
             expect(addSettings(src, lock)).toBeNull()
         })
+
+    test('declines an escaped key that names settings', () => {
+        const src = `export default {\n    kind: 'tool',\n    'set\\u0074ings': { enable: ['pvr'] },\n}\n`
+        expect(addSettings(src, lock)).toBeNull()
+    })
+
+    test('declines a repeated key', () => {
+        const src = `export default {\n    kind: 'tool',\n    settings: { enable: ['pvr'] },\n    settings: { enable: [] },\n}\n`
+        expect(addSettings(src, lock)).toBeNull()
+    })
+
+    test('keeps CRLF line endings on inserted lines', () => {
+        const src = `export default {\r\n    kind: 'tool',\r\n}\r\n`
+        const out = addSettings(src, lock) as string
+        expect(out).toBe(
+            `export default {\r\n    kind: 'tool',\r\n    settings: { enable: ['actions-lock'] },\r\n}\r\n`,
+        )
+    })
 })

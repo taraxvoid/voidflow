@@ -89,7 +89,10 @@ function props(toks: Tok[], open: number, close: number): Prop[] | null {
     while (k < close) {
         const key = toks[k] as Tok
         if (toks[k + 1]?.t !== ':') return null
-        if (key.str) out.push({ key: key.t.slice(1, -1), value: k + 2 })
+        // An escape (`'set\u0074ings'`) spells a key differently from the
+        // name it has, so the lookups below could miss it: decline.
+        if (key.str && !key.t.includes('\\'))
+            out.push({ key: key.t.slice(1, -1), value: k + 2 })
         else if (/^[A-Za-z_$][\w$]*$/.test(key.t))
             out.push({ key: key.t, value: k + 2 })
         else return null
@@ -105,6 +108,9 @@ function props(toks: Tok[], open: number, close: number): Prop[] | null {
         }
         k = j + 1
     }
+    // A repeated key: the last one wins at runtime, and an edit to the
+    // first would be lost.
+    if (new Set(out.map((p) => p.key)).size !== out.length) return null
     return out
 }
 
@@ -133,9 +139,10 @@ function appendLines(
     const out: Insert[] = []
     const last = toks[close - 1] as Tok
     if (close - 1 > open && last.t !== ',') out.push({ at: last.e, text: ',' })
+    const nl = src.includes('\r\n') ? '\r\n' : '\n'
     out.push({
         at: lineStart(src, end.s),
-        text: lines.map((l) => `${l}\n`).join(''),
+        text: lines.map((l) => `${l}${nl}`).join(''),
     })
     return out
 }
