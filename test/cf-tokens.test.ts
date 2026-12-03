@@ -6,7 +6,6 @@ import { fileURLToPath } from 'node:url'
 import {
     accountVarChange,
     checkRepos,
-    D1_WRITE,
     EXPIRY_VAR,
     expiresOn,
     expiryDrift,
@@ -113,31 +112,14 @@ describe('policies', () => {
         ])
     })
 
-    test('no D1 grant unless the env sets d1', () => {
+    test('no token gets D1 Write', () => {
         const groups = policies(example_project, prod, ids).flatMap(
             (p) => p.permission_groups,
         )
-        expect(groups).not.toContainEqual({ id: D1_WRITE })
-        expect(policies(example_project, { ...prod, d1: false }, ids)).toEqual(
-            policies(example_project, prod, ids),
-        )
-    })
-
-    test("d1 adds D1 Write on the env's own account, in its own policy", () => {
-        const d1 = policies(example_project, { ...prod, d1: true }, ids).filter(
-            (p) => p.permission_groups.some((g) => g.id === D1_WRITE),
-        )
-        expect(d1).toEqual([
-            {
-                effect: 'allow',
-                permission_groups: [{ id: D1_WRITE }],
-                resources: { [acct]: '*' },
-            },
-        ])
-        const other = { ...prod, d1: true, account: 'e'.repeat(32) }
-        expect(policies(example_project, other, ids).at(-1)?.resources).toEqual(
-            { [`com.cloudflare.api.account.${'e'.repeat(32)}`]: '*' },
-        )
+        // Account > D1 > Write, granted only account-wide.
+        expect(groups).not.toContainEqual({
+            id: '09b2857d1c31407795e75e3fed8617a1',
+        })
     })
 
     test('a zone without an id fails rather than widening', () => {
@@ -438,7 +420,7 @@ describe('checkRepos', () => {
             '"a/b".envs[0].wranglr: unknown field',
             '"a/b".envs[3].secret: a second \'repo\' env',
             '"a/b".envs[0].zones: not a list of zone names',
-            '"a/b".envs[0].d1: not true or false',
+            '"a/b".envs[0].d1: removed: no token gets D1 Write',
             '"a/b".envs[0].account: not a 32-hex account id',
             '"a/b".envs[1].env: duplicate "prod"',
             '"a/b".envs[1].fallback: needs reason and since',
@@ -619,7 +601,7 @@ describe('unpinned D1 bindings', () => {
         expect(unpinnedD1({ name: 'x' }, 'prod')).toEqual([])
     })
 
-    test('says what to pin, and what it costs with and without d1', () => {
+    test('says what to pin, and why the deploy would fail', () => {
         const [u] = unpinnedD1(config, 'prod')
         const bare = unpinnedD1Message(
             { env: 'prod' },
@@ -629,13 +611,6 @@ describe('unpinned D1 bindings', () => {
         )
         expect(bare).toContain('Authentication error 10000')
         expect(bare).toContain('Pin "database_id": "id1"')
-        const granted = unpinnedD1Message(
-            { env: 'prod', d1: true },
-            'wrangler.jsonc',
-            u,
-            'id1',
-        )
-        expect(granted).toContain('then drop d1 from this env')
         expect(unpinnedD1Message({ env: 'prod' }, 'w', u, undefined)).toContain(
             'wrangler d1 create site',
         )
@@ -1082,7 +1057,7 @@ printf 200
         for (const [file, first, run] of [
             [
                 'actions/cloudflare-deploy/action.yml',
-                'Apply D1 migrations',
+                'Deploy',
                 '"$GITHUB_ACTION_PATH/token-preflight.sh"',
             ],
             [
@@ -1269,20 +1244,13 @@ describe('tier 3: scheduled reconciliation, read-only token in CI', () => {
             CLOUDFLARE_ACCOUNT_ID: ACCT,
         })
 
-    test('an unpinned D1 binding without d1 is drift, with the id to pin', async () => {
+    test('an unpinned D1 binding is drift, with the id to pin', async () => {
         const r = await runUnpinned({}, ciCheck)
         expect(r.out).toContain('binds D1 DB (site) with no database_id')
         expect(r.out).toContain('Pin "database_id": "db-uuid"')
         expect(r.out).toContain('1 change(s) pending')
         expect(r.calls.every((c) => c.method === 'GET')).toBe(true)
         expect(r.code).toBe(1)
-    })
-
-    test('with d1 an unpinned binding is a note, not drift', async () => {
-        const r = await runUnpinned({ d1: true }, ciCheck)
-        expect(r.out).toContain('then drop d1 from this env')
-        expect(r.out).toContain('in sync')
-        expect(r.code).toBe(0)
     })
 
     test('apply writes the id into the checkout, matched by binding', async () => {

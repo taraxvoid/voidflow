@@ -14,10 +14,9 @@
  *
  * Each token is owned by its env's account (envs can live in different
  * accounts) and scoped to one Worker (Workers Editor on that
- * Worker), plus Workers Routes Write on the zones of its routes. An env that
- * sets `d1` also gets D1 Write on its account (the permission has no
- * per-database scope), for a deploy that runs `wrangler d1 migrations apply`.
- * Custom Domains do not support per-Worker roles yet; when a deploy proves the
+ * Worker), plus Workers Routes Write on the zones of its routes. No token gets
+ * D1: Cloudflare scopes D1 Write to the whole account, so a Worker pins its
+ * databases' ids and migrates through its binding (see `unpinnedD1`). Custom Domains do not support per-Worker roles yet; when a deploy proves the
  * zone grant is not enough, record a `fallback` and the token also gets
  * account-wide Workers Scripts Write. Every plan and every deploy says so.
  */
@@ -50,15 +49,6 @@ export type EnvConfig = {
      * token, which deploys no routes).
      */
     zones?: string[]
-    /**
-     * Grant D1 Write on every database in the env's account, for a deploy
-     * that applies migrations. Cloudflare scopes that permission to the
-     * account only. Default: off, so a preview token never gets D1 just
-     * because it shares a wrangler config with prod. A deploy alone does not
-     * need it once each D1 binding pins its `database_id` (the plan flags
-     * one that does not).
-     */
-    d1?: boolean
     /**
      * Wrangler config path in the repo, read from its default branch (a plan
      * inside a checkout warns when the local file resolves differently, and
@@ -131,8 +121,6 @@ export const WORKER_EDITOR = [
     'e086da7e2179491d91ee5f35b3ca210a',
     'c1fde68c7bcc44588cbb6ddbc16d6480',
 ]
-/** Account > D1 > Write. Account-scoped only: no per-database resource. */
-export const D1_WRITE = '09b2857d1c31407795e75e3fed8617a1'
 /** Zone > Workers Routes > Write: add or keep routes and custom domains. */
 export const WORKERS_ROUTES_WRITE = '28f4b596e7d643029c524985477ae49a'
 /** Legacy account-wide Workers Scripts Write, used only for a fallback. */
@@ -299,8 +287,8 @@ export function unpinnedD1(
 /**
  * What the plan says about an unpinned D1 binding. `id` is the database the
  * account lists under the binding's name, undefined when none is visible (an
- * Error when the list call failed). Without `d1` the deploy fails with
- * Authentication error 10000; with it, pinning the id lets `d1` go.
+ * Error when the list call failed). The deploy would fail with
+ * Authentication error 10000, since no token gets D1.
  */
 export function unpinnedD1Message(
     env: EnvConfig,
@@ -309,21 +297,17 @@ export function unpinnedD1Message(
     id: string | undefined | Error,
 ): string {
     const where = `${env.env}: ${file} binds D1 ${u.binding}${u.name ? ` (${u.name})` : ''} with no database_id`
-    const cost = env.d1
-        ? "so the deploy resolves it with the token's account-wide D1 Write"
-        : 'so wrangler deploy resolves it through the D1 API, which needs account-wide D1 Write this token does not have (Authentication error 10000)'
-    const after = env.d1
-        ? ', then drop d1 from this env unless it also migrates from CI'
-        : ''
+    const cost =
+        'so wrangler deploy resolves it through the D1 API, which needs account-wide D1 Write no deploy token has (Authentication error 10000)'
     if (typeof id === 'string')
-        return `${where}, ${cost}. Pin "database_id": "${id}"${after}`
+        return `${where}, ${cost}. Pin "database_id": "${id}"`
     if (!u.name)
-        return `${where} or database_name, ${cost}. Create the database with your own login (wrangler d1 create <name>), then set both${after}`
+        return `${where} or database_name, ${cost}. Create the database with your own login (wrangler d1 create <name>), then set both`
     const why =
         id instanceof Error
             ? `the D1 list failed (${id.message})`
             : `the account lists no database named ${u.name} to this token (it may lack D1 Read, or the database does not exist yet)`
-    return `${where}, ${cost}. Could not find its id: ${why}. Pin it from wrangler d1 info ${u.name}, or create it first with wrangler d1 create ${u.name}${after}`
+    return `${where}, ${cost}. Could not find its id: ${why}. Pin it from wrangler d1 info ${u.name}, or create it first with wrangler d1 create ${u.name}`
 }
 
 /** `*.example.com/api/*` and `https://example.com:443/` to their hostname. */
@@ -463,12 +447,15 @@ const ENV_FIELDS = [
     'secret',
     'worker',
     'zones',
-    'd1',
     'wrangler',
     'wranglerEnv',
     'account',
     'fallback',
 ] satisfies Array<keyof EnvConfig> as string[]
+
+/** Why an env's `d1` is refused: the field and its account-wide grant are gone. */
+export const D1_REMOVED =
+    "removed: no token gets D1 Write (Cloudflare grants it account-wide). Pin each D1 binding's database_id in the wrangler config and migrate through the binding at runtime; the token plan prints the ids to pin"
 
 /**
  * Check an untyped repo map (from a voidflow.config.ts) and throw with
@@ -506,7 +493,9 @@ export function checkRepos(x: unknown): Record<string, RepoConfig> {
                 continue
             }
             for (const k of Object.keys(env))
-                if (!ENV_FIELDS.includes(k)) bad(`${e}.${k}`, 'unknown field')
+                if (k === 'd1') bad(`${e}.d1`, D1_REMOVED)
+                else if (!ENV_FIELDS.includes(k))
+                    bad(`${e}.${k}`, 'unknown field')
             if (!isStr(env.env)) bad(`${e}.env`, 'missing')
             else if (seen.has(env.env))
                 bad(`${e}.env`, `duplicate "${env.env}"`)
@@ -530,8 +519,6 @@ export function checkRepos(x: unknown): Record<string, RepoConfig> {
                 (!Array.isArray(env.zones) || !env.zones.every(isStr))
             )
                 bad(`${e}.zones`, 'not a list of zone names')
-            if (env.d1 !== undefined && typeof env.d1 !== 'boolean')
-                bad(`${e}.d1`, 'not true or false')
             if (env.account !== undefined && !isAcct(env.account))
                 bad(`${e}.account`, 'not a 32-hex account id')
             if (
@@ -593,13 +580,6 @@ export function policies(
             effect: 'allow',
             permission_groups: [{ id: WORKERS_ROUTES_WRITE }],
             resources,
-        })
-    }
-    if (env.d1) {
-        out.push({
-            effect: 'allow',
-            permission_groups: [{ id: D1_WRITE }],
-            resources: { [acct]: '*' },
         })
     }
     if (env.fallback) {

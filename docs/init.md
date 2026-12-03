@@ -125,10 +125,9 @@ config's `env.prod` block when it has one (the job then runs
 `prod` token is scoped to. The job is skipped until the `CLOUDFLARE_ACCOUNT_ID`
 repository variable is set, so CI is green before Cloudflare is set up.
 
-When the prod Worker binds a D1 database, `init` writes `migrate-d1: 'true'`:
-the deploy runs `bun run db:migrate:prod` first, so add that script to
-`package.json` (for example `wrangler d1 migrations apply DB --remote`, with
-`--env prod` for an `env.prod` block). `init` prints these steps under
+The deploy runs no D1 migrations and its token gets no D1: a Worker that
+binds a D1 database pins its `database_id` and migrates through the binding
+at runtime (see [D1](../CONTRIBUTING.md#d1)). `init` prints these steps under
 `next:` while `voidflow.config.ts` has no `cloudflare` section.
 
 1. **The Worker.** Commit a `wrangler.jsonc` (name, routes, bindings). If the
@@ -137,15 +136,14 @@ the deploy runs `bun run db:migrate:prod` first, so add that script to
    token plan looks the Worker up and fails without it.
 2. **The config.** Add a `cloudflare` section to `voidflow.config.ts` with
    the account id (the dashboard URL, or `account_id` in wrangler) and one
-   env per deploy target. Set `d1: true` on `prod` when the deploy migrates
-   D1 (see [D1 migrations](../CONTRIBUTING.md#d1-migrations)):
+   env per deploy target:
 
    ```ts
    export default {
        kind: 'site',
        cloudflare: {
            account: '0123456789abcdef0123456789abcdef',
-           envs: [{ env: 'prod', d1: true }],
+           envs: [{ env: 'prod' }],
        },
    } satisfies VoidflowConfig
    ```
@@ -169,8 +167,7 @@ the deploy runs `bun run db:migrate:prod` first, so add that script to
    fnox proxy run -- bun run voidflow apply tokens
    ```
 
-   `apply` mints a token scoped to the Worker and its zones (with `d1: true`,
-   also D1 Write, which covers every D1 database in the account), stores it as
+   `apply` mints a token scoped to the Worker and its zones, stores it as
    the `CLOUDFLARE_API_TOKEN` secret of the `prod` environment (creating the
    environment), and then sets the `CLOUDFLARE_ACCOUNT_ID` repository variable
    to prod's account. The next push to `main` deploys.

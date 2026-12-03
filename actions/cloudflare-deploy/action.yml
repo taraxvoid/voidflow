@@ -1,7 +1,7 @@
 name: Cloudflare deploy
 description: >
-  Wrangler deploy against a resolved environment (see branch-env-map),
-  with an optional D1 migration step first. Deliberately thin: build,
+  Wrangler deploy against a resolved environment (see branch-env-map).
+  Deliberately thin: build,
   binding verification, and post-deploy checks stay in the caller's own
   job since those vary per app.
 
@@ -21,7 +21,7 @@ inputs:
     required: false
     default: ''
   working-directory:
-    description: Directory to run wrangler (and, if enabled, the D1 migration) from.
+    description: Directory to run wrangler from.
     default: '.'
   command:
     description: >
@@ -31,12 +31,6 @@ inputs:
       'deploy' follows. Passing '--config' (even to the root wrangler.jsonc)
       bypasses the redirect and deploys an assets-only Worker.
     default: ''
-  migrate-d1:
-    description: If 'true', run '<package-manager> run db:migrate:<env>' before deploying.
-    default: 'false'
-  package-manager:
-    description: "Package manager that runs the D1 migration script: 'bun', 'pnpm' or 'aube'."
-    default: bun
   worker:
     description: >
       Name of the Worker this deploys (e.g. the env's Worker in wrangler
@@ -71,7 +65,7 @@ runs:
         printf '> [!WARNING]\n> %s\n' "$msg" >> "$GITHUB_STEP_SUMMARY"
 
     # Fails fast on a token that is expired, disabled, deleted or scoped to
-    # another Worker, before the migration or deploy uses it. Uses only this
+    # another Worker, before the deploy uses it. Uses only this
     # token; verify needs no permission. See token-preflight.sh.
     - name: Verify Cloudflare token
       shell: bash
@@ -80,22 +74,6 @@ runs:
         CLOUDFLARE_ACCOUNT_ID: ${{ inputs.cloudflare-account-id }}
         WORKER: ${{ inputs.worker }}
       run: '"$GITHUB_ACTION_PATH/token-preflight.sh"'
-
-    - name: Apply D1 migrations
-      if: ${{ inputs.migrate-d1 == 'true' }}
-      shell: bash
-      working-directory: ${{ inputs.working-directory }}
-      env:
-        CLOUDFLARE_API_TOKEN: ${{ inputs.cloudflare-api-token }}
-        CLOUDFLARE_ACCOUNT_ID: ${{ inputs.cloudflare-account-id }}
-        ENV_NAME: ${{ inputs.env }}
-        PM: ${{ inputs.package-manager }}
-      run: |
-        case "$PM" in
-          bun | pnpm | aube) ;;
-          *) echo "::error::package-manager must be 'bun', 'pnpm' or 'aube', got '$PM'" >&2; exit 1 ;;
-        esac
-        "$PM" run "db:migrate:$ENV_NAME"
 
     - id: resolve-command
       shell: bash

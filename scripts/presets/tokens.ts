@@ -44,7 +44,6 @@ import {
     ACCOUNT_VAR,
     type Action,
     accountVarChange,
-    D1_WRITE,
     type EnvConfig,
     EXPIRY_VAR,
     type ExpiryRecord,
@@ -479,7 +478,6 @@ export async function tokens(
             used.set(id, [...(used.get(id) ?? []), where])
         for (const id of WORKER_EDITOR) note(id, 'WORKER_EDITOR')
         note(WORKERS_ROUTES_WRITE, 'WORKERS_ROUTES_WRITE')
-        note(D1_WRITE, 'D1_WRITE')
         note(WORKERS_SCRIPTS_WRITE, 'WORKERS_SCRIPTS_WRITE')
         for (const acct of accounts) {
             const live = await cf<
@@ -670,8 +668,8 @@ export async function tokens(
 
     /**
      * Report the env's D1 bindings with no database_id, with the id to pin
-     * when the account lists it. Without `d1` each one is a pending change
-     * (the deploy would fail); `apply` writes the ids it found into this
+     * when the account lists it. Each one is a pending change (the deploy
+     * would fail); `apply` writes the ids it found into this
      * checkout's wrangler config (JSONC only) for a commit, the way wrangler
      * offers to write back the ids it provisions.
      */
@@ -693,7 +691,7 @@ export async function tokens(
                       : dbs.find((d) => d.name === u.name)?.uuid
             console.log(`  ! ${unpinnedD1Message(env, file, u, id)}`)
             if (typeof id === 'string') found.push({ u, id })
-            if (!env.d1) pending++
+            pending++
         }
         if (!apply || found.length === 0) return
         const local = localRoot && join(localRoot, file)
@@ -874,7 +872,7 @@ export async function tokens(
         const want = policies(cfg, env, ids, target.zones)
         const zones = target.zones.length ? target.zones.join(', ') : 'no zones'
         console.log(
-            `  ${env.env}: Worker ${target.worker}, ${zones}${env.d1 ? ', D1 write (account)' : ''}, secret in ${scopeLabel(repo, env)} (${source})`,
+            `  ${env.env}: Worker ${target.worker}, ${zones}, secret in ${scopeLabel(repo, env)} (${source})`,
         )
         // The list endpoint omits policies; fetch each match in full.
         const have = await Promise.all(
@@ -1031,7 +1029,7 @@ export async function tokens(
         )
         const zones = target.zones.length ? target.zones.join(', ') : 'no zones'
         console.log(
-            `try ${t.id}: Worker ${target.worker}, ${zones}${env.d1 ? ', D1 write (account)' : ''}, until ${expires.toISOString()}`,
+            `try ${t.id}: Worker ${target.worker}, ${zones}, until ${expires.toISOString()}`,
         )
         let code = 1
         try {

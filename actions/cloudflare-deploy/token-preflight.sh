@@ -38,7 +38,7 @@ if [ -n "$worker" ] && ! [[ "$worker" =~ ^[A-Za-z0-9_-]+$ ]]; then
 fi
 
 # The probe needs the account. Asked for, it must run, so fail closed rather
-# than let a migration or deploy run with an unprobed token.
+# than let a deploy run with an unprobed token.
 if [ -n "$worker" ] && [ -z "$account" ]; then
   echo "::error title=Cloudflare token preflight::worker is set but cloudflare-account-id is empty; the capability probe needs the account id. Pass cloudflare-account-id, or drop worker." >&2
   exit 1

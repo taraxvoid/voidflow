@@ -23,8 +23,6 @@ export type RenderCtx = {
     owner?: string | null
     /** voidflow.config.ts's default export; unset renders `{ kind }`. */
     config?: Record<string, unknown>
-    /** The repo's wrangler config binds a D1 database: the deploy migrates it first. */
-    d1?: boolean
     /** The wrangler command the deploy job runs; `deploy` when unset. */
     deployCommand?: string
 }
@@ -60,7 +58,6 @@ function fill(template: string, ctx: RenderCtx): string {
         .replaceAll('{{cron_minute}}', String(ctx.cronMinute))
         .replaceAll('{{repo}}', ctx.repo ?? 'OWNER/REPO')
         .replaceAll('{{owner}}', ctx.owner ?? '@OWNER')
-        .replaceAll('{{migrate_d1}}', ctx.d1 ? 'true' : 'false')
         .replaceAll('{{deploy_command}}', ctx.deployCommand ?? 'deploy')
 }
 

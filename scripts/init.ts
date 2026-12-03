@@ -530,7 +530,7 @@ export async function main(
             actionsLock,
             owner: ownerHandle,
             config: withSettings(existingConfig ?? { kind }, merged.settings),
-            ...deployCtx(dir, existingConfig),
+            ...deployCtx(dir),
         }
         const skip = new Set([
             ...skipNames,

@@ -143,35 +143,29 @@ and a host in none of the account's zones fails the plan. An env can still
 spell out `worker` and `zones` instead; `zones: []` grants none, e.g. for a
 Worker Preview token, which deploys no routes.
 
-### D1 migrations
+### D1
 
-A deploy that runs `wrangler d1 migrations apply` (the deploy action's
-`migrate-d1: "true"`) needs D1 Write, which the Workers Editor role does not
-include: without it the migration fails with error 7403. Set `d1: true` on
-that env only:
+No deploy token gets D1. Cloudflare scopes D1 Write to the account, not to a
+database, so a token with it could write every database in the account,
+production included. A Worker that uses D1 does two things instead:
 
-```ts
-envs: [
-    { env: 'prod', d1: true },          // prod migrates
-    { env: 'preview', zones: [] },      // no D1: a PR job never gets it
-],
-```
+- **Pins each binding's `database_id`.** Binding a database needs only Editor
+  on the Worker. Without the id, `wrangler deploy` resolves the binding through
+  the D1 API (automatic provisioning: look the database up by name, or create
+  it), and the token fails with Authentication error 10000.
+- **Migrates through its binding.** The Worker creates and migrates its own
+  tables at runtime, idempotently, rather than CI running
+  `wrangler d1 migrations apply`.
 
-Cloudflare scopes D1 Write to the account, not to a database, so the token can
-write every D1 database in its env's account. It is off by default because a
-preview env usually shares the prod wrangler config, and its token would
-otherwise write the production database. A repo that needs the narrower grant
-should keep its databases in a separate account and set that env's `account`.
-
-A deploy that only binds a database does not need `d1`, as long as the binding
-pins its `database_id`. Without one, `wrangler deploy` resolves the binding
-through the D1 API (automatic provisioning: look the database up by name, or
-create it), and a token without D1 Write fails with Authentication error 10000.
-The plan flags each such binding, in the env's block and its `previews`, with
-the id to pin when the account lists it; without `d1` it counts as drift.
+The plan flags each D1 binding with no `database_id`, in the env's block and
+its `previews`, as drift, with the id to pin when the account lists it.
 `apply` writes the ids it found into this checkout's wrangler config (JSONC
 only, comments kept), the way wrangler offers to write back the ids it
 provisions; commit and merge that, since the plan reads the default branch's.
+A database that does not exist yet is created once with your own login
+(`wrangler d1 create <name>`).
+
+An env that still sets `d1` fails the config check: the field is gone.
 
 ### Where the secret goes
 
@@ -233,8 +227,7 @@ what that token can reach is set by which Worker it is scoped to:
 Point every binding in `env.preview` and its `previews` block at separate
 resources. That keeps preview code off prod data, but it does not narrow a
 token: Cloudflare grants KV and D1 for the whole account (R2 can be granted
-per bucket), so a token with D1 Write (`d1: true`) can write the prod
-databases whatever its Worker. Leave `d1` off for `preview`.
+per bucket). Deploy tokens get no D1 at all for that reason (see [D1](#d1)).
 
 The token is scoped by the Worker's id, so `<name>-preview` has to exist
 before the first apply: create it once with your own login
@@ -293,7 +286,7 @@ each of them. The permissions, on each account:
   (account-wide, or on every Worker the config scopes a token to)
 - Zone Read
 - D1 Read (optional): lets the plan print the `database_id` to pin for a D1
-  binding without one (see [D1 migrations](#d1-migrations))
+  binding without one (see [D1](#d1))
 
 Give each Cloudflare account its own variable, so repos in different accounts
 each use a token for their own. Cloudflare answers a list the token lacks the

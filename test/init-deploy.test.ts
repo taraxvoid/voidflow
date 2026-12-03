@@ -52,36 +52,22 @@ describe('site ci.yml deploy job', () => {
         expect(step?.with).toMatchObject({
             env: 'prod',
             command: 'deploy',
-            'migrate-d1': 'false',
         })
+        expect(step?.with).not.toHaveProperty('migrate-d1')
     })
 
-    test('a repo whose prod Worker binds D1 in env.prod migrates and deploys --env prod', () => {
+    test('a repo whose prod Worker binds D1 in env.prod deploys --env prod, with no migration', () => {
         const d = mkdtempSync(join(tmpdir(), 'vf-deploy-'))
         writeFileSync(
             join(d, 'wrangler.jsonc'),
             '{ "name": "w", "env": { "prod": { "name": "w-prod", "d1_databases": [{ "binding": "DB" }] } } }\n',
         )
-        const deploy = siteCi({ ...ctx, ...deployCtx(d, undefined) }).jobs
-            .deploy
-        const step = deploy.steps?.find((s) => s.with?.['migrate-d1'])
-        expect(step?.with).toMatchObject({
-            'migrate-d1': 'true',
-            command: 'deploy --env prod',
-        })
-    })
-
-    test("the config's prod d1 turns migrations on without a wrangler binding", () => {
-        const d = mkdtempSync(join(tmpdir(), 'vf-deploy-'))
-        expect(
-            deployCtx(d, {
-                kind: 'site',
-                cloudflare: {
-                    account: 'a'.repeat(32),
-                    envs: [{ env: 'prod', d1: true }],
-                },
-            }),
-        ).toEqual({ d1: true, deployCommand: 'deploy' })
+        const deploy = siteCi({ ...ctx, ...deployCtx(d) }).jobs.deploy
+        const step = deploy.steps?.find((s) =>
+            s.uses?.startsWith('taraxvoid/voidflow/actions/cloudflare-deploy@'),
+        )
+        expect(step?.with).toMatchObject({ command: 'deploy --env prod' })
+        expect(step?.with).not.toHaveProperty('migrate-d1')
     })
 
     test('third-party actions are SHA-pinned, voidflow ones follow the voidflow pin', () => {
@@ -156,8 +142,9 @@ describe('deploySteps', () => {
             'o/r',
         ).join('\n')
         expect(text).toContain(
-            `cloudflare: { account: '${'c'.repeat(32)}', envs: [{ env: 'prod', d1: true }] },`,
+            `cloudflare: { account: '${'c'.repeat(32)}', envs: [{ env: 'prod' }] },`,
         )
+        expect(text).toContain("pin each D1 binding's database_id")
         expect(text).toContain(
             'fnox set -k "voidflow-cf-token-admin:o/r" CF_TOKEN_ADMIN',
         )
@@ -176,7 +163,7 @@ describe('deploySteps', () => {
             `account: '${'d'.repeat(32)}', envs: [{ env: 'prod' }]`,
         )
         expect(text).toContain('bunx wrangler deploy --env prod')
-        expect(text).not.toContain('db:migrate:prod')
+        expect(text).not.toContain('database_id')
     })
 
     test('placeholders without a wrangler config', () => {
