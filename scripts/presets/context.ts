@@ -1,5 +1,5 @@
 /**
- * What every preset (`rulesets`, `settings`, `tokens`) gets from the verbs in
+ * What every preset (`pins`, `rulesets`, `settings`, `tokens`) gets from the verbs in
  * scripts/verbs.ts: the repo's validated voidflow.config.ts, which repo it
  * belongs to, and how to run. A preset prints its own plan and returns its
  * exit code: 0 in sync or applied, 1 drift under check or a failed write, 2
@@ -10,7 +10,7 @@ import type { VoidflowConfig } from '../../config/index.ts'
 
 export type Verb = 'plan' | 'check' | 'apply'
 
-export const PRESETS = ['rulesets', 'settings', 'tokens'] as const
+export const PRESETS = ['pins', 'rulesets', 'settings', 'tokens'] as const
 export type Preset = (typeof PRESETS)[number]
 
 export type PresetCtx = {

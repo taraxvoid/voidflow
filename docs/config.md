@@ -264,6 +264,8 @@ manual steps.
 From inside the repo, as `voidflow <verb> <preset>`:
 
 ```sh
+voidflow check pins         # the voidflow refs in .github and lefthook match the installed voidflow
+voidflow apply pins         # move them to it
 voidflow plan rulesets      # what apply would change, read-only
 voidflow check rulesets     # exit 1 on drift
 voidflow apply rulesets     # make GitHub match the file
@@ -282,10 +284,10 @@ the repo's git root, and only that file: there is no flag or variable that
 points it elsewhere, and it writes only the repo the file belongs to. Without
 one, every verb exits 2 pointing at `voidflow init`. Every run prints a header
 line per preset with the voidflow version, the config path, the repo, and the
-name of the credential it uses (never its value: `gh`'s for rulesets and
-settings, the admin token variable for tokens).
+name of the credential it uses (never its value: `gh`'s for pins, rulesets
+and settings, the admin token variable for tokens).
 
-A bare `voidflow plan` or `check` runs rulesets, then settings, then tokens
+A bare `voidflow plan` or `check` runs pins, then rulesets, then settings, then tokens
 when the file has a `cloudflare` section and its admin token variable is set.
 Settings are skipped, with the reason, when `gh` lacks admin on the repo (or
 is missing); tokens are skipped, with the reason, otherwise. Neither skip
@@ -301,6 +303,22 @@ an error (exit 2) instead, and so does naming tokens in a file without a
 | 2 | config, usage or auth error, or a read that failed, so a check that could not finish never reads as drift |
 
 With several presets the worst code wins, 2 over 1 over 0.
+
+### Pins
+
+A caller names its voidflow release in three places: `@taraxvoid/voidflow`
+in `package.json`, every `uses: taraxvoid/voidflow/...@<ref>` in
+`.github/workflows` and `.github/actions`, and the lefthook remote's `ref:`.
+Renovate's voidflow group moves all three in one PR; a bump through the
+package manager (`bun update`, `aube update`, ...) moves only the first, and
+CI keeps calling the old release. `pins` compares the other two against the
+voidflow that is installed, offline: a tag pin by its ref, a commit pin
+(`@<sha> # vX.Y.Z`, from `init --pin-sha`) by its comment. A commit pin
+without a comment, or a lefthook remote without a `ref:`, is drift.
+`voidflow apply pins` rewrites them, looking the tag's commit up with `gh`
+for a commit pin; it writes files in the checkout, nothing on GitHub. The
+shared lefthook pre-commit runs `voidflow check pins` when `package.json`, a
+lockfile, `lefthook.yml` or a workflow changes, and blocks on drift.
 
 Up to 1.2, voidflow also read fleet configs (`rulesets.ts` and
 `cf-tokens.ts` in an infra repo, found with `--config`, `VOIDFLOW_CONFIG` or
@@ -332,7 +350,8 @@ as a plan there, applied after merge, and checked for drift from then on.
 3. **On `main`**, the `voidflow-drift` workflow (`init` writes its caller,
    `.github/workflows/voidflow-drift.yml`) runs `voidflow check` after each
    push and weekly, and keeps one issue open while GitHub differs from the
-   file, closing it once a later run is in sync. It installs from the
+   file (or a voidflow pin from the installed version), closing it once a
+   later run is in sync. It installs from the
    lockfile and runs the voidflow version `package.json` pins, on the
    default branch.
 

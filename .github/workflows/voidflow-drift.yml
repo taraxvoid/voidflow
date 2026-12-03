@@ -243,13 +243,13 @@ jobs:
             1)
               body="$RUNNER_TEMP/voidflow-drift.md"
               {
-                echo "\`voidflow check\` on \`$SHA\` found GitHub differs from \`voidflow.config.ts\` ([run]($RUN_URL)):"
+                echo "\`voidflow check\` on \`$SHA\` found GitHub differs from \`voidflow.config.ts\`, or a voidflow pin differs from the installed version ([run]($RUN_URL)):"
                 echo
                 echo '```'
                 printf '%s\n' "$RESULT"
                 echo '```'
                 echo
-                echo "Review with \`voidflow plan\` in a checkout of the default branch, then \`voidflow apply <preset>\`. Tokens rotate only with the Cloudflare admin token, so run that apply where it lives. This issue closes itself when a later run is in sync."
+                echo "Review with \`voidflow plan\` in a checkout of the default branch, then \`voidflow apply <preset>\` (\`voidflow apply pins\` edits files in the checkout, to commit). Tokens rotate only with the Cloudflare admin token, so run that apply where it lives. This issue closes itself when a later run is in sync."
               } > "$body"
               if [ -n "$open" ]; then
                 gh issue edit "$open" --body-file "$body"

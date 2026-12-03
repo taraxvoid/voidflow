@@ -133,7 +133,8 @@ jobs:
 ## voidflow drift
 
 `voidflow-drift.yml` checks GitHub against the caller's `voidflow.config.ts`
-and keeps one issue, titled "voidflow: GitHub differs from voidflow.config.ts",
+(and its voidflow pins against the installed version, see
+[Pins](config.md#pins)) and keeps one issue, titled "voidflow: GitHub differs from voidflow.config.ts",
 open while they differ, updating its body on each run and closing it once a
 run is in sync. It always checks the default branch. A `check` job installs
 the caller's dependencies from its lockfile (bun, pnpm or aube, detected as

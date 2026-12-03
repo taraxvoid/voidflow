@@ -18,8 +18,22 @@ class Exit extends Error {
     }
 }
 
+/** A private repo's fork PR switches: forks run workflows, without approval. */
+const FORKS_RUN = {
+    run_workflows_from_fork_pull_requests: true,
+    // A GitHub setting name, not a credential.
+    // nosemgrep
+    send_write_tokens_to_workflows: false,
+    send_secrets_and_variables: false,
+    require_approval_for_fork_pr_workflows: false,
+}
+
 /** Stateful fake: the agentic knobs start off; writes turn them on. */
-function fakeGh() {
+function fakeGh(
+    opts: { visibility?: string; privateForks?: Record<string, boolean> } = {},
+) {
+    let privateForks = opts.privateForks ?? FORKS_RUN
+    const forkWrites: unknown[] = []
     const repoFlags: Record<string, unknown> = {}
     const labels = new Set<string>()
     let perms = {
@@ -39,6 +53,30 @@ function fakeGh() {
             if (path === 'repos/o/r/actions/permissions/workflow') {
                 if (method === 'PUT') perms = body as typeof perms
                 return { status: 200, body: perms }
+            }
+            if (
+                path ===
+                'repos/o/r/actions/permissions/fork-pr-workflows-private-repos'
+            ) {
+                if (method === 'PUT') {
+                    forkWrites.push(body)
+                    privateForks = body as typeof privateForks
+                }
+                return { status: 200, body: privateForks }
+            }
+            if (
+                path ===
+                    'repos/o/r/actions/permissions/fork-pr-contributor-approval' &&
+                opts.visibility &&
+                opts.visibility !== 'PUBLIC'
+            ) {
+                return {
+                    status: 422,
+                    body: {
+                        message: 'Validation Failed',
+                        errors: 'Fork PR approval is not allowed for private repositories.',
+                    },
+                }
             }
             if (
                 path ===
@@ -74,14 +112,14 @@ function fakeGh() {
         graphql: async () => ({
             repository: {
                 id: 'R_1',
-                visibility: 'PUBLIC',
+                visibility: opts.visibility ?? 'PUBLIC',
                 pullRequestCreationPolicy: 'COLLABORATORS_ONLY',
                 issueCreationPolicy: 'COLLABORATORS_ONLY',
                 viewerPermission: 'ADMIN',
             },
         }),
     }
-    return { gh, writes, labels, repoFlags }
+    return { gh, writes, labels, repoFlags, forkWrites }
 }
 
 const roots: string[] = []
@@ -191,6 +229,30 @@ describe('init --enable-agentic', () => {
             'label-low-risk',
         ])
             expect(again.out).toMatch(new RegExp(`unchanged\\s+${n}`))
+    })
+
+    test('private repo: forks that run nothing already meet fork-pr-approval', async () => {
+        const f = fakeGh({
+            visibility: 'PRIVATE',
+            privateForks: {
+                ...FORKS_RUN,
+                run_workflows_from_fork_pull_requests: false,
+            },
+        })
+        const r = await run([...ARGV, '--dry-run', repo()], f.gh)
+        expect(r.out).toMatch(/unchanged\s+fork-pr-approval/)
+        expect(r.out).not.toContain('422')
+    })
+
+    test('private repo: fork-pr-approval turns on approval, keeps the rest', async () => {
+        const f = fakeGh({ visibility: 'PRIVATE' })
+        const dir = repo()
+        await run([...ARGV, dir], f.gh)
+        expect(f.forkWrites).toEqual([
+            { ...FORKS_RUN, require_approval_for_fork_pr_workflows: true },
+        ])
+        const again = await run([...ARGV, dir], f.gh)
+        expect(again.out).toMatch(/unchanged\s+fork-pr-approval/)
     })
 
     test('renames the old deps: labels in place', async () => {

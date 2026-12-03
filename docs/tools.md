@@ -101,7 +101,9 @@ Lists merge with the base; scalar values in your config win.
 
 Requires the Renovate GitHub App. Extends `config:best-practices` with a 3-day
 release age, grouped `chore(deps):` updates on Monday mornings, and bumps for
-lefthook `ref` and annotated `justfile` versions.
+lefthook `ref` and annotated `justfile` versions. It leaves gh-aw's compiled
+`.github/workflows/*.lock.yml` alone: they move with a gh-aw upgrade and
+`gh aw compile`, and an in-place bump fails the stale-lock check.
 
 ```json
 {

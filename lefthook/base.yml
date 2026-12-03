@@ -107,6 +107,28 @@ pre-commit:
           {pm} run audit
         fi
 
+    voidflow-pins:
+      skip: *no-deps
+      priority: 3
+      # A package-manager bump of @taraxvoid/voidflow leaves the workflow
+      # `uses:` refs and the lefthook ref on the old release (Renovate's
+      # voidflow group moves them together; a manual bump does not). Blocks on
+      # drift (exit 1) only: an older voidflow without the pins preset, or a
+      # check that could not finish (2), is left to CI. `voidflow apply pins`
+      # fixes it. Skipped without voidflow.config.ts or an installed bin.
+      glob: "{package.json,bun.lock,pnpm-lock.yaml,lefthook.yml,lefthook.yaml,.github/workflows/*.{yml,yaml},.github/actions/**/action.{yml,yaml}}"
+      run: |
+        [ -f voidflow.config.ts ] || exit 0
+        vf=./node_modules/.bin/voidflow
+        [ -x "$vf" ] || exit 0
+        code=0
+        "$vf" check pins || code=$?
+        if [ "$code" = 1 ]; then
+          echo "pre-commit: voidflow pins differ from the installed voidflow; run '$vf apply pins' and stage the result."
+          exit 1
+        fi
+        exit 0
+
 commit-msg:
   commands:
     conventional-commit-hint:

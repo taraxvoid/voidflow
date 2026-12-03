@@ -2,9 +2,9 @@
  * The verbs, run on the repo's own voidflow.config.ts (found from the current
  * directory up to the git root):
  *
- *   voidflow plan  [rulesets|settings|tokens]   # read-only
- *   voidflow check [rulesets|settings|tokens]   # exit 1 on drift
- *   voidflow apply  rulesets|settings|tokens    # write
+ *   voidflow plan  [pins|rulesets|settings|tokens]   # read-only
+ *   voidflow check [pins|rulesets|settings|tokens]   # exit 1 on drift
+ *   voidflow apply  pins|rulesets|settings|tokens    # write
  *   voidflow try    tokens <env> -- <command...>
  *   voidflow validate                           # load and check the file, offline
  *
@@ -165,7 +165,7 @@ export function parseVerbArgs(verb: Command, argv: string[]): VerbArgs {
         throw new Error('--groups goes with `voidflow plan tokens`')
     if (out.rotate && out.preset !== undefined && out.preset !== 'tokens')
         throw new Error('--rotate is a tokens flag')
-    if (out.prune && out.preset === 'settings')
+    if (out.prune && (out.preset === 'settings' || out.preset === 'pins'))
         throw new Error('--prune is a rulesets and tokens flag')
     if (out.yes && verb !== 'apply') throw new Error('--yes goes with apply')
     if (
@@ -215,10 +215,11 @@ ${
     verb === 'apply'
         ? ''
         : `
-Without a preset, runs rulesets, then settings (skipped when gh lacks admin
-on the repo), then tokens (skipped without a cloudflare section; without its
-admin token variable or, in CI, VOIDFLOW_CF_TOKEN_READ, only the token expiry
-apply recorded in the VOIDFLOW_CF_TOKEN_EXPIRY repo variable is checked).`
+Without a preset, runs pins (the voidflow refs in .github and lefthook,
+against the installed voidflow), then rulesets, then settings (skipped when
+gh lacks admin on the repo), then tokens (skipped without a cloudflare section; without its
+admin token variable, only the token expiry apply recorded in the
+VOIDFLOW_CF_TOKEN_EXPIRY repo variable is checked).`
 }
 
 Reads the ${CONFIG_FILE} found from here up to the git root. See
@@ -231,7 +232,7 @@ export function worstExit(codes: number[]): 0 | 1 | 2 {
 }
 
 /**
- * The presets one verb runs: a named preset alone; otherwise rulesets,
+ * The presets one verb runs: a named preset alone; otherwise pins, rulesets,
  * settings (which skips itself without admin), then tokens when the file has
  * a cloudflare section: in full when its admin token variable is set, else
  * (`expiryOnly`, as in a repo's CI) only the token expiry `apply` recorded.
@@ -243,7 +244,7 @@ export function presetsFor(
     env: Record<string, string | undefined>,
 ): { run: Preset[]; skipped?: string; expiryOnly?: true } {
     if (preset) return { run: [preset] }
-    const always: Preset[] = ['rulesets', 'settings']
+    const always: Preset[] = ['pins', 'rulesets', 'settings']
     const cf = cfg.cloudflare
     if (!cf)
         return {
@@ -349,6 +350,8 @@ async function run(
     mode?: TokensMode,
 ): Promise<number> {
     switch (preset) {
+        case 'pins':
+            return (await import('./presets/pins.ts')).pins(ctx)
         case 'rulesets':
             return (await import('./presets/rulesets.ts')).rulesets(ctx)
         case 'settings':
@@ -473,7 +476,8 @@ export function verbMain(verb: Command) {
                 process.exit(0)
             }
             if (preview === 2) process.exit(2)
-            if (!(await confirm(`Apply these changes to ${repo}? [y/N] `))) {
+            const target = preset === 'pins' ? 'this checkout' : repo
+            if (!(await confirm(`Apply these changes to ${target}? [y/N] `))) {
                 console.error(`${prog}: not applied`)
                 process.exit(1)
             }
