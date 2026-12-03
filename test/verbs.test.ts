@@ -291,6 +291,10 @@ async function inRepo(
             ...process.env,
             PATH: `${shim}:${process.env.PATH}`,
             GITHUB_REPOSITORY: 'o/n',
+            // Runs as on a human's machine: on a CI runner the admin-token
+            // guard would refuse before the verb under test is reached.
+            CI: '',
+            GITHUB_ACTIONS: '',
             GH_TOKEN: '',
             GITHUB_TOKEN: '',
             CF_TOKEN_ADMIN: '',
