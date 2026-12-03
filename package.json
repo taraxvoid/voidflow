@@ -84,9 +84,13 @@
         "test": "bun test"
     },
     "peerDependencies": {
+        "@biomejs/biome": ">=2.6.0",
         "@playwright/test": ">=1.62"
     },
     "peerDependenciesMeta": {
+        "@biomejs/biome": {
+            "optional": true
+        },
         "@playwright/test": {
             "optional": true
         }

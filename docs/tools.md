@@ -82,9 +82,11 @@ not rely on them being cleared. `test.use()` options Playwright can apply to a l
 in the sandbox: `test.use()` with options like `isMobile`, its own
 `browser.newContext()`, or video recording.
 
-**Biome** (v2) - 4-space indent, width 80, single quotes, `recommended` rules.
-Markdown and YAML formatting and linting are off (Biome 2.6 rewrites
-release-please's `CHANGELOG.md` and fails every release PR).
+**Biome** (2.6 or later) - 4-space indent, width 80, single quotes,
+`recommended` rules. Markdown and YAML formatting and linting are off (Biome
+2.6 rewrites release-please's `CHANGELOG.md` and fails every release PR).
+Older Biome rejects the base config's `markdown` and `yaml` keys before it
+checks anything; the package's optional peer range says so at install time.
 Lists merge with the base; scalar values in your config win.
 
 ```json
