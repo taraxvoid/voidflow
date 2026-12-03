@@ -151,7 +151,7 @@ the deploy runs `bun run db:migrate:prod` first, so add that script to
 
    Add `{ env: 'preview', zones: [] }` only with a preview job (see
    [First preview](../CONTRIBUTING.md#first-preview)).
-3. **The admin token.** Create a user-owned Cloudflare API token with the
+3. **The admin token.** Create an account-owned Cloudflare API token with the
    permissions in [Cloudflare deploy tokens as code](../CONTRIBUTING.md#cloudflare-deploy-tokens-as-code)
    and store it once with fnox (the `fnox.toml` init writes declares it):
 

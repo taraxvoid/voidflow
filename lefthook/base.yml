@@ -222,6 +222,31 @@ pre-push:
 
         unset $(git rev-parse --local-env-vars)
         {pm} run --if-present test:push
+    cf-tokens:
+      # Advisory, never blocking (and `--no-verify` skips it anyway, so it is
+      # no gate): warns when a Cloudflare deploy token is inside its 14-day
+      # rotation window, has no recorded expiry, or its CLOUDFLARE_API_TOKEN
+      # secret is missing or newer than the recorded token. `--recorded` reads
+      # only the VOIDFLOW_CF_TOKEN_EXPIRY repo variable and the secrets' dates
+      # through `gh`: no Cloudflare credential, no call to api.cloudflare.com,
+      # and the Cloudflare token variables are unset for the run regardless.
+      # Where gh cannot reach GitHub (Claude's sandboxed pre-push check), it
+      # prints why and still exits 0. Skipped without a cloudflare section, gh
+      # or an installed voidflow bin.
+      run: |
+        [ -f voidflow.config.ts ] || exit 0
+        grep -q 'cloudflare' voidflow.config.ts || exit 0
+        vf=./node_modules/.bin/voidflow
+        [ -x "$vf" ] || exit 0
+        command -v gh >/dev/null 2>&1 || exit 0
+        unset $(git rev-parse --local-env-vars)
+        # The config may name another admin variable (adminTokenEnv).
+        admin=$(sed -n "s/.*adminTokenEnv:[[:space:]]*['\"]\([A-Z_][A-Z0-9_]*\)['\"].*/\1/p" voidflow.config.ts | head -n1)
+        if ! env -u CF_TOKEN_ADMIN ${admin:+-u "$admin"} -u VOIDFLOW_CF_TOKEN_READ -u CLOUDFLARE_API_TOKEN \
+          "$vf" check tokens --recorded --no-color; then
+          echo "pre-push: Cloudflare token check found something to do (see above); not blocking the push."
+        fi
+        exit 0
     voidflow-sync:
       # Pushes whose new commits change voidflow.config.ts, on any branch: the
       # file must validate (a bad one blocks the push), and the plan of what

@@ -74,6 +74,12 @@ export type CloudflareConfig = {
 
 export const DEFAULT_ADMIN_TOKEN_ENV = 'CF_TOKEN_ADMIN'
 
+/**
+ * The read-only Cloudflare token the scheduled reconciliation passes in CI,
+ * in place of the admin token: it lists and reads tokens, never writes them.
+ */
+export const READ_TOKEN_VAR = 'VOIDFLOW_CF_TOKEN_READ'
+
 const KEYS = ['kind', 'rulesets', 'cloudflare', 'settings']
 const CLOUDFLARE_KEYS = ['account', 'adminTokenEnv', 'envs', 'retire']
 const ENV_NAME = /^[A-Z_][A-Z0-9_]*$/

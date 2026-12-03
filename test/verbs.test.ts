@@ -177,6 +177,33 @@ describe('presetsFor', () => {
             })
     })
 
+    test('a bare verb runs the full tokens check with the read-only token', () => {
+        expect(
+            presetsFor(undefined, CF, { VOIDFLOW_CF_TOKEN_READ: 'r' }),
+        ).toEqual({ run: ['pins', 'rulesets', 'settings', 'tokens'] })
+    })
+
+    test('--recorded goes with plan or check, tokens or no preset', () => {
+        expect(parseVerbArgs('check', ['tokens', '--recorded']).recorded).toBe(
+            true,
+        )
+        expect(parseVerbArgs('plan', ['--recorded']).recorded).toBe(true)
+        expect(() => parseVerbArgs('apply', ['tokens', '--recorded'])).toThrow(
+            '--recorded',
+        )
+        expect(() =>
+            parseVerbArgs('check', ['rulesets', '--recorded']),
+        ).toThrow('--recorded')
+        for (const flag of [
+            ['--rotate'],
+            ['--prune'],
+            ['--local-wrangler', 'preview'],
+        ])
+            expect(() =>
+                parseVerbArgs('check', ['tokens', '--recorded', ...flag]),
+            ).toThrow('--recorded')
+    })
+
     test('a bare verb skips tokens without a cloudflare section', () => {
         expect(presetsFor(undefined, { kind: 'tool' }, {})).toEqual({
             run: ['pins', 'rulesets', 'settings'],
@@ -264,6 +291,10 @@ async function inRepo(
             ...process.env,
             PATH: `${shim}:${process.env.PATH}`,
             GITHUB_REPOSITORY: 'o/n',
+            // Runs as on a human's machine: on a CI runner the admin-token
+            // guard would refuse before the verb under test is reached.
+            CI: '',
+            GITHUB_ACTIONS: '',
             GH_TOKEN: '',
             GITHUB_TOKEN: '',
             CF_TOKEN_ADMIN: '',
