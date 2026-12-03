@@ -183,24 +183,22 @@ runs:
     - id: parse
       if: ${{ inputs.delete != 'true' }}
       shell: bash
+      # wrangler-action reads these from wrangler's structured output file
+      # (wrangler >= 4.136.3), not from stdout. Never pass its command-output
+      # through env: a large Worker's preview output is hundreds of KB, past
+      # Linux's 128 KiB limit on one variable, so bash cannot even start.
       env:
-        OUTPUT: ${{ steps.preview.outputs.command-output }}
+        PREVIEW_URL: ${{ steps.preview.outputs.preview-url }}
+        DEPLOYMENT_URL: ${{ steps.preview.outputs.preview-deployment-url }}
         INPUT_ENV: ${{ inputs.env }}
-      # Documented shape: .preview.urls[0]. Falls back to the first workers.dev
-      # URL elsewhere in the output (not the deployment's), in case the beta
-      # shape moves. Only workers.dev: the output also holds other https
-      # strings, such as the pull request URL in the Worker's annotations.
       run: |
-        json=$(printf '%s' "$OUTPUT" | sed -n '/^[[:space:]]*{/,$p')
-        deployment=$(jq -r '(.deployment.urls // .deployment_urls // [])[0] // empty' <<< "$json" 2>/dev/null || true)
-        url=$(jq -r --arg dep "$deployment" '.preview.urls[0] // ([.. | strings | select(test("^https://[^/]+\\.workers\\.dev(/|$)") and . != $dep)] | first) // empty' <<< "$json" 2>/dev/null || true)
-        if [ -z "$url" ]; then
+        if [ -z "$PREVIEW_URL" ]; then
           deploy="wrangler deploy${INPUT_ENV:+ --env $INPUT_ENV}"
-          echo "::error::wrangler preview reported no Preview URL. Preview URLs are served on workers.dev, so the Worker likely has its workers.dev route off (for example when the first Preview created the Worker). Deploy it once with '$deploy' (with \"workers_dev\": true in that wrangler env), or enable workers.dev for the Worker in the dashboard, then re-run." >&2
+          echo "::error::wrangler preview reported no Preview URL. Preview URLs are served on workers.dev, so the Worker likely has its workers.dev route off (for example when the first Preview created the Worker). Deploy it once with '$deploy' (with \"workers_dev\": true in that wrangler env), or enable workers.dev for the Worker in the dashboard, then re-run. wrangler older than 4.136.3 writes no output file, so update it if the log above shows a Preview URL." >&2
           exit 1
         fi
-        echo "url=$url" >> "$GITHUB_OUTPUT"
-        echo "deployment-url=$deployment" >> "$GITHUB_OUTPUT"
+        echo "url=$PREVIEW_URL" >> "$GITHUB_OUTPUT"
+        echo "deployment-url=$DEPLOYMENT_URL" >> "$GITHUB_OUTPUT"
 
     - name: Comment Preview URL
       if: ${{ inputs.delete != 'true' && inputs.github-token != '' && github.event.pull_request.number }}
