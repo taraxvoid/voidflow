@@ -190,6 +190,25 @@ describe('settings', () => {
         ).toHaveLength(0)
     })
 
+    test('a failure shows GitHub errors sent as one string', async () => {
+        const f = fake({
+            override: {
+                'GET repos/o/r/private-vulnerability-reporting': {
+                    status: 422,
+                    body: {
+                        message: 'Validation Failed',
+                        errors: 'Not allowed here.',
+                    },
+                },
+            },
+        })
+        const rs = await runResults(f.gh, 'o/r', sel({ enabled: ['pvr'] }))
+        expect(rs.find((r) => r.name === 'pvr')).toMatchObject({
+            status: 'failed',
+            detail: 'HTTP 422: Validation Failed Not allowed here.',
+        })
+    })
+
     test('opt-ins untouched without flags', async () => {
         const f = fake({})
         const rs = await runResults(f.gh, 'o/r', sel())
