@@ -188,6 +188,27 @@ export function parseUses(yaml: string): { pins: ActionPin[]; flags: Flag[] } {
     return { pins, flags }
 }
 
+const USES_LINE = /^([ \t]*(?:-[ \t]*)?uses:)[ \t]*\S.*$/
+// `KEY: v1.2.3 # renovate: datasource=... depName=...`, the shape
+// customManagers:githubActionsVersions bumps. Only a version-like value.
+const RENOVATE_LINE =
+    /^([ \t]*[\w-]+:)[ \t]*["']?v?[\w.+-]+["']?([ \t]*#[ \t]*renovate:.*)$/
+
+/**
+ * A workflow with every `uses:` ref and Renovate-annotated version blanked
+ * out. Equal before and after means the change only moved pins and versions;
+ * anything else (a `run:` step, permissions, triggers) needs a human.
+ */
+export function workflowShape(yaml: string): string {
+    return yaml
+        .replace(/\r\n/g, '\n')
+        .split('\n')
+        .map((l) =>
+            l.replace(USES_LINE, '$1 <pin>').replace(RENOVATE_LINE, '$1 <v>$2'),
+        )
+        .join('\n')
+}
+
 // npm package names (legacy ones may have capitals); scoped names have one `/`.
 const NPM_NAME = /^(?:@[A-Za-z0-9][\w.~-]*\/)?[A-Za-z0-9][\w.~-]*$/
 
@@ -314,10 +335,15 @@ async function main(argv: string[]): Promise<number> {
     }
 
     for (const f of files.filter((f) => f.startsWith('.github/workflows/'))) {
-        const parse = (ref: string) =>
-            parseUses(git(['show', `${ref}:${f}`]) ?? '')
-        const was = parse(base)
-        const now = parse(head)
+        const text = (ref: string) => git(['show', `${ref}:${f}`]) ?? ''
+        const [before, after] = [text(base), text(head)]
+        if (workflowShape(before) !== workflowShape(after))
+            flags.push({
+                subject: f,
+                reason: 'workflow changed beyond action pins and annotated versions',
+            })
+        const was = parseUses(before)
+        const now = parseUses(after)
         flags.push(
             ...now.flags.filter(
                 (x) => !was.flags.some((y) => y.subject === x.subject),

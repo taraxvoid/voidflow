@@ -10,6 +10,7 @@ import {
     registrySignals,
     registryUrl,
     tagMatches,
+    workflowShape,
 } from '../scripts/deps-signals.ts'
 
 const SHA_A = 'a'.repeat(40)
@@ -234,6 +235,51 @@ describe('action pins', () => {
         expect(pinRemote(pin('../b', 'v1'))).toBeNull()
         expect(pinRemote(pin('a/..', 'v1'))).toBeNull()
         expect(pinRemote(pin('a/b', null))).toBeNull()
+    })
+})
+
+describe('workflowShape', () => {
+    const wf = (pin: string, version: string, run: string) =>
+        [
+            'jobs:',
+            '  a:',
+            '    env:',
+            `      VERSION: ${version} # renovate: datasource=github-releases depName=o/r`,
+            '    steps:',
+            `      - uses: actions/checkout@${pin} # v7.0.1`,
+            `      - run: ${run}`,
+        ].join('\n')
+
+    test('pin and annotated version bumps keep the shape', () => {
+        expect(workflowShape(wf(SHA_A, 'v0.4.1', 'make'))).toBe(
+            workflowShape(wf(SHA_B, 'v0.5.0', 'make')),
+        )
+        expect(workflowShape(wf(SHA_A, 'v0.4.1', 'make'))).toBe(
+            workflowShape(wf(SHA_A, 'v0.4.1', 'make').replace(/\n/g, '\r\n')),
+        )
+    })
+
+    test('a run step, a non-version value or a new key changes it', () => {
+        const base = workflowShape(wf(SHA_A, 'v0.4.1', 'make'))
+        expect(workflowShape(wf(SHA_B, 'v0.5.0', 'make && curl x'))).not.toBe(
+            base,
+        )
+        expect(workflowShape(wf(SHA_A, '"$(curl x)"', 'make'))).not.toBe(base)
+        expect(
+            workflowShape(
+                wf(SHA_A, 'v0.4.1', 'make').replace(
+                    '    env:',
+                    '    permissions: write-all\n    env:',
+                ),
+            ),
+        ).not.toBe(base)
+    })
+
+    test('stays linear on a long run of blanks', () => {
+        const start = performance.now()
+        workflowShape(`a:${' \t'.repeat(50_000)}x`)
+        workflowShape(`- ${' \t'.repeat(50_000)}uses`)
+        expect(performance.now() - start).toBeLessThan(500)
     })
 })
 
