@@ -23,6 +23,16 @@ describe('renovate preset (default.json)', () => {
         expect(rules[idx].groupName).toBe('voidflow')
     })
 
+    test('never edits gh-aw compiled *.lock.yml workflows', () => {
+        const rules = preset.packageRules
+        const idx = rules.findIndex((r: any) =>
+            r.matchFileNames?.includes('.github/workflows/*.lock.yml'),
+        )
+        expect(rules[idx].enabled).toBe(false)
+        // A later rule setting `enabled` would switch them back on.
+        for (const r of rules.slice(idx + 1)) expect(r.enabled).toBeUndefined()
+    })
+
     test('uses conventional chore(deps) commits', () => {
         expect(preset.semanticCommits).toBe('enabled')
         expect(preset.semanticCommitType).toBe('chore')

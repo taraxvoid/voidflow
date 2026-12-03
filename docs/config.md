@@ -60,6 +60,40 @@ change. A field you set replaces the default for that field.
 A site's `retire` list names the old `next` and `live` rulesets from before
 sites ran a single `main`. They are deleted only with `--prune`.
 
+### Agent branches
+
+With rookery's agent dispatch (`init --enable-agentic`), agents push to
+`agent/**` branches (crow uses `agent/crow/<slug>`). The `agent` tier makes
+that namespace the flock's GitHub App's alone: its ruleset blocks creating
+and pushing `agent/**` branches for everyone but the App, so agent work
+always carries the App's identity. Deleting them stays allowed, so GitHub can
+delete a merged head branch and you can clear stale ones.
+
+```ts
+export default {
+    kind: 'tool',
+    rulesets: {
+        tiers: ['main', 'agent'],
+        bypass: {
+            // The App ID (not the client ID): gh api apps/<app-slug> --jq .id
+            agent: [
+                { actor_id: 6028648, actor_type: 'Integration', bypass_mode: 'always' },
+            ],
+        },
+    },
+} satisfies VoidflowConfig
+```
+
+- The tier needs an `Integration` actor in `bypass.agent`; without one the
+  config is an error, since the ruleset would lock `agent/**` for everyone.
+- Install the App on the repo and add its secrets (see
+  [init](init.md#files)) before applying. Until then the dispatch pushes as
+  `github-actions[bot]`, which this ruleset refuses.
+- Admins are not exempt. To let them push to agent branches too, add
+  `{ actor_id: 5, actor_type: 'RepositoryRole', bypass_mode: 'always' }`.
+- `agent` cannot be one of an environment's tiers: agent branches never
+  deploy.
+
 ## Cloudflare tokens
 
 Setting up a new site's deploys, in order: [Deploys](init.md#deploys).
@@ -97,7 +131,9 @@ export default {
   none.
 
 The admin token can mint tokens, so it stays on a maintainer's machine:
-token commands run locally, never from CI. A plan needs `gh` with admin on the
+token commands run locally, never from CI, and voidflow refuses the admin
+token variable when `CI` or `GITHUB_ACTIONS` is set. Checks that run elsewhere
+use less (see [Token checks in three tiers](#token-checks-in-three-tiers)). A plan needs `gh` with admin on the
 repo; it reads the wrangler config from the default branch,
 prints where each env's Worker and zones came from, and warns when the
 checkout's wrangler file resolves differently or its `account_id` is not the
@@ -106,6 +142,51 @@ instead, for a first preview whose `env.preview` block is not merged yet: until 
 `preview` resolves to the prod Worker (see
 [First preview](../CONTRIBUTING.md#first-preview)). The admin token's permissions are listed in
 [Cloudflare deploy tokens as code](../CONTRIBUTING.md#cloudflare-deploy-tokens-as-code).
+
+### Token checks in three tiers
+
+No check needs the admin token, and none runs it in CI:
+
+1. **Pre-push, no Cloudflare credential.** The `cf-tokens` command in
+   `lefthook/base.yml` runs `voidflow check tokens --recorded`: it reads the
+   `VOIDFLOW_CF_TOKEN_EXPIRY` repo variable and each env's
+   `CLOUDFLARE_API_TOKEN` secret (whether it exists, and its update date)
+   through `gh`, and makes no call to Cloudflare. It warns when a token is
+   inside its 14-day rotation window, has no record, has no secret, or its
+   secret was written after the recorded token was minted (an `apply` that
+   stopped before recording). Advisory: it never blocks a push, and
+   `--no-verify` skips it, so it is no gate.
+2. **Deploy preflight, the job's own token.** `actions/cloudflare-deploy` and
+   `actions/cloudflare-preview` verify their token before anything uses it,
+   with `GET /accounts/<account>/tokens/verify` (account-owned tokens, which
+   voidflow mints; `/user/tokens/verify` for a user-owned `cfut_` token passed
+   without an account id). That endpoint needs no permission. Any status but
+   `active` fails the job; an expiry inside 14 days warns. Verify proves the
+   token is valid, not that it is scoped right, so the step then reads the
+   Worker named by the action's `worker` input and fails when the token
+   cannot. Without `worker` it lists the account's Workers and only warns.
+   The probe needs `cloudflare-account-id`: without it, a `cfut_` token is
+   only verified, any other token is not checked at all, and setting
+   `worker` fails the step.
+3. **Scheduled reconciliation, a read-only token.** Pass the drift workflow
+   a Cloudflare token with only Account API Tokens Read, Workers Scripts
+   Read and Zone Read as `cf-token-read`, and run it daily. Its check then
+   lists the live tokens (and reads each match, since the list omits
+   policies) and reports, without changing anything, a token due to rotate,
+   one changed or deleted in the dashboard, and a `VOIDFLOW_CF_TOKEN_EXPIRY`
+   that disagrees with a live `expires_on`. voidflow reads that token from
+   `VOIDFLOW_CF_TOKEN_READ`, sends it only GETs, and refuses it outside CI,
+   so it never lives on a laptop.
+
+```yaml
+    uses: taraxvoid/voidflow/.github/workflows/voidflow-drift.yml@<sha> # vX.Y.Z
+    secrets:
+      cf-token-read: ${{ secrets.VOIDFLOW_CF_TOKEN_READ }}
+```
+
+Like `gh-token`, it is seen only by the `check` step, which has installed
+your dependencies. `GITHUB_TOKEN` cannot list secrets, so that run says it
+did not check them; tier 1 does.
 
 ### Keeping the admin token out of voidflow
 
@@ -217,6 +298,8 @@ manual steps.
 From inside the repo, as `voidflow <verb> <preset>`:
 
 ```sh
+voidflow check pins         # the voidflow refs in .github and lefthook match the installed voidflow
+voidflow apply pins         # move them to it
 voidflow plan rulesets      # what apply would change, read-only
 voidflow check rulesets     # exit 1 on drift
 voidflow apply rulesets     # make GitHub match the file
@@ -235,10 +318,10 @@ the repo's git root, and only that file: there is no flag or variable that
 points it elsewhere, and it writes only the repo the file belongs to. Without
 one, every verb exits 2 pointing at `voidflow init`. Every run prints a header
 line per preset with the voidflow version, the config path, the repo, and the
-name of the credential it uses (never its value: `gh`'s for rulesets and
-settings, the admin token variable for tokens).
+name of the credential it uses (never its value: `gh`'s for pins, rulesets
+and settings, the admin token variable for tokens).
 
-A bare `voidflow plan` or `check` runs rulesets, then settings, then tokens
+A bare `voidflow plan` or `check` runs pins, then rulesets, then settings, then tokens
 when the file has a `cloudflare` section and its admin token variable is set.
 Settings are skipped, with the reason, when `gh` lacks admin on the repo (or
 is missing); tokens are skipped, with the reason, otherwise. Neither skip
@@ -254,6 +337,22 @@ an error (exit 2) instead, and so does naming tokens in a file without a
 | 2 | config, usage or auth error, or a read that failed, so a check that could not finish never reads as drift |
 
 With several presets the worst code wins, 2 over 1 over 0.
+
+### Pins
+
+A caller names its voidflow release in three places: `@taraxvoid/voidflow`
+in `package.json`, every `uses: taraxvoid/voidflow/...@<ref>` in
+`.github/workflows` and `.github/actions`, and the lefthook remote's `ref:`.
+Renovate's voidflow group moves all three in one PR; a bump through the
+package manager (`bun update`, `aube update`, ...) moves only the first, and
+CI keeps calling the old release. `pins` compares the other two against the
+voidflow that is installed, offline: a tag pin by its ref, a commit pin
+(`@<sha> # vX.Y.Z`, from `init --pin-sha`) by its comment. A commit pin
+without a comment, or a lefthook remote without a `ref:`, is drift.
+`voidflow apply pins` rewrites them, looking the tag's commit up with `gh`
+for a commit pin; it writes files in the checkout, nothing on GitHub. The
+shared lefthook pre-commit runs `voidflow check pins` when `package.json`, a
+lockfile, `lefthook.yml` or a workflow changes, and blocks on drift.
 
 Up to 1.2, voidflow also read fleet configs (`rulesets.ts` and
 `cf-tokens.ts` in an infra repo, found with `--config`, `VOIDFLOW_CONFIG` or
@@ -285,7 +384,8 @@ as a plan there, applied after merge, and checked for drift from then on.
 3. **On `main`**, the `voidflow-drift` workflow (`init` writes its caller,
    `.github/workflows/voidflow-drift.yml`) runs `voidflow check` after each
    push and weekly, and keeps one issue open while GitHub differs from the
-   file, closing it once a later run is in sync. It installs from the
+   file (or a voidflow pin from the installed version), closing it once a
+   later run is in sync. It installs from the
    lockfile and runs the voidflow version `package.json` pins, on the
    default branch.
 

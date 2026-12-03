@@ -133,7 +133,8 @@ jobs:
 ## voidflow drift
 
 `voidflow-drift.yml` checks GitHub against the caller's `voidflow.config.ts`
-and keeps one issue, titled "voidflow: GitHub differs from voidflow.config.ts",
+(and its voidflow pins against the installed version, see
+[Pins](config.md#pins)) and keeps one issue, titled "voidflow: GitHub differs from voidflow.config.ts",
 open while they differ, updating its body on each run and closing it once a
 run is in sync. It always checks the default branch. A `check` job installs
 the caller's dependencies from its lockfile (bun, pnpm or aube, detected as
@@ -300,10 +301,14 @@ each gated with an `if:`.
 matching env block in the wrangler config, or pass `command` to deploy previews
 another way.
 
+Both actions verify their Cloudflare token before using it and fail fast
+when it is expired, disabled or deleted, or (with `worker`) cannot read that
+Worker; see [Token checks in three tiers](config.md#token-checks-in-three-tiers).
+
 | Action | Inputs |
 |---|---|
-| `actions/cloudflare-deploy` | `env`, `cloudflare-api-token`, `cloudflare-account-id`, `migrate-d1`, `package-manager` (runs the migration: `bun`, `pnpm` or `aube`), `working-directory`, `command`, `token-fallback` ([details](../CONTRIBUTING.md)) |
-| `actions/cloudflare-preview` | `cloudflare-api-token`, `cloudflare-account-id`, `working-directory`, `env` (wrangler environment for `--env`), `name` (default `pr-<number>`), `secrets` (dotenv lines), `github-token`, `delete` |
+| `actions/cloudflare-deploy` | `env`, `cloudflare-api-token`, `cloudflare-account-id`, `migrate-d1`, `package-manager` (runs the migration: `bun`, `pnpm` or `aube`), `working-directory`, `command`, `token-fallback` ([details](../CONTRIBUTING.md)), `worker` (token preflight probe) |
+| `actions/cloudflare-preview` | `cloudflare-api-token`, `cloudflare-account-id`, `working-directory`, `env` (wrangler environment for `--env`), `name` (default `pr-<number>`), `secrets` (dotenv lines), `github-token`, `delete`, `worker` (token preflight probe) |
 
 **Worker Previews:** `cloudflare-preview` runs `wrangler preview` per pull
 request and outputs `preview-url` and `deployment-url`. With `github-token`

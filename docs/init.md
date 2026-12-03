@@ -113,7 +113,8 @@ re-run compiles again only when it rewrites the Markdown or the lock is
 missing. Without the flock's GitHub App (its client ID as an Actions
 variable, its private key as an Actions secret), agent PRs are opened as
 `github-actions[bot]` and don't trigger CI; init prints the App setup as a
-manual step.
+manual step. Once the App is installed, the `agent` ruleset tier limits
+`agent/**` branches to it (see [Agent branches](config.md#agent-branches)).
 
 ## Deploys
 
@@ -152,7 +153,7 @@ the deploy runs `bun run db:migrate:prod` first, so add that script to
 
    Add `{ env: 'preview', zones: [] }` only with a preview job (see
    [First preview](../CONTRIBUTING.md#first-preview)).
-3. **The admin token.** Create a user-owned Cloudflare API token with the
+3. **The admin token.** Create an account-owned Cloudflare API token with the
    permissions in [Cloudflare deploy tokens as code](../CONTRIBUTING.md#cloudflare-deploy-tokens-as-code)
    and store it once with fnox (the `fnox.toml` init writes declares it):
 

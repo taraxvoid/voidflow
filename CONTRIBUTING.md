@@ -269,9 +269,14 @@ wrangler's error, and fails before wrangler when the token input is empty
 (no `environment: preview` on the job, or no secret in that environment).
 
 The token commands need an admin token, in the variable the section's
-`adminTokenEnv` names (default `CF_TOKEN_ADMIN`): a user-owned token
-(account-owned tokens reach only their own account) covering the repo's
-account, with a short expiry and an IP filter, and these on the account:
+`adminTokenEnv` names (default `CF_TOKEN_ADMIN`): an account-owned token
+(Manage Account > Account API Tokens) on the repo's account, with a short
+expiry and an IP filter, and these on the account. A user-owned token with
+the same account permissions works too, but an account-owned one keeps
+working if its creator leaves the account and reaches only that account.
+That fits when every env in the config uses the one account; a config whose
+envs set `account` to other accounts needs a user-owned token with access to
+each of them. The permissions, on each account:
 
 - Account API Tokens Edit
 - Workers Scripts Read, shown in the dashboard as Workers Metadata Read-Only
@@ -306,6 +311,7 @@ Run the verbs inside the repo, with that variable set (or behind
 vf="bunx @taraxvoid/voidflow@<version>"
 $vf plan tokens               # read-only: diff the repo's tokens against the config
 $vf check tokens              # exit 1 on drift or a token within 14 days of expiry
+$vf check tokens --recorded   # no Cloudflare token: recorded expiry and secrets only (the pre-push hook)
 $vf apply tokens              # create/update, rotate tokens due, set CLOUDFLARE_API_TOKEN per env
 $vf apply tokens --rotate     # rotate its tokens now
 $vf apply tokens --prune      # also delete `retire` tokens and a leftover repo-wide secret

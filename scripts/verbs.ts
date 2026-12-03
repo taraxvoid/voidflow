@@ -2,9 +2,9 @@
  * The verbs, run on the repo's own voidflow.config.ts (found from the current
  * directory up to the git root):
  *
- *   voidflow plan  [rulesets|settings|tokens]   # read-only
- *   voidflow check [rulesets|settings|tokens]   # exit 1 on drift
- *   voidflow apply  rulesets|settings|tokens    # write
+ *   voidflow plan  [pins|rulesets|settings|tokens]   # read-only
+ *   voidflow check [pins|rulesets|settings|tokens]   # exit 1 on drift
+ *   voidflow apply  pins|rulesets|settings|tokens    # write
  *   voidflow try    tokens <env> -- <command...>
  *   voidflow validate                           # load and check the file, offline
  *
@@ -13,7 +13,11 @@
 import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { createInterface } from 'node:readline/promises'
-import { adminTokenVar, type VoidflowConfig } from '../config/index.ts'
+import {
+    adminTokenVar,
+    READ_TOKEN_VAR,
+    type VoidflowConfig,
+} from '../config/index.ts'
 import { credentialSource } from './init/gh.ts'
 import { packageRoot } from './lib/package-root.ts'
 import {
@@ -55,6 +59,8 @@ export type VerbArgs = {
     prune: boolean
     rotate: boolean
     groups: boolean
+    /** tokens: only the recorded expiry and the secrets, no Cloudflare token. */
+    recorded: boolean
     /** tokens: envs to read the checkout's wrangler config for. */
     localWrangler: string[]
     noColor: boolean
@@ -72,6 +78,7 @@ export function parseVerbArgs(verb: Command, argv: string[]): VerbArgs {
         prune: false,
         rotate: false,
         groups: false,
+        recorded: false,
         localWrangler: [],
         noColor: false,
         help: false,
@@ -99,6 +106,7 @@ export function parseVerbArgs(verb: Command, argv: string[]): VerbArgs {
         else if (a === '--prune') out.prune = true
         else if (a === '--rotate') out.rotate = true
         else if (a === '--groups') out.groups = true
+        else if (a === '--recorded') out.recorded = true
         else if (a === '--no-color') out.noColor = true
         else if (a === '--yes' || a === '-y') out.yes = true
         else if (a.startsWith('-')) throw new Error(`unknown flag ${a}`)
@@ -110,7 +118,7 @@ export function parseVerbArgs(verb: Command, argv: string[]): VerbArgs {
             throw new Error(
                 'validate takes no preset: it checks the whole file',
             )
-        if (out.prune || out.rotate || out.groups || out.yes)
+        if (out.prune || out.rotate || out.groups || out.recorded || out.yes)
             throw new Error('validate takes no flags but --no-color')
         return out
     }
@@ -157,9 +165,24 @@ export function parseVerbArgs(verb: Command, argv: string[]): VerbArgs {
         throw new Error('--groups goes with `voidflow plan tokens`')
     if (out.rotate && out.preset !== undefined && out.preset !== 'tokens')
         throw new Error('--rotate is a tokens flag')
-    if (out.prune && out.preset === 'settings')
+    if (out.prune && (out.preset === 'settings' || out.preset === 'pins'))
         throw new Error('--prune is a rulesets and tokens flag')
     if (out.yes && verb !== 'apply') throw new Error('--yes goes with apply')
+    if (
+        out.recorded &&
+        (verb === 'apply' ||
+            verb === 'try' ||
+            (out.preset !== undefined && out.preset !== 'tokens'))
+    )
+        throw new Error('--recorded goes with `voidflow plan|check [tokens]`')
+    if (out.recorded && out.groups)
+        throw new Error('--recorded and --groups do not go together')
+    // --recorded never writes or reads wrangler config: refuse the flags it
+    // would otherwise ignore.
+    if (out.recorded && (out.rotate || out.prune || out.localWrangler.length))
+        throw new Error(
+            '--recorded checks only the recorded expiry; it takes no --rotate, --prune or --local-wrangler',
+        )
     return out
 }
 
@@ -180,7 +203,7 @@ with no network calls: exit 0 when it is valid, 2 naming each problem by path.`
   --prune      ${verb === 'apply' ? 'also delete' : 'with apply, delete'} what the config lists under retire (rulesets, tokens)
   --rotate     tokens: rotate every token now
   --local-wrangler <env>  tokens: read this env's wrangler config from the checkout, not the default branch (to mint a first preview token before its env block merges); repeatable
-${verb === 'plan' ? '  --groups     tokens: print the live names of the permission groups used\n' : ''}${verb === 'apply' ? '  -y, --yes    write without asking (needed without a terminal)\n' : ''}  --no-color   no ANSI colors
+${verb === 'plan' ? '  --groups     tokens: print the live names of the permission groups used\n' : ''}${verb === 'plan' || verb === 'check' ? '  --recorded   tokens: check only the recorded expiry and the secrets through gh, with no Cloudflare token or call (the pre-push hook)\n' : ''}${verb === 'apply' ? '  -y, --yes    write without asking (needed without a terminal)\n' : ''}  --no-color   no ANSI colors
 
 ${
     verb === 'plan'
@@ -192,8 +215,9 @@ ${
     verb === 'apply'
         ? ''
         : `
-Without a preset, runs rulesets, then settings (skipped when gh lacks admin
-on the repo), then tokens (skipped without a cloudflare section; without its
+Without a preset, runs pins (the voidflow refs in .github and lefthook,
+against the installed voidflow), then rulesets, then settings (skipped when
+gh lacks admin on the repo), then tokens (skipped without a cloudflare section; without its
 admin token variable, only the token expiry apply recorded in the
 VOIDFLOW_CF_TOKEN_EXPIRY repo variable is checked).`
 }
@@ -208,7 +232,7 @@ export function worstExit(codes: number[]): 0 | 1 | 2 {
 }
 
 /**
- * The presets one verb runs: a named preset alone; otherwise rulesets,
+ * The presets one verb runs: a named preset alone; otherwise pins, rulesets,
  * settings (which skips itself without admin), then tokens when the file has
  * a cloudflare section: in full when its admin token variable is set, else
  * (`expiryOnly`, as in a repo's CI) only the token expiry `apply` recorded.
@@ -220,7 +244,7 @@ export function presetsFor(
     env: Record<string, string | undefined>,
 ): { run: Preset[]; skipped?: string; expiryOnly?: true } {
     if (preset) return { run: [preset] }
-    const always: Preset[] = ['rulesets', 'settings']
+    const always: Preset[] = ['pins', 'rulesets', 'settings']
     const cf = cfg.cloudflare
     if (!cf)
         return {
@@ -228,7 +252,10 @@ export function presetsFor(
             skipped: `tokens skipped (no cloudflare section in ${CONFIG_FILE})`,
         }
     const admin = adminTokenVar(cf)
-    if (!env[admin]) return { run: [...always, 'tokens'], expiryOnly: true }
+    // The read-only token stands in for the admin one in CI; tokens() refuses
+    // either where it does not belong.
+    if (!env[admin] && !env[READ_TOKEN_VAR])
+        return { run: [...always, 'tokens'], expiryOnly: true }
     return { run: [...always, 'tokens'] }
 }
 
@@ -251,9 +278,13 @@ function credential(
     cfg: VoidflowConfig,
     env: PresetCtx['env'],
 ) {
-    return preset === 'tokens' && cfg.cloudflare
-        ? adminTokenVar(cfg.cloudflare)
-        : credentialSource(env)
+    if (preset !== 'tokens' || !cfg.cloudflare) return credentialSource(env)
+    const admin = adminTokenVar(cfg.cloudflare)
+    // Name the one tokens() picks: the read-only token stands in when the
+    // admin variable is unset.
+    return !env[admin] && env[READ_TOKEN_VAR]
+        ? `${READ_TOKEN_VAR} (read-only)`
+        : admin
 }
 
 function version(): string {
@@ -319,6 +350,8 @@ async function run(
     mode?: TokensMode,
 ): Promise<number> {
     switch (preset) {
+        case 'pins':
+            return (await import('./presets/pins.ts')).pins(ctx)
         case 'rulesets':
             return (await import('./presets/rulesets.ts')).rulesets(ctx)
         case 'settings':
@@ -443,7 +476,8 @@ export function verbMain(verb: Command) {
                 process.exit(0)
             }
             if (preview === 2) process.exit(2)
-            if (!(await confirm(`Apply these changes to ${repo}? [y/N] `))) {
+            const target = preset === 'pins' ? 'this checkout' : repo
+            if (!(await confirm(`Apply these changes to ${target}? [y/N] `))) {
                 console.error(`${prog}: not applied`)
                 process.exit(1)
             }
@@ -459,7 +493,7 @@ export function verbMain(verb: Command) {
         for (const preset of presets) {
             const mode: TokensMode | undefined = a.groups
                 ? { kind: 'groups' }
-                : expiryOnly && preset === 'tokens'
+                : (expiryOnly || a.recorded) && preset === 'tokens'
                   ? { kind: 'expiry' }
                   : undefined
             codes.push(

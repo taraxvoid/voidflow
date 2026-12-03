@@ -37,6 +37,13 @@ inputs:
   package-manager:
     description: "Package manager that runs the D1 migration script: 'bun', 'pnpm' or 'aube'."
     default: bun
+  worker:
+    description: >
+      Name of the Worker this deploys (e.g. the env's Worker in wrangler
+      config). When set, the token preflight reads that Worker and fails the
+      job if the token cannot, which catches a token scoped to another Worker
+      before the deploy. Empty only lists the account's Workers and warns.
+    default: ''
   token-fallback:
     description: >
       Pass vars.CF_TOKEN_FALLBACK. Set by 'voidflow apply tokens' when the
@@ -62,6 +69,17 @@ runs:
         msg="Cloudflare token for $ENV_NAME has an account-wide Workers grant: $FALLBACK. See voidflow cloudflare/tokens.ts."
         echo "::warning title=Cloudflare token fallback::$msg"
         printf '> [!WARNING]\n> %s\n' "$msg" >> "$GITHUB_STEP_SUMMARY"
+
+    # Fails fast on a token that is expired, disabled, deleted or scoped to
+    # another Worker, before the migration or deploy uses it. Uses only this
+    # token; verify needs no permission. See token-preflight.sh.
+    - name: Verify Cloudflare token
+      shell: bash
+      env:
+        CLOUDFLARE_API_TOKEN: ${{ inputs.cloudflare-api-token }}
+        CLOUDFLARE_ACCOUNT_ID: ${{ inputs.cloudflare-account-id }}
+        WORKER: ${{ inputs.worker }}
+      run: '"$GITHUB_ACTION_PATH/token-preflight.sh"'
 
     - name: Apply D1 migrations
       if: ${{ inputs.migrate-d1 == 'true' }}

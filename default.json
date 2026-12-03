@@ -30,6 +30,11 @@
             "groupName": "github actions"
         },
         {
+            "description": "gh-aw compiled workflows (x.md -> x.lock.yml) are generated: an in-place bump (setup-node's node-version, a uses: pin) makes them stale against `gh aw compile` and fails agentic-locks. They move with gh-aw upgrades and a recompile instead",
+            "matchFileNames": [".github/workflows/*.lock.yml"],
+            "enabled": false
+        },
+        {
             "description": "shellcheck is actively developed but releases roughly once a year, so the default abandonment check false-positives",
             "matchPackageNames": ["shellcheck", "koalaman/shellcheck"],
             "abandonmentThreshold": "2 years"

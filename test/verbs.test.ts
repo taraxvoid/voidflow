@@ -30,7 +30,7 @@ describe('parseVerbArgs', () => {
 
     test('rejects an unknown preset, a second one, or a command after --', () => {
         expect(() => parseVerbArgs('plan', ['nope'])).toThrow(
-            'unknown preset "nope" (rulesets, settings, tokens)',
+            'unknown preset "nope" (pins, rulesets, settings, tokens)',
         )
         expect(() => parseVerbArgs('plan', ['tokens', 'cf'])).toThrow(
             'one preset at a time',
@@ -86,6 +86,9 @@ describe('parseVerbArgs', () => {
         expect(parseVerbArgs('apply', ['tokens', '--rotate']).rotate).toBe(true)
         expect(parseVerbArgs('plan', ['tokens', '--groups']).groups).toBe(true)
         expect(() => parseVerbArgs('apply', ['settings', '--prune'])).toThrow(
+            'rulesets and tokens flag',
+        )
+        expect(() => parseVerbArgs('apply', ['pins', '--prune'])).toThrow(
             'rulesets and tokens flag',
         )
         expect(() => parseVerbArgs('apply', ['rulesets', '--rotate'])).toThrow(
@@ -162,21 +165,48 @@ describe('presetsFor', () => {
 
     test('a bare verb runs tokens after rulesets and settings when the admin variable is set', () => {
         expect(presetsFor(undefined, CF, { CF_TOKEN_ADMIN_Q: 'x' })).toEqual({
-            run: ['rulesets', 'settings', 'tokens'],
+            run: ['pins', 'rulesets', 'settings', 'tokens'],
         })
     })
 
     test('a bare verb checks only the recorded token expiry when the admin variable is unset or empty', () => {
         for (const env of [{}, { CF_TOKEN_ADMIN_Q: '' }])
             expect(presetsFor(undefined, CF, env)).toEqual({
-                run: ['rulesets', 'settings', 'tokens'],
+                run: ['pins', 'rulesets', 'settings', 'tokens'],
                 expiryOnly: true,
             })
     })
 
+    test('a bare verb runs the full tokens check with the read-only token', () => {
+        expect(
+            presetsFor(undefined, CF, { VOIDFLOW_CF_TOKEN_READ: 'r' }),
+        ).toEqual({ run: ['pins', 'rulesets', 'settings', 'tokens'] })
+    })
+
+    test('--recorded goes with plan or check, tokens or no preset', () => {
+        expect(parseVerbArgs('check', ['tokens', '--recorded']).recorded).toBe(
+            true,
+        )
+        expect(parseVerbArgs('plan', ['--recorded']).recorded).toBe(true)
+        expect(() => parseVerbArgs('apply', ['tokens', '--recorded'])).toThrow(
+            '--recorded',
+        )
+        expect(() =>
+            parseVerbArgs('check', ['rulesets', '--recorded']),
+        ).toThrow('--recorded')
+        for (const flag of [
+            ['--rotate'],
+            ['--prune'],
+            ['--local-wrangler', 'preview'],
+        ])
+            expect(() =>
+                parseVerbArgs('check', ['tokens', '--recorded', ...flag]),
+            ).toThrow('--recorded')
+    })
+
     test('a bare verb skips tokens without a cloudflare section', () => {
         expect(presetsFor(undefined, { kind: 'tool' }, {})).toEqual({
-            run: ['rulesets', 'settings'],
+            run: ['pins', 'rulesets', 'settings'],
             skipped:
                 'tokens skipped (no cloudflare section in voidflow.config.ts)',
         })
@@ -261,6 +291,10 @@ async function inRepo(
             ...process.env,
             PATH: `${shim}:${process.env.PATH}`,
             GITHUB_REPOSITORY: 'o/n',
+            // Runs as on a human's machine: on a CI runner the admin-token
+            // guard would refuse before the verb under test is reached.
+            CI: '',
+            GITHUB_ACTIONS: '',
             GH_TOKEN: '',
             GITHUB_TOKEN: '',
             CF_TOKEN_ADMIN: '',
@@ -292,7 +326,7 @@ describe('voidflow plan|check|apply|try', () => {
         const r = await inRepo(['apply', '--help'], null)
         expect(r.code).toBe(0)
         expect(r.out).toContain(
-            'usage: voidflow apply rulesets|settings|tokens',
+            'usage: voidflow apply pins|rulesets|settings|tokens',
         )
     })
 

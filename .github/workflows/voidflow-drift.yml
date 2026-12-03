@@ -25,6 +25,16 @@ name: voidflow drift
 # repo variable: a token inside its last 14 days, or an env with no record,
 # is drift, and the issue says to rotate it locally. The weekly run lands
 # inside that window at least once.
+#
+# Scheduled token reconciliation: a caller can also pass the optional
+# `cf-token-read` secret, a Cloudflare token with only Account API Tokens
+# Read, Workers Scripts Read and Zone Read (never Edit). The check then lists
+# the live tokens, so it also catches drift the recorded expiry cannot: a
+# token rotated or deleted in the dashboard, or a VOIDFLOW_CF_TOKEN_EXPIRY
+# that disagrees with the live expires_on (an apply that stopped before
+# recording). Read-only: voidflow sends that token only GETs, refuses it
+# outside CI, and refuses the admin (write) token in CI. Callers passing it
+# usually run this daily.
 
 on:
   workflow_call:
@@ -35,6 +45,13 @@ on:
           Actions: read (environments) on the repo,
           for a full rulesets (bypass_actors) and settings check. Falls back
           to GITHUB_TOKEN and a partial check when absent.
+        required: false
+      cf-token-read:
+        description: >
+          Optional read-only Cloudflare token (Account API Tokens Read,
+          Workers Scripts Read, Zone Read) for a full tokens check that
+          reconciles VOIDFLOW_CF_TOKEN_EXPIRY with the live tokens. Never pass
+          a token with Account API Tokens Edit.
         required: false
     inputs:
       runner:
@@ -167,6 +184,11 @@ jobs:
           GH_TOKEN: ${{ secrets.gh-token || github.token }}
           # Read from the caller's vars, which needs no token permission.
           VOIDFLOW_CF_TOKEN_EXPIRY: ${{ vars.VOIDFLOW_CF_TOKEN_EXPIRY || '{}' }}
+          # The prod account apply records, compared without reading variables.
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          # Read-only; empty when the caller does not pass it, and then only
+          # the recorded expiry is checked.
+          VOIDFLOW_CF_TOKEN_READ: ${{ secrets.cf-token-read }}
         run: |
           # voidflow's own repo runs its checkout; everyone else the bin they pin.
           if [ "$(jq -r .name package.json)" = "@taraxvoid/voidflow" ]; then
@@ -221,13 +243,13 @@ jobs:
             1)
               body="$RUNNER_TEMP/voidflow-drift.md"
               {
-                echo "\`voidflow check\` on \`$SHA\` found GitHub differs from \`voidflow.config.ts\` ([run]($RUN_URL)):"
+                echo "\`voidflow check\` on \`$SHA\` found GitHub differs from \`voidflow.config.ts\`, or a voidflow pin differs from the installed version ([run]($RUN_URL)):"
                 echo
                 echo '```'
                 printf '%s\n' "$RESULT"
                 echo '```'
                 echo
-                echo "Review with \`voidflow plan\` in a checkout of the default branch, then \`voidflow apply <preset>\`. Tokens rotate only with the Cloudflare admin token, so run that apply where it lives. This issue closes itself when a later run is in sync."
+                echo "Review with \`voidflow plan\` in a checkout of the default branch, then \`voidflow apply <preset>\` (\`voidflow apply pins\` edits files in the checkout, to commit). Tokens rotate only with the Cloudflare admin token, so run that apply where it lives. This issue closes itself when a later run is in sync."
               } > "$body"
               if [ -n "$open" ]; then
                 gh issue edit "$open" --body-file "$body"
