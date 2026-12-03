@@ -180,7 +180,7 @@ describe('presetsFor', () => {
     test('a bare verb runs the full tokens check with the read-only token', () => {
         expect(
             presetsFor(undefined, CF, { VOIDFLOW_CF_TOKEN_READ: 'r' }),
-        ).toEqual({ run: ['rulesets', 'settings', 'tokens'] })
+        ).toEqual({ run: ['pins', 'rulesets', 'settings', 'tokens'] })
     })
 
     test('--recorded goes with plan or check, tokens or no preset', () => {
