@@ -118,7 +118,12 @@ safe-outputs:
             base=$(git merge-base "origin/$base_ref" "$head")
 
             verdicts=$(jq -r '[.items[]? | select(.type == "deps_gate") | .verdict] | join(",")' "${GH_AW_AGENT_OUTPUT:-/dev/null}" 2>/dev/null || true)
-            signals=$(bunx --package "@taraxvoid/voidflow@$VOIDFLOW" deps-signals --base "$base" --head "$head")
+            # Run from outside the PR checkout: bun reads bunfig.toml and
+            # .npmrc from the working directory, so a PR's bunfig `preload`
+            # or registry would run its own code here, holding checks: write,
+            # and could post a passing check. deps-signals reads only git
+            # objects, through GIT_DIR.
+            signals=$(cd "$RUNNER_TEMP" && GIT_DIR="$GITHUB_WORKSPACE/.git" bunx --package "@taraxvoid/voidflow@$VOIDFLOW" deps-signals --base "$base" --head "$head")
             clean=$(jq -r '.clean' <<<"$signals")
 
             conclusion=failure
