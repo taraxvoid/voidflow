@@ -110,7 +110,8 @@ component at the same rookery commit as the label sync, and init compiles it
 with `gh aw compile agent-dispatch`, which also writes `.github/aw/` (the
 cached import and gh-aw's action pins): commit it with the `.lock.yml`. A
 re-run compiles again only when it rewrites the Markdown or the lock is
-missing. Without the flock's GitHub App secrets, agent PRs are opened as
+missing. Without the flock's GitHub App (its client ID as an Actions
+variable, its private key as an Actions secret), agent PRs are opened as
 `github-actions[bot]` and don't trigger CI; init prints the App setup as a
 manual step. Once the App is installed, the `agent` ruleset tier limits
 `agent/**` branches to it (see [Agent branches](config.md#agent-branches)).

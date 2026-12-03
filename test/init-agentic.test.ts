@@ -338,6 +338,9 @@ describe('init --enable-agentic', () => {
         expect(front.on.label_command.name).toBe('ready-for-agent')
         expect(text).not.toContain('shared/agent-dispatch.md\n')
         expect(text).not.toContain('flocks/<name>')
+        // The App's client ID isn't secret: a variable, the key a secret.
+        expect(text).toMatch(/^ {4}client-id: \$\{\{ vars\.\w+ \}\}$/m)
+        expect(text).toMatch(/^ {4}private-key: \$\{\{ secrets\.\w+ \}\}$/m)
         expect(calls).toContainEqual(['compile', 'agent-dispatch'])
 
         // Unchanged Markdown with its lock in place: not compiled again.

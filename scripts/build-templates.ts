@@ -454,12 +454,21 @@ function agentDispatch(root: string): string {
     )
     swap(
         /^ {2}# The flock's App \(flocks\/<name>\/flock\.toml\)\..*\n(?: {2}#.*\n)*/m,
-        `  # The flock's App, with the secret names from its flock.toml:
+        `  # The flock's App, named as in its flock.toml: the client ID is a
+  # variable (it isn't secret), the private key a secret.
   # ${blob}/docs/agent-dispatch.md#the-flocks-github-app
-  # Until its secrets exist, writes fall back to GITHUB_TOKEN and the PR
-  # won't trigger CI.
+  # Until both exist, writes fall back to GITHUB_TOKEN and the PR won't
+  # trigger CI.
 `,
         'App comment',
+    )
+    // A client ID isn't secret: read it from a variable, as release.yml does
+    // RELEASE_BOT_CLIENT_ID. Takes either form, so the swap still holds once
+    // rookery's own copy reads vars too.
+    swap(
+        /^( {4}client-id: \$\{\{ )(?:secrets|vars)(\.[A-Z0-9_]+ \}\})$/m,
+        '$1vars$2',
+        'client-id',
     )
     return text
 }
