@@ -166,77 +166,50 @@ describe('cloudflare-preview failure hints', () => {
 })
 
 describe('cloudflare-preview parse step', () => {
-    const parse = (OUTPUT: string, INPUT_ENV = '') =>
-        run(step('parse').run, { OUTPUT, INPUT_ENV })
-    const stderr = (OUTPUT: string, INPUT_ENV = '') =>
-        Bun.spawnSync(['bash', '-c', step('parse').run], {
-            env: {
-                PATH: process.env.PATH,
-                GITHUB_OUTPUT: '/dev/null',
-                OUTPUT,
-                INPUT_ENV,
-            },
-        }).stderr.toString()
+    const parse = (env: Record<string, string>) =>
+        run(step('parse').run, {
+            PREVIEW_URL: '',
+            DEPLOYMENT_URL: '',
+            INPUT_ENV: '',
+            ...env,
+        })
 
-    // What wrangler printed on synthomaha#132: no URLs, but the PR link in
-    // the Worker's annotations.
-    const noUrls = JSON.stringify({
-        preview: {
-            name: 'pr-132',
-            urls: [],
-            annotations: {
-                'workers/pull_request_url': 'https://github.com/o/n/pull/132',
-            },
-        },
-        deployment: { urls: [] },
-    })
-
-    test('never takes a non-workers.dev URL for the Preview', () => {
-        expect(parse(noUrls).code).toBe(1)
-    })
-
-    test('with no URL, the error names the deploy that turns workers.dev on', () => {
-        expect(stderr(noUrls, 'preview')).toContain(
-            "'wrangler deploy --env preview'",
+    test("reads wrangler-action's preview outputs, never its command-output", () => {
+        const env = step('parse').env
+        expect(env.PREVIEW_URL).toBe('${{ steps.preview.outputs.preview-url }}')
+        expect(env.DEPLOYMENT_URL).toBe(
+            '${{ steps.preview.outputs.preview-deployment-url }}',
         )
-        expect(stderr(noUrls)).toContain("'wrangler deploy'")
+        // command-output is all of wrangler's stdout, which for a large Worker
+        // is past Linux's 128 KiB limit on one environment variable (#528).
+        expect(JSON.stringify(action)).not.toContain('command-output')
     })
 
-    test('the fallback skips the deployment URL', () => {
-        const json = JSON.stringify({
-            deployment_urls: ['https://abc-pr-1-site.acct.workers.dev'],
-            other: { url: 'https://pr-1-site.acct.workers.dev' },
-        })
-        expect(parse(json).outputs).toEqual({
-            url: 'https://pr-1-site.acct.workers.dev',
-            'deployment-url': 'https://abc-pr-1-site.acct.workers.dev',
-        })
-    })
-
-    test('reads the documented .preview.urls[0]', () => {
-        const json = JSON.stringify({
-            preview: { urls: ['https://pr-42-site.acct.workers.dev'] },
-            deployment: {
-                urls: ['https://abc123-pr-42-site.acct.workers.dev'],
-            },
-        })
-        expect(parse(json).outputs).toEqual({
+    test('passes both URLs through', () => {
+        expect(
+            parse({
+                PREVIEW_URL: 'https://pr-42-site.acct.workers.dev',
+                DEPLOYMENT_URL: 'https://abc123-pr-42-site.acct.workers.dev',
+            }).outputs,
+        ).toEqual({
             url: 'https://pr-42-site.acct.workers.dev',
             'deployment-url': 'https://abc123-pr-42-site.acct.workers.dev',
         })
     })
 
-    test('skips log lines before the JSON and falls back to the first https URL', () => {
-        const out =
-            'wrangler 4.x\n{\n  "preview_urls": ["https://x.workers.dev"]\n}'
-        expect(parse(out).outputs).toEqual({
-            url: 'https://x.workers.dev',
-            'deployment-url': '',
-        })
+    test('a missing deployment URL is not an error', () => {
+        expect(parse({ PREVIEW_URL: 'https://x.workers.dev' }).outputs).toEqual(
+            { url: 'https://x.workers.dev', 'deployment-url': '' },
+        )
     })
 
-    test('fails when there is no URL', () => {
-        expect(parse('{"ok": true}').code).toBe(1)
+    test('with no Preview URL, fails naming the deploy that turns workers.dev on', () => {
+        const withEnv = parse({ INPUT_ENV: 'preview' })
+        expect(withEnv.code).toBe(1)
+        expect(withEnv.outputs).toEqual({})
+        expect(withEnv.err).toContain("'wrangler deploy --env preview'")
+        expect(withEnv.err).toContain('4.136.3')
+        expect(parse({}).err).toContain("'wrangler deploy'")
     })
 })
 
