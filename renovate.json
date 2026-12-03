@@ -3,5 +3,9 @@
     "extends": [
         "local>taraxvoid/voidflow",
         "customManagers:githubActionsVersions"
-    ]
+    ],
+    "github-actions": {
+        "description": "templates/common/sync-labels.yml is a copy of .github/workflows/sync-labels.yml (scripts/build-templates.ts): bump the rookery pin in both so the templates test stays green",
+        "managerFilePatterns": ["/^templates/common/sync-labels\\.yml$/"]
+    }
 }
