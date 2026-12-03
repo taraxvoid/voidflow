@@ -902,7 +902,6 @@ printf 200
             env: {
                 PATH: `${bin}:${process.env.PATH}`,
                 RUNNER_TEMP: dir,
-                CF_API: 'https://cf.test/v4',
                 CLOUDFLARE_API_TOKEN: 'cfat_secret-value',
                 CLOUDFLARE_ACCOUNT_ID: ACCT,
                 ...env,
@@ -924,8 +923,8 @@ printf 200
         const r = run({ VERIFY: verify('active'), WORKER: 'site' })
         expect(r.code).toBe(0)
         expect(r.urls).toEqual([
-            `https://cf.test/v4/accounts/${ACCT}/tokens/verify`,
-            `https://cf.test/v4/accounts/${ACCT}/workers/scripts/site/settings`,
+            `https://api.cloudflare.com/client/v4/accounts/${ACCT}/tokens/verify`,
+            `https://api.cloudflare.com/client/v4/accounts/${ACCT}/workers/scripts/site/settings`,
         ])
         // The token reaches curl through a header file, not its arguments.
         expect(r.args).not.toContain('secret-value')
@@ -982,7 +981,9 @@ printf 200
             CLOUDFLARE_API_TOKEN: 'cfut_x',
         })
         expect(r.code).toBe(0)
-        expect(r.urls).toEqual(['https://cf.test/v4/user/tokens/verify'])
+        expect(r.urls).toEqual([
+            'https://api.cloudflare.com/client/v4/user/tokens/verify',
+        ])
     })
 
     test('both actions run it before anything uses the token', () => {

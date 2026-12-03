@@ -14,10 +14,11 @@
 #      account's Workers and only warn when the token sees none.
 #
 # Env: CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID (optional), WORKER
-# (optional), RUNNER_TEMP. CF_API overrides the API base (tests).
+# (optional), RUNNER_TEMP. The API base is fixed: the token only ever goes to
+# api.cloudflare.com (tests stub curl instead of redirecting the base).
 set -euo pipefail
 
-api="${CF_API:-https://api.cloudflare.com/client/v4}"
+api="https://api.cloudflare.com/client/v4"
 token="${CLOUDFLARE_API_TOKEN:-}"
 account="${CLOUDFLARE_ACCOUNT_ID:-}"
 worker="${WORKER:-}"
