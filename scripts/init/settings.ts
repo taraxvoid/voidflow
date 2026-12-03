@@ -584,6 +584,7 @@ export function manualReminders(
         lines.push(
             `Add the COPILOT_GITHUB_TOKEN secret for the deps-review and agent dispatch engine (cannot be created from nothing), as an Actions secret (https://github.com/${repo}/settings/secrets/actions) and again as a Dependabot secret (https://github.com/${repo}/settings/secrets/dependabot)`,
             `Optional, for agent PRs that trigger CI and carry a bot identity: set up the flock's GitHub App and add its client ID and private key as Actions secrets, named as in agent-dispatch.md's safe-outputs.github-app (until then, agent PRs are opened as github-actions[bot]): ${dispatchDocs}#the-flocks-github-app`,
+            `Once the App is installed on ${repo}, limit agent/** branches to it: add 'agent' to rulesets.tiers and the App to rulesets.bypass.agent in voidflow.config.ts, then run voidflow apply rulesets. See https://github.com/taraxvoid/voidflow/blob/main/docs/config.md#agent-branches`,
         )
     }
     if (enabled.has('ai-scan')) {

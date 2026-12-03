@@ -602,7 +602,13 @@ describe('manualReminders', () => {
         expect(ai[1]).toContain('code scanning for AI applications')
         expect(
             manualReminders('o/r', new Set(['agentic', 'actions-lock'])),
-        ).toHaveLength(4)
+        ).toHaveLength(5)
+    })
+    test('agentic: the agent ruleset tier, once the App is installed', () => {
+        const [, , , tier] = manualReminders('o/r', new Set(['agentic']))
+        expect(tier).toContain('installed on o/r')
+        expect(tier).toContain("add 'agent' to rulesets.tiers")
+        expect(tier).toEndWith('docs/config.md#agent-branches')
     })
     test("agentic: the flock's App, linked at the docs given", () => {
         const [, , app] = manualReminders(

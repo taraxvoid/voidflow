@@ -48,7 +48,13 @@ export const app = (id: number): BypassActor => ({
     bypass_mode: 'always',
 })
 
-export type Tier = 'main' | 'next' | 'live' | 'prerelease' | 'maintenance'
+export type Tier =
+    | 'main'
+    | 'next'
+    | 'live'
+    | 'prerelease'
+    | 'maintenance'
+    | 'agent'
 
 export type RepoConfig = {
     /** Tiers to manage; a tier not listed gets no ruleset. */
@@ -139,6 +145,7 @@ const NAMES: Record<Tier, string> = {
     live: 'live (prod)',
     prerelease: 'next (prerelease)',
     maintenance: 'release/* (maintenance)',
+    agent: 'agent/** (agents)',
 }
 
 const REFS: Record<Tier, string> = {
@@ -147,6 +154,8 @@ const REFS: Record<Tier, string> = {
     live: 'refs/heads/live',
     prerelease: 'refs/heads/next',
     maintenance: 'refs/heads/release/*',
+    // `*` stops at `/`; crow's branches are agent/crow/<slug>.
+    agent: 'refs/heads/agent/**/*',
 }
 
 function mergeMethods(tier: Tier, cfg: RepoConfig): string[] {
@@ -171,13 +180,32 @@ function bypassFor(tier: Tier, cfg: RepoConfig): BypassActor[] {
         case 'next':
             return [DEPLOY_KEY, ADMIN_ALWAYS, ...(cfg.bypass.next ?? [])]
         case 'live':
-            return [...(cfg.bypass.live ?? [])]
+        case 'agent':
+            return [...(cfg.bypass[tier] ?? [])]
         default:
             return [ADMIN_VIA_PR, ...(cfg.bypass[tier] ?? [])]
     }
 }
 
+/**
+ * agent/** is the agents' namespace: only its bypass actors (the flock's
+ * GitHub App, from `bypass.agent`) may create or push those branches, so
+ * agent work always carries the App's identity. Deletion stays open, so
+ * GitHub can delete a merged head branch and people can clear stale ones.
+ */
+function buildAgent(cfg: RepoConfig): Ruleset {
+    return {
+        name: NAMES.agent,
+        target: 'branch',
+        enforcement: 'active',
+        conditions: { ref_name: { include: [REFS.agent], exclude: [] } },
+        bypass_actors: bypassFor('agent', cfg),
+        rules: [{ type: 'creation' }, { type: 'update' }],
+    }
+}
+
 export function build(tier: Tier, cfg: RepoConfig): Ruleset {
+    if (tier === 'agent') return buildAgent(cfg)
     const contexts = [
         ...cfg.checks.map((context) => ({
             context,
@@ -307,7 +335,14 @@ export function envDiff(have: EnvPolicy, want: string[]): string[] {
 
 // ---- config from elsewhere ------------------------------------------------
 
-const TIERS: Tier[] = ['main', 'next', 'live', 'prerelease', 'maintenance']
+const TIERS: Tier[] = [
+    'main',
+    'next',
+    'live',
+    'prerelease',
+    'maintenance',
+    'agent',
+]
 
 /**
  * Check an untyped repo map (from a voidflow.config.ts) and throw with
@@ -394,6 +429,8 @@ export function checkFleet(x: unknown): Fleet {
             for (const [i, t] of tiers.entries())
                 if (!TIERS.includes(t))
                     bad(`${ep}[${i}]`, `unknown tier ${JSON.stringify(t)}`)
+                else if (t === 'agent')
+                    bad(`${ep}[${i}]`, 'agent branches never deploy')
         }
         for (const [t, actors] of Object.entries(
             isObj(full.bypass) ? full.bypass : {},
@@ -404,6 +441,25 @@ export function checkFleet(x: unknown): Fleet {
             else if (!Array.isArray(actors) || !actors.every(isObj))
                 bad(bp, 'not a list of bypass actors')
         }
+        // With no App to bypass it, the agent ruleset would lock agent/*
+        // for everyone.
+        const agentBypass = field(full.bypass, 'agent')
+        if (
+            Array.isArray(full.tiers) &&
+            full.tiers.includes('agent') &&
+            !(
+                Array.isArray(agentBypass) &&
+                agentBypass.some(
+                    (a) =>
+                        field(a, 'actor_type') === 'Integration' &&
+                        typeof field(a, 'actor_id') === 'number',
+                )
+            )
+        )
+            bad(
+                `${at}.bypass.agent`,
+                "the agent tier needs the flock's GitHub App: { actor_id: <App ID>, actor_type: 'Integration', bypass_mode: 'always' }",
+            )
         out[repo] = full as RepoConfig
     }
     if (errs.length) throw new Error(errs.join('\n'))
