@@ -163,6 +163,16 @@ preview env usually shares the prod wrangler config, and its token would
 otherwise write the production database. A repo that needs the narrower grant
 should keep its databases in a separate account and set that env's `account`.
 
+A deploy that only binds a database does not need `d1`, as long as the binding
+pins its `database_id`. Without one, `wrangler deploy` resolves the binding
+through the D1 API (automatic provisioning: look the database up by name, or
+create it), and a token without D1 Write fails with Authentication error 10000.
+The plan flags each such binding, in the env's block and its `previews`, with
+the id to pin when the account lists it; without `d1` it counts as drift.
+`apply` writes the ids it found into this checkout's wrangler config (JSONC
+only, comments kept), the way wrangler offers to write back the ids it
+provisions; commit and merge that, since the plan reads the default branch's.
+
 ### Where the secret goes
 
 By default each env's token goes into an environment secret,
@@ -282,6 +292,8 @@ each of them. The permissions, on each account:
 - Workers Scripts Read, shown in the dashboard as Workers Metadata Read-Only
   (account-wide, or on every Worker the config scopes a token to)
 - Zone Read
+- D1 Read (optional): lets the plan print the `database_id` to pin for a D1
+  binding without one (see [D1 migrations](#d1-migrations))
 
 Give each Cloudflare account its own variable, so repos in different accounts
 each use a token for their own. Cloudflare answers a list the token lacks the

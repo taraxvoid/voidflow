@@ -1,6 +1,8 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import {
+    applyEdits,
+    modify,
     type ParseError,
     parse as parseJsonc,
     printParseErrorCode,
@@ -83,4 +85,30 @@ export function prodWorker(wrangler: Record<string, unknown> | null): {
 export function bindsD1(wrangler: Record<string, unknown> | null): boolean {
     const d1 = prodWorker(wrangler)?.config.d1_databases
     return Array.isArray(d1) && d1.length > 0
+}
+
+/**
+ * `text`, a JSONC wrangler config, with each `database_id` set at its binding
+ * `path`, as wrangler writes provisioned ids back. Comments and layout stay;
+ * the indent follows the file's own.
+ */
+export function pinD1Ids(
+    text: string,
+    pins: Array<{ path: Array<string | number>; id: string }>,
+): string {
+    const indent = /\n([ \t]+)\S/.exec(text)?.[1] ?? '    '
+    const options = {
+        formattingOptions: {
+            insertSpaces: !indent.startsWith('\t'),
+            tabSize: indent.startsWith('\t') ? 1 : indent.length,
+            eol: text.includes('\r\n') ? '\r\n' : '\n',
+        },
+    }
+    let out = text
+    for (const { path, id } of pins)
+        out = applyEdits(
+            out,
+            modify(out, [...path, 'database_id'], id, options),
+        )
+    return out
 }
