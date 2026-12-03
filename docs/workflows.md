@@ -307,7 +307,7 @@ Worker; see [Token checks in three tiers](config.md#token-checks-in-three-tiers)
 
 | Action | Inputs |
 |---|---|
-| `actions/cloudflare-deploy` | `env`, `cloudflare-api-token`, `cloudflare-account-id`, `migrate-d1`, `package-manager` (runs the migration: `bun`, `pnpm` or `aube`), `working-directory`, `command`, `token-fallback` ([details](../CONTRIBUTING.md)), `worker` (token preflight probe) |
+| `actions/cloudflare-deploy` | `env`, `cloudflare-api-token`, `cloudflare-account-id`, `working-directory`, `command`, `token-fallback` ([details](../CONTRIBUTING.md)), `worker` (token preflight probe) |
 | `actions/cloudflare-preview` | `cloudflare-api-token`, `cloudflare-account-id`, `working-directory`, `env` (wrangler environment for `--env`), `name` (default `pr-<number>`), `secrets` (dotenv lines), `github-token`, `delete`, `worker` (token preflight probe) |
 
 **Worker Previews:** `cloudflare-preview` runs `wrangler preview` per pull

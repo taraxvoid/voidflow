@@ -17,7 +17,8 @@
  * Read (Worker tags; Workers Metadata Read-Only in the dashboard) and Zone
  * Read (zone ids) on the account. Without a read permission Cloudflare lists
  * nothing rather than refusing, so the errors for a missing Worker or zone
- * say so. Keep it local; never put it in CI: voidflow refuses it when CI or
+ * say so. D1 Read is optional: with it, a plan that finds a D1 binding with
+ * no database_id also prints the id to pin. Keep it local; never put it in CI: voidflow refuses it when CI or
  * GITHUB_ACTIONS is set.
  *
  * Three tiers check the tokens with less than that:
@@ -37,13 +38,12 @@
  * `gh secret set` and never printed.
  */
 
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import {
     ACCOUNT_VAR,
     type Action,
     accountVarChange,
-    D1_WRITE,
     type EnvConfig,
     EXPIRY_VAR,
     type ExpiryRecord,
@@ -69,6 +69,9 @@ import {
     type Token,
     tokenName,
     UNMERGED_WRANGLER_HINT,
+    type UnpinnedD1,
+    unpinnedD1,
+    unpinnedD1Message,
     WORKER_EDITOR,
     WORKERS_ROUTES_WRITE,
     WORKERS_SCRIPTS_WRITE,
@@ -84,7 +87,7 @@ import {
 export { READ_TOKEN_VAR }
 
 import { capture, inherit } from '../lib/proc.ts'
-import { parseWranglerConfig } from '../lib/wrangler-config.ts'
+import { parseWranglerConfig, pinD1Ids } from '../lib/wrangler-config.ts'
 import type { PresetCtx } from './context.ts'
 
 /** What `voidflow try tokens` and `plan tokens --groups` ask for instead of a plan. */
@@ -475,7 +478,6 @@ export async function tokens(
             used.set(id, [...(used.get(id) ?? []), where])
         for (const id of WORKER_EDITOR) note(id, 'WORKER_EDITOR')
         note(WORKERS_ROUTES_WRITE, 'WORKERS_ROUTES_WRITE')
-        note(D1_WRITE, 'D1_WRITE')
         note(WORKERS_SCRIPTS_WRITE, 'WORKERS_SCRIPTS_WRITE')
         for (const acct of accounts) {
             const live = await cf<
@@ -515,6 +517,12 @@ export async function tokens(
     )
     const zonesIn = memo((acct) =>
         cfAll<{ id: string; name: string }>(`/zones?account.id=${acct}`),
+    )
+    /** The account's D1 databases; an Error when the list call fails. */
+    const d1In = memo((acct) =>
+        cfAll<{ uuid: string; name: string }>(
+            `/accounts/${acct}/d1/database`,
+        ).catch((e: Error) => e),
     )
     /**
      * A repo's wrangler config, parsed: on its default branch, or in this
@@ -605,7 +613,9 @@ export async function tokens(
                 ? null
                 : env.wranglerEnv
         let source = 'worker and zones from the config'
+        let unpinned: UnpinnedD1[] = []
         if (wrangler !== undefined) {
+            unpinned = unpinnedD1(wrangler, env.env, env.wranglerEnv)
             source = fromLocal
                 ? `${file} in this checkout, not the default branch`
                 : `${file} on the default branch`
@@ -647,7 +657,70 @@ export async function tokens(
                 throw new Error(missingZoneMessage(name, acct, zoneNames))
             zoneIds[name] = zone.id
         }
-        return { target: t, ids: { scriptTag: script.tag, zoneIds }, source }
+        return {
+            target: t,
+            ids: { scriptTag: script.tag, zoneIds },
+            source,
+            unpinned,
+            file,
+        }
+    }
+
+    /**
+     * Report the env's D1 bindings with no database_id, with the id to pin
+     * when the account lists it. Each one is a pending change (the deploy
+     * would fail); `apply` writes the ids it found into this
+     * checkout's wrangler config (JSONC only) for a commit, the way wrangler
+     * offers to write back the ids it provisions.
+     */
+    async function checkUnpinnedD1(
+        acct: string,
+        env: EnvConfig,
+        file: string,
+        unpinned: UnpinnedD1[],
+    ) {
+        if (unpinned.length === 0) return
+        const dbs = await d1In(acct)
+        const found: Array<{ u: UnpinnedD1; id: string }> = []
+        for (const u of unpinned) {
+            const id =
+                dbs instanceof Error
+                    ? dbs
+                    : u.name === undefined
+                      ? undefined
+                      : dbs.find((d) => d.name === u.name)?.uuid
+            console.log(`  ! ${unpinnedD1Message(env, file, u, id)}`)
+            if (typeof id === 'string') found.push({ u, id })
+            pending++
+        }
+        if (!apply || found.length === 0) return
+        const local = localRoot && join(localRoot, file)
+        if (!local || file.endsWith('.toml') || !existsSync(local)) {
+            console.log(
+                `  ${env.env}: not writing ${file} (TOML, or not in this checkout); pin the ids above by hand`,
+            )
+            return
+        }
+        const text = readFileSync(local, 'utf8')
+        // Match by binding in the same list: the checkout's indexes may differ.
+        const here = unpinnedD1(
+            parseWranglerConfig(local, text),
+            env.env,
+            env.wranglerEnv,
+        )
+        const list = (p: Array<string | number>) =>
+            JSON.stringify(p.slice(0, -1))
+        const pins = found.flatMap(({ u, id }) => {
+            const l = here.find(
+                (h) => h.binding === u.binding && list(h.path) === list(u.path),
+            )
+            return l ? [{ path: l.path, id }] : []
+        })
+        if (pins.length === 0) return
+        writeFileSync(local, pinD1Ids(text, pins))
+        console.log(
+            `  ${env.env}: wrote ${pins.length} database_id(s) to ${file} in this checkout; commit and merge it (the plan reads the default branch's)`,
+        )
     }
 
     async function setSecret(repo: string, env: EnvConfig, value: string) {
@@ -791,11 +864,15 @@ export async function tokens(
     ) {
         const acct = envAccount(cfg, env)
         const name = tokenName(repo, env.env)
-        const { target, ids, source } = await lookups(repo, acct, env)
+        const { target, ids, source, unpinned, file } = await lookups(
+            repo,
+            acct,
+            env,
+        )
         const want = policies(cfg, env, ids, target.zones)
         const zones = target.zones.length ? target.zones.join(', ') : 'no zones'
         console.log(
-            `  ${env.env}: Worker ${target.worker}, ${zones}${env.d1 ? ', D1 write (account)' : ''}, secret in ${scopeLabel(repo, env)} (${source})`,
+            `  ${env.env}: Worker ${target.worker}, ${zones}, secret in ${scopeLabel(repo, env)} (${source})`,
         )
         // The list endpoint omits policies; fetch each match in full.
         const have = await Promise.all(
@@ -809,6 +886,7 @@ export async function tokens(
                     cf<Token>('GET', `/accounts/${acct}/tokens/${t.id}`),
                 ),
         )
+        await checkUnpinnedD1(acct, env, file, unpinned)
         if (env.fallback) {
             console.log(
                 `  ! ${env.env}: FALLBACK account-wide Workers Scripts Write: ${env.fallback.reason} (since ${env.fallback.since})`,
@@ -951,7 +1029,7 @@ export async function tokens(
         )
         const zones = target.zones.length ? target.zones.join(', ') : 'no zones'
         console.log(
-            `try ${t.id}: Worker ${target.worker}, ${zones}${env.d1 ? ', D1 write (account)' : ''}, until ${expires.toISOString()}`,
+            `try ${t.id}: Worker ${target.worker}, ${zones}, until ${expires.toISOString()}`,
         )
         let code = 1
         try {

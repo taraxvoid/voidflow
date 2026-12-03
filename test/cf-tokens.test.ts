@@ -6,7 +6,6 @@ import { fileURLToPath } from 'node:url'
 import {
     accountVarChange,
     checkRepos,
-    D1_WRITE,
     EXPIRY_VAR,
     expiresOn,
     expiryDrift,
@@ -30,12 +29,15 @@ import {
     secretStatus,
     type Token,
     tokenName,
+    unpinnedD1,
+    unpinnedD1Message,
     WORKERS_ROUTES_WRITE,
     WORKERS_SCRIPTS_WRITE,
     wranglerWarnings,
     zoneOf,
 } from '../cloudflare/tokens.ts'
 import { toTokenRepos } from '../config/index.ts'
+import { pinD1Ids } from '../scripts/lib/wrangler-config.ts'
 import {
     adminCredential,
     READ_TOKEN_VAR,
@@ -110,31 +112,14 @@ describe('policies', () => {
         ])
     })
 
-    test('no D1 grant unless the env sets d1', () => {
+    test('no token gets D1 Write', () => {
         const groups = policies(example_project, prod, ids).flatMap(
             (p) => p.permission_groups,
         )
-        expect(groups).not.toContainEqual({ id: D1_WRITE })
-        expect(policies(example_project, { ...prod, d1: false }, ids)).toEqual(
-            policies(example_project, prod, ids),
-        )
-    })
-
-    test("d1 adds D1 Write on the env's own account, in its own policy", () => {
-        const d1 = policies(example_project, { ...prod, d1: true }, ids).filter(
-            (p) => p.permission_groups.some((g) => g.id === D1_WRITE),
-        )
-        expect(d1).toEqual([
-            {
-                effect: 'allow',
-                permission_groups: [{ id: D1_WRITE }],
-                resources: { [acct]: '*' },
-            },
-        ])
-        const other = { ...prod, d1: true, account: 'e'.repeat(32) }
-        expect(policies(example_project, other, ids).at(-1)?.resources).toEqual(
-            { [`com.cloudflare.api.account.${'e'.repeat(32)}`]: '*' },
-        )
+        // Account > D1 > Write, granted only account-wide.
+        expect(groups).not.toContainEqual({
+            id: '09b2857d1c31407795e75e3fed8617a1',
+        })
     })
 
     test('a zone without an id fails rather than widening', () => {
@@ -435,7 +420,7 @@ describe('checkRepos', () => {
             '"a/b".envs[0].wranglr: unknown field',
             '"a/b".envs[3].secret: a second \'repo\' env',
             '"a/b".envs[0].zones: not a list of zone names',
-            '"a/b".envs[0].d1: not true or false',
+            '"a/b".envs[0].d1: removed: no token gets D1 Write',
             '"a/b".envs[0].account: not a 32-hex account id',
             '"a/b".envs[1].env: duplicate "prod"',
             '"a/b".envs[1].fallback: needs reason and since',
@@ -576,6 +561,88 @@ describe('wrangler config', () => {
         expect(() =>
             resolveTarget({ env: 'prod' }, single, ['example.com']),
         ).toThrow('Zone Read does not include it')
+    })
+})
+
+describe('unpinned D1 bindings', () => {
+    // Shaped like an Emdash site's: prod resolves its database by name,
+    // the preview block pins its own, its previews do not.
+    const config = {
+        name: 'site',
+        d1_databases: [{ binding: 'DB', database_name: 'site' }],
+        env: {
+            preview: {
+                name: 'site-preview',
+                d1_databases: [
+                    { binding: 'DB', database_name: 'p', database_id: 'pid' },
+                ],
+                previews: {
+                    d1_databases: [{ binding: 'DB', database_name: 'p' }],
+                },
+            },
+        },
+    }
+
+    test('finds bindings with no database_id, by block, previews included', () => {
+        expect(unpinnedD1(config, 'prod')).toEqual([
+            { binding: 'DB', name: 'site', path: ['d1_databases', 0] },
+        ])
+        expect(unpinnedD1(config, 'preview')).toEqual([
+            {
+                binding: 'DB',
+                name: 'p',
+                path: ['env', 'preview', 'previews', 'd1_databases', 0],
+            },
+        ])
+        // Bindings do not inherit: an env block without its own has none.
+        expect(
+            unpinnedD1({ ...config, env: { staging: {} } }, 'staging'),
+        ).toEqual([])
+        expect(unpinnedD1({ name: 'x' }, 'prod')).toEqual([])
+    })
+
+    test('says what to pin, and why the deploy would fail', () => {
+        const [u] = unpinnedD1(config, 'prod')
+        const bare = unpinnedD1Message(
+            { env: 'prod' },
+            'wrangler.jsonc',
+            u,
+            'id1',
+        )
+        expect(bare).toContain('Authentication error 10000')
+        expect(bare).toContain('Pin "database_id": "id1"')
+        expect(unpinnedD1Message({ env: 'prod' }, 'w', u, undefined)).toContain(
+            'wrangler d1 create site',
+        )
+        expect(
+            unpinnedD1Message({ env: 'prod' }, 'w', u, new Error('403')),
+        ).toContain('the D1 list failed (403)')
+        expect(
+            unpinnedD1Message(
+                { env: 'prod' },
+                'w',
+                { binding: 'DB', path: [] },
+                undefined,
+            ),
+        ).toContain('or database_name')
+    })
+
+    test('pinD1Ids writes the id and keeps comments and indent', () => {
+        const text = `{
+    // the prod database
+    "d1_databases": [
+        {
+            "binding": "DB",
+            "database_name": "site"
+        }
+    ]
+}
+`
+        const out = pinD1Ids(text, [{ path: ['d1_databases', 0], id: 'abc' }])
+        expect(out).toContain('// the prod database')
+        expect(out).toContain(
+            '"database_name": "site",\n            "database_id": "abc"\n',
+        )
     })
 })
 
@@ -990,7 +1057,7 @@ printf 200
         for (const [file, first, run] of [
             [
                 'actions/cloudflare-deploy/action.yml',
-                'Apply D1 migrations',
+                'Deploy',
                 '"$GITHUB_ACTION_PATH/token-preflight.sh"',
             ],
             [
@@ -1124,6 +1191,104 @@ describe('tier 3: scheduled reconciliation, read-only token in CI', () => {
         expect(r.calls.every((c) => c.method === 'GET')).toBe(true)
         expect(r.ghCalls).not.toContain('variable get')
         expect(r.code).toBe(1)
+    })
+
+    /** One prod env whose token is in sync, its wrangler config unpinned. */
+    async function runUnpinned(
+        env: Record<string, unknown>,
+        ctx: (cfg: any, live: string) => any,
+        gh: Record<string, string> = {},
+    ) {
+        const cfg = cfgFor([{ env: 'prod', zones: [], ...env }])
+        const entry = toTokenRepos(cfg, REPO)[REPO]
+        const want = policies(entry, entry.envs[0], {
+            scriptTag: 'tag123',
+            zoneIds: {},
+        })
+        const live = expiresOn(new Date())
+        const cf = (_m: string, url: string) => {
+            const p = new URL(url).pathname
+            if (p.endsWith(`/accounts/${ACCT}/tokens`))
+                return [{ id: 't1', name: tokenName(REPO, 'prod') }]
+            if (p.endsWith(`/accounts/${ACCT}/tokens/t1`))
+                return {
+                    id: 't1',
+                    name: tokenName(REPO, 'prod'),
+                    policies: want,
+                    expires_on: live,
+                }
+            if (p.endsWith('/zones')) return []
+            if (p.endsWith('/workers/scripts'))
+                return [{ id: 'site', tag: 'tag123' }]
+            if (p.endsWith('/d1/database'))
+                return [{ uuid: 'db-uuid', name: 'site' }]
+            throw new Error(`unexpected ${url}`)
+        }
+        return withFakes(
+            {
+                [`api repos/${REPO}/contents/wrangler.jsonc`]: JSON.stringify({
+                    name: 'site',
+                    d1_databases: [{ binding: 'DB', database_name: 'site' }],
+                }),
+                ...gh,
+            },
+            cf,
+            () => tokens(ctx(cfg, live)),
+        )
+    }
+    const ciCheck = (cfg: any, live: string) =>
+        ctxFor(cfg, {
+            GITHUB_ACTIONS: 'true',
+            [READ_TOKEN_VAR]: 'read-only',
+            [EXPIRY_VAR]: JSON.stringify({ prod: live }),
+            CLOUDFLARE_ACCOUNT_ID: ACCT,
+        })
+
+    test('an unpinned D1 binding is drift, with the id to pin', async () => {
+        const r = await runUnpinned({}, ciCheck)
+        expect(r.out).toContain('binds D1 DB (site) with no database_id')
+        expect(r.out).toContain('Pin "database_id": "db-uuid"')
+        expect(r.out).toContain('1 change(s) pending')
+        expect(r.calls.every((c) => c.method === 'GET')).toBe(true)
+        expect(r.code).toBe(1)
+    })
+
+    test('apply writes the id into the checkout, matched by binding', async () => {
+        const dir = tmp('voidflow-d1-pin-')
+        const file = path.join(dir, 'wrangler.jsonc')
+        // The checkout lists another binding first, so its index differs.
+        fs.writeFileSync(
+            file,
+            `{
+    "name": "site",
+    // keep me
+    "d1_databases": [
+        { "binding": "OTHER", "database_name": "o", "database_id": "oid" },
+        { "binding": "DB", "database_name": "site" }
+    ]
+}
+`,
+        )
+        const r = await runUnpinned(
+            {},
+            (cfg) => ({
+                ...ctxFor(cfg, { CF_TOKEN_ADMIN: 'admin' }),
+                verb: 'apply',
+                file: path.join(dir, 'voidflow.config.ts'),
+            }),
+            {
+                'secret list': `CLOUDFLARE_API_TOKEN ${new Date().toISOString()}`,
+                'variable get': '',
+                'variable set': '',
+            },
+        )
+        expect(r.out).toContain('wrote 1 database_id(s) to wrangler.jsonc')
+        const text = fs.readFileSync(file, 'utf8')
+        expect(text).toContain('// keep me')
+        const parsed = Bun.JSONC.parse(text) as any
+        expect(parsed.d1_databases[1].database_id).toBe('db-uuid')
+        expect(parsed.d1_databases[0].database_id).toBe('oid')
+        expect(r.calls.every((c) => c.method === 'GET')).toBe(true)
     })
 
     test('the drift workflow passes the read-only token, and no workflow carries the admin one', () => {

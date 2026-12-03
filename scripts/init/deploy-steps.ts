@@ -4,7 +4,6 @@
  * has no cloudflare section. node: APIs only, so the CLI runs under Node as
  * well as Bun.
  */
-import type { VoidflowConfig } from '../../config/index.ts'
 import {
     bindsD1,
     prodWorker,
@@ -22,24 +21,9 @@ const isAccountId = (s: string | undefined): s is string =>
 export const deployCommand = (wrangler: Record<string, unknown> | null) =>
     prodWorker(wrangler)?.viaEnv ? 'deploy --env prod' : 'deploy'
 
-/**
- * The deploy job's settings for the repo at `dir`: migrate D1 when the prod
- * Worker binds a database or the config's prod env has `d1: true`, and the
- * wrangler command for the prod Worker.
- */
-export function deployCtx(
-    dir: string,
-    config: VoidflowConfig | undefined,
-): { d1: boolean; deployCommand: string } {
-    const wrangler = readRootWrangler(dir)
-    return {
-        d1:
-            bindsD1(wrangler) ||
-            (config?.cloudflare?.envs ?? []).some(
-                (e) => e.env === 'prod' && e.d1 === true,
-            ),
-        deployCommand: deployCommand(wrangler),
-    }
+/** The deploy job's settings for the repo at `dir`: the prod Worker's wrangler command. */
+export function deployCtx(dir: string): { deployCommand: string } {
+    return { deployCommand: deployCommand(readRootWrangler(dir)) }
 }
 
 /** Steps for `wrangler`, the repo's root wrangler config (null when none). */
@@ -49,9 +33,6 @@ export function deploySteps(
 ): string[] {
     const prodAccount = prodWorker(wrangler)?.account
     const account = isAccountId(prodAccount) ? prodAccount : '<account id>'
-    const prod = bindsD1(wrangler)
-        ? "{ env: 'prod', d1: true }"
-        : "{ env: 'prod' }"
     const key = `voidflow-cf-token-admin:${repo ?? '<owner/name>'}`
     return [
         '  deploys (the deploy job in ci.yml is skipped until these are done):',
@@ -62,10 +43,10 @@ export function deploySteps(
             : []),
         `    deploy the Worker once with your own login if it does not exist yet: bunx wrangler ${deployCommand(wrangler)}`,
         '    add to voidflow.config.ts:',
-        `      cloudflare: { account: '${account}', envs: [${prod}] },`,
+        `      cloudflare: { account: '${account}', envs: [{ env: 'prod' }] },`,
         ...(bindsD1(wrangler)
             ? [
-                  '    and a db:migrate:prod script in package.json (the deploy runs it first)',
+                  "    pin each D1 binding's database_id in the wrangler config: the token gets no D1 grant, so the Worker migrates through its binding",
               ]
             : []),
         '    store the Cloudflare admin token once (fnox.toml declares it; permissions in the docs below):',
