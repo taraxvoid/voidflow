@@ -192,15 +192,12 @@ const USES_LINE = /^([ \t]*(?:-[ \t]*)?uses:)[ \t]*\S.*$/
 // The annotations customManagers:githubActionsVersions bumps, trailing
 // (`KEY: v1.2.3 # renovate: datasource=... depName=...`) or on the line
 // above. Only a value starting with a digit (after an optional `v`) is a
-// version, so `latest`, `false` or `write` still count as a change.
-const VERSION = String.raw`["']?v?\d[\w.+-]*["']?`
-const RENOVATE_LINE = new RegExp(
-    String.raw`^([ \t]*[\w-]+:)[ \t]*${VERSION}([ \t]*#[ \t]*renovate:.*)$`,
-)
+// version, so `latest`, `false` or `write` still count as a change. Both
+// patterns share the version part `["']?v?\d[\w.+-]*["']?`; keep them in step.
+const RENOVATE_LINE =
+    /^([ \t]*[\w-]+:)[ \t]*["']?v?\d[\w.+-]*["']?([ \t]*#[ \t]*renovate:.*)$/
 const RENOVATE_COMMENT = /^[ \t]*#[ \t]*renovate:/
-const VALUE_LINE = new RegExp(
-    String.raw`^([ \t]*[\w-]+:)[ \t]*${VERSION}[ \t]*$`,
-)
+const VALUE_LINE = /^([ \t]*[\w-]+:)[ \t]*["']?v?\d[\w.+-]*["']?[ \t]*$/
 
 /**
  * A workflow with every `uses:` ref and Renovate-annotated version blanked
