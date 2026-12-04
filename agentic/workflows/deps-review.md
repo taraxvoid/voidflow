@@ -121,8 +121,9 @@ safe-outputs:
             # Run from outside the PR checkout: bun reads bunfig.toml and
             # .npmrc from the working directory, so a PR's bunfig `preload`
             # or registry would run its own code here, holding checks: write,
-            # and could post a passing check. deps-signals reads only git
-            # objects, through GIT_DIR.
+            # and could post a passing check. deps-signals reads the PR
+            # through GIT_DIR (git objects, no working tree) and still goes
+            # online: npm registry documents, and git ls-remote for action tags.
             signals=$(cd "$RUNNER_TEMP" && GIT_DIR="$GITHUB_WORKSPACE/.git" bunx --package "@taraxvoid/voidflow@$VOIDFLOW" deps-signals --base "$base" --head "$head")
             clean=$(jq -r '.clean' <<<"$signals")
 

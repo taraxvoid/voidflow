@@ -189,10 +189,18 @@ export function parseUses(yaml: string): { pins: ActionPin[]; flags: Flag[] } {
 }
 
 const USES_LINE = /^([ \t]*(?:-[ \t]*)?uses:)[ \t]*\S.*$/
-// `KEY: v1.2.3 # renovate: datasource=... depName=...`, the shape
-// customManagers:githubActionsVersions bumps. Only a version-like value.
-const RENOVATE_LINE =
-    /^([ \t]*[\w-]+:)[ \t]*["']?v?[\w.+-]+["']?([ \t]*#[ \t]*renovate:.*)$/
+// The annotations customManagers:githubActionsVersions bumps, trailing
+// (`KEY: v1.2.3 # renovate: datasource=... depName=...`) or on the line
+// above. Only a value starting with a digit (after an optional `v`) is a
+// version, so `latest`, `false` or `write` still count as a change.
+const VERSION = String.raw`["']?v?\d[\w.+-]*["']?`
+const RENOVATE_LINE = new RegExp(
+    String.raw`^([ \t]*[\w-]+:)[ \t]*${VERSION}([ \t]*#[ \t]*renovate:.*)$`,
+)
+const RENOVATE_COMMENT = /^[ \t]*#[ \t]*renovate:/
+const VALUE_LINE = new RegExp(
+    String.raw`^([ \t]*[\w-]+:)[ \t]*${VERSION}[ \t]*$`,
+)
 
 /**
  * A workflow with every `uses:` ref and Renovate-annotated version blanked
@@ -200,12 +208,16 @@ const RENOVATE_LINE =
  * anything else (a `run:` step, permissions, triggers) needs a human.
  */
 export function workflowShape(yaml: string): string {
-    return yaml
-        .replace(/\r\n/g, '\n')
-        .split('\n')
-        .map((l) =>
-            l.replace(USES_LINE, '$1 <pin>').replace(RENOVATE_LINE, '$1 <v>$2'),
-        )
+    const lines = yaml.replace(/\r\n/g, '\n').split('\n')
+    return lines
+        .map((l, i) => {
+            const out = l
+                .replace(USES_LINE, '$1 <pin>')
+                .replace(RENOVATE_LINE, '$1 <v>$2')
+            return i > 0 && RENOVATE_COMMENT.test(lines[i - 1] as string)
+                ? out.replace(VALUE_LINE, '$1 <v>')
+                : out
+        })
         .join('\n')
 }
 
