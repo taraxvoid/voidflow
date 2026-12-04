@@ -188,7 +188,8 @@ export function parseUses(yaml: string): { pins: ActionPin[]; flags: Flag[] } {
     return { pins, flags }
 }
 
-const USES_LINE = /^([ \t]*(?:-[ \t]*)?uses:)[ \t]*\S.*$/
+// Two alternatives, not `[ \t]*(?:-[ \t]*)?`: no nested quantifier.
+const USES_LINE = /^([ \t]*-[ \t]*uses:|[ \t]*uses:)[ \t]*\S.*$/
 // The annotations customManagers:githubActionsVersions bumps, trailing
 // (`KEY: v1.2.3 # renovate: datasource=... depName=...`) or on the line
 // above. Only a value starting with a digit (after an optional `v`) is a
@@ -209,10 +210,10 @@ export function workflowShape(yaml: string): string {
     return lines
         .map((l, i) => {
             const out = l
-                .replace(USES_LINE, '$1 <pin>')
-                .replace(RENOVATE_LINE, '$1 <v>$2')
+                .replace(USES_LINE, '$1 PIN')
+                .replace(RENOVATE_LINE, '$1 V$2')
             return i > 0 && RENOVATE_COMMENT.test(lines[i - 1] as string)
-                ? out.replace(VALUE_LINE, '$1 <v>')
+                ? out.replace(VALUE_LINE, '$1 V')
                 : out
         })
         .join('\n')
