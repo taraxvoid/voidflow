@@ -10,12 +10,16 @@ session.
 ## Checks
 
 ```sh
-just validate   # everything CI runs: lint (Biome, jactionlint, action schemas, shellcheck, gitleaks), tsc, bun test, zizmor
+just validate   # lint (Biome, jactionlint, schemas, shellcheck, gitleaks),
+                # tsc, bun test, zizmor
 just format     # Biome fixes
 just doctor     # which local tools are missing
 ```
 
-Run `just validate` before pushing. lefthook runs most of it on commit and
+Run `just validate` before pushing. It covers most of CI, not all of it: CI
+also compiles the agentic package, checks rookery files against the pin
+(`bun scripts/rookery-files.ts --check`) and validates the voidflow config, so
+a green local run is not a green CI. lefthook runs most of it on commit and
 push anyway; a hook failure is a real failure, not something to bypass.
 
 `just dry-run` (act) does not work from a git worktree: `git ls-files` sees
@@ -28,8 +32,11 @@ evidence.
   (reusable workflow inputs and job names, composite action inputs, the
   Biome and lefthook configs, the agentic package's check and label names).
   Removing or renaming any of it is `feat!:` and goes out only in a major,
-  after a deprecating minor. When in doubt, read STABILITY.md before
-  changing a workflow input.
+  after a deprecating minor. The one exception is security: a fix that has
+  to break callers to stop exposing them ships in a patch or minor, under
+  **Security (breaking)** in the release notes (STABILITY.md, "Security
+  exception"). When in doubt, read STABILITY.md before changing a workflow
+  input.
 - **Templates are generated.** Don't edit `templates/` by hand: edit
   `scripts/build-templates.ts` or its sources, then `just templates`.
   `test/templates.test.ts` fails on drift.
