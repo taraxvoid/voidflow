@@ -31,7 +31,7 @@ describe('agentic package (agentic/aw.yml)', () => {
         const readme = read('agentic/README.md')
         for (const f of yaml('agentic/aw.yml').files)
             expect(readme).toContain(f.replace(/^workflows\/|\.md$/g, ''))
-        expect(readme).toContain('gh aw add taraxvoid/voidflow/agentic@v')
+        expect(readme).toContain('gh aw add taraxvoid/voidflow/agentic@vX.Y.Z')
     })
 })
 
