@@ -134,6 +134,7 @@ runs:
 
     - name: Preview
       id: preview
+      if: ${{ inputs.delete != 'true' }}
       uses: cloudflare/wrangler-action@953926a2e2182532811c01a25e53647d93bf07c0 # v4.1.3
       with:
         apiToken: ${{ inputs.cloudflare-api-token }}
@@ -146,9 +147,51 @@ runs:
         packageManager: npm
         command: ${{ steps.resolve.outputs.cmd }}
 
+    # Delete runs wrangler itself: wrangler-action sets no outputs when the
+    # command fails, so its error could not be told apart. This step only
+    # installs wrangler (when the project has none) for the next one.
+    - name: Install Wrangler
+      if: ${{ inputs.delete == 'true' }}
+      uses: cloudflare/wrangler-action@953926a2e2182532811c01a25e53647d93bf07c0 # v4.1.3
+      with:
+        apiToken: ${{ inputs.cloudflare-api-token }}
+        accountId: ${{ inputs.cloudflare-account-id }}
+        workingDirectory: ${{ inputs.working-directory }}
+        packageManager: npm
+        command: --version
+
+    # A Preview that is already gone is the state delete wants: the PR closed
+    # before its first Preview finished uploading (the close run cancels the
+    # in-flight one), or someone removed it by hand. Any other error fails.
+    - name: Delete Preview
+      id: delete
+      if: ${{ inputs.delete == 'true' }}
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        CLOUDFLARE_API_TOKEN: ${{ inputs.cloudflare-api-token }}
+        CLOUDFLARE_ACCOUNT_ID: ${{ inputs.cloudflare-account-id }}
+        CMD: ${{ steps.resolve.outputs.cmd }}
+        PREVIEW_NAME: ${{ steps.resolve.outputs.name }}
+      run: |
+        log="$RUNNER_TEMP/voidflow-preview-delete.log"
+        # CMD comes from the resolve step: a sanitized name and env, no
+        # secrets file, so splitting it into words is safe.
+        # shellcheck disable=SC2086
+        if npx --no-install wrangler $CMD 2> "$log"; then
+          cat "$log" >&2
+          exit 0
+        fi
+        cat "$log" >&2
+        if grep -q 'Preview not found' "$log" && grep -q 'code: 10025' "$log"; then
+          echo "::notice::Preview $PREVIEW_NAME does not exist (Cloudflare 10025), so there is nothing to delete." >&2
+          exit 0
+        fi
+        exit 1
+
     - name: Explain a failed Preview
       id: explain
-      if: ${{ failure() && steps.preview.outcome == 'failure' }}
+      if: ${{ failure() && inputs.delete != 'true' && steps.preview.outcome == 'failure' }}
       shell: bash
       env:
         INPUT_ENV: ${{ inputs.env }}

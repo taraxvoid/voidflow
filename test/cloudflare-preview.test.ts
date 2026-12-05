@@ -1,5 +1,12 @@
 import { describe, expect, test } from 'bun:test'
-import { existsSync, mkdtempSync, readFileSync, statSync } from 'node:fs'
+import {
+    chmodSync,
+    existsSync,
+    mkdtempSync,
+    readFileSync,
+    statSync,
+    writeFileSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -131,9 +138,9 @@ describe('cloudflare-preview failure hints', () => {
     const explain = (INPUT_ENV: string) =>
         run(step('explain').run, { INPUT_ENV })
 
-    test('runs only when the wrangler step failed', () => {
+    test('runs only when the wrangler step failed, never on delete', () => {
         expect(step('explain').if).toBe(
-            "${{ failure() && steps.preview.outcome == 'failure' }}",
+            "${{ failure() && inputs.delete != 'true' && steps.preview.outcome == 'failure' }}",
         )
     })
 
@@ -162,6 +169,63 @@ describe('cloudflare-preview failure hints', () => {
         expect(err).toContain(
             "the production Worker has a deployed script, from 'wrangler deploy'",
         )
+    })
+})
+
+describe('cloudflare-preview delete step', () => {
+    // A fake npx that records its arguments, prints FAKE_STDERR to stderr
+    // and exits with the given code.
+    const del = (stderr: string, exit: number) => {
+        const bin = mkdtempSync(join(tmpdir(), 'voidflow-npx-'))
+        const npx = join(bin, 'npx')
+        writeFileSync(
+            npx,
+            [
+                '#!/usr/bin/env bash',
+                `echo "$*" > "${bin}/args"`,
+                `printf '%s\\n' "$FAKE_STDERR" >&2`,
+                `exit ${exit}`,
+                '',
+            ].join('\n'),
+        )
+        chmodSync(npx, 0o755)
+        const r = run(step('delete').run, {
+            PATH: `${bin}:${process.env.PATH}`,
+            CMD: 'preview delete --env preview --name pr-7 --skip-confirmation',
+            PREVIEW_NAME: 'pr-7',
+            FAKE_STDERR: stderr,
+        })
+        return { ...r, args: readFileSync(join(bin, 'args'), 'utf8').trim() }
+    }
+
+    test('runs only on delete, and the Preview step only without it', () => {
+        expect(step('delete').if).toBe("${{ inputs.delete == 'true' }}")
+        expect(step('preview').if).toBe("${{ inputs.delete != 'true' }}")
+    })
+
+    test("runs the resolved command with the project's wrangler", () => {
+        const r = del('', 0)
+        expect(r.code).toBe(0)
+        expect(r.args).toBe(
+            '--no-install wrangler preview delete --env preview --name pr-7 --skip-confirmation',
+        )
+    })
+
+    test('a Preview that does not exist counts as deleted', () => {
+        const r = del(
+            'A request to the Cloudflare API (/accounts/x/workers/workers/site-preview/previews/pr-7) failed.\n  Preview not found. [code: 10025]',
+            1,
+        )
+        expect(r.code).toBe(0)
+        expect(r.err).toContain('Preview not found. [code: 10025]')
+        expect(r.err).toContain('::notice::Preview pr-7 does not exist')
+    })
+
+    test('any other error still fails, with wrangler output shown', () => {
+        const r = del('Authentication error [code: 10000]', 1)
+        expect(r.code).toBe(1)
+        expect(r.err).toContain('Authentication error [code: 10000]')
+        expect(r.err).not.toContain('::notice::')
     })
 })
 

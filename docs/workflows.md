@@ -314,7 +314,8 @@ Worker; see [Token checks in three tiers](config.md#token-checks-in-three-tiers)
 request and outputs `preview-url` and `deployment-url`. With `github-token`
 (and `pull-requests: write`) it keeps one PR comment with the URL, updated on
 later pushes. Add `closed` to `on.pull_request.types` so the cleanup runs, and
-skip forks, which get no secrets. Give the job `environment: preview` so it
+skip forks, which get no secrets. The cleanup passes when the Preview is
+already gone (a PR closed before its first Preview finished, say). Give the job `environment: preview` so it
 reads the `preview` environment's token, not a repository secret every job can
 read. A job with an environment still falls back to a repository secret of the
 same name, so once the environment has its own token, delete the repo-wide
