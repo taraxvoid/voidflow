@@ -313,16 +313,19 @@ describe('init --enable-agentic', () => {
 
     test('prints the Anthropic variables and the Copilot token as manual steps', async () => {
         const r = await run([...ARGV, '--dry-run', repo()], fakeGh().gh)
+        const lines = r.out.split('\n')
+        const anthropic = lines.find((l) => l.includes('ANTHROPIC_')) ?? ''
         for (const v of [
             'FEDERATION_RULE_ID',
             'ORGANIZATION_ID',
             'SERVICE_ACCOUNT_ID',
             'WORKSPACE_ID',
         ])
-            expect(r.out).toContain(`ANTHROPIC_${v}`)
-        expect(r.out).toContain('settings/variables/actions')
+            expect(anthropic).toContain(`ANTHROPIC_${v}`)
+        expect(anthropic).toContain('settings/variables/actions')
         // Only agent dispatch uses Copilot now, and Dependabot never starts it.
-        expect(r.out).toContain('COPILOT_GITHUB_TOKEN')
+        const copilot = lines.find((l) => l.includes('COPILOT_GITHUB_TOKEN'))
+        expect(copilot).toContain('settings/secrets/actions')
         expect(r.out).not.toContain('settings/secrets/dependabot')
     })
 

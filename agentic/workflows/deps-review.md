@@ -33,8 +33,9 @@ concurrency:
   job-discriminator: ${{ github.event.pull_request.number || inputs.pr }}
 
 # Claude, keyless: Anthropic Workload Identity Federation. The ids are Actions
-# variables, never committed, and the federation rule must match this repo's
-# pull_request runs (Renovate PRs), not only refs/heads/main.
+# variables, never committed. The federation rule must match every subject
+# this runs under: the bots' pull_request runs and manual workflow_dispatch
+# runs (ref-based), not only refs/heads/main.
 engine:
   id: claude
   auth:

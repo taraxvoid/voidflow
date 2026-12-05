@@ -50,11 +50,17 @@ describe('deps-review agent', () => {
 
     test('runs Claude keyless, ids from Actions variables, with credit caps', () => {
         expect(fm.engine.id).toBe('claude')
-        expect(fm.engine.auth.type).toBe('github-oidc')
-        for (const v of Object.values(fm.engine.auth).slice(3))
-            expect(v).toMatch(/^\$\{\{ vars\.ANTHROPIC_[A-Z_]+ \}\}$/)
-        expect(fm['max-ai-credits']).toBeGreaterThan(0)
-        expect(fm['max-daily-ai-credits']).toBeGreaterThan(0)
+        expect(fm.engine.auth).toEqual({
+            type: 'github-oidc',
+            provider: 'anthropic',
+            audience: 'https://api.anthropic.com',
+            'federation-rule-id': '${{ vars.ANTHROPIC_FEDERATION_RULE_ID }}',
+            'organization-id': '${{ vars.ANTHROPIC_ORGANIZATION_ID }}',
+            'service-account-id': '${{ vars.ANTHROPIC_SERVICE_ACCOUNT_ID }}',
+            'workspace-id': '${{ vars.ANTHROPIC_WORKSPACE_ID }}',
+        })
+        expect(fm['max-ai-credits']).toBe(50)
+        expect(fm['max-daily-ai-credits']).toBe(200)
     })
 
     // It judges; Renovate and GitHub auto-merge act. Adding any write power is a major.
