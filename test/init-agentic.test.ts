@@ -311,10 +311,22 @@ describe('init --enable-agentic', () => {
         expect(again.out).toMatch(/unchanged\s+label-low-risk/)
     })
 
-    test('prints the Copilot token secret as a manual step', async () => {
+    test('prints the Anthropic variables and the Copilot token as manual steps', async () => {
         const r = await run([...ARGV, '--dry-run', repo()], fakeGh().gh)
-        expect(r.out).toContain('COPILOT_GITHUB_TOKEN')
-        expect(r.out).toContain('settings/secrets/dependabot')
+        const lines = r.out.split('\n')
+        const anthropic = lines.find((l) => l.includes('ANTHROPIC_')) ?? ''
+        for (const v of [
+            'FEDERATION_RULE_ID',
+            'ORGANIZATION_ID',
+            'SERVICE_ACCOUNT_ID',
+            'WORKSPACE_ID',
+        ])
+            expect(anthropic).toContain(`ANTHROPIC_${v}`)
+        expect(anthropic).toContain('settings/variables/actions')
+        // Only agent dispatch uses Copilot now, and Dependabot never starts it.
+        const copilot = lines.find((l) => l.includes('COPILOT_GITHUB_TOKEN'))
+        expect(copilot).toContain('settings/secrets/actions')
+        expect(r.out).not.toContain('settings/secrets/dependabot')
     })
 
     test('shadow writes agentic.yml with the locks job only', async () => {

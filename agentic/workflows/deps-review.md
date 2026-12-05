@@ -25,20 +25,35 @@ permissions:
   contents: read
   pull-requests: read
   checks: read
+  id-token: write # GitHub OIDC token for the Anthropic WIF exchange
 
 concurrency:
   group: deps-review-${{ github.event.pull_request.number || inputs.pr }}
   cancel-in-progress: true
   job-discriminator: ${{ github.event.pull_request.number || inputs.pr }}
 
-# Copilot by default. Install with `gh aw add ... --engine <id>` to use another
-# engine; `copilot-sdk` only applies to Copilot (it enables web-fetch there).
+# Claude, keyless: Anthropic Workload Identity Federation. The ids are Actions
+# variables, never committed. The federation rule must match every subject
+# this runs under: the bots' pull_request runs and manual workflow_dispatch
+# runs (ref-based), not only refs/heads/main.
 engine:
-  id: copilot
-  copilot-sdk: true
+  id: claude
+  auth:
+    type: github-oidc
+    provider: anthropic
+    audience: https://api.anthropic.com
+    federation-rule-id: ${{ vars.ANTHROPIC_FEDERATION_RULE_ID }}
+    organization-id: ${{ vars.ANTHROPIC_ORGANIZATION_ID }}
+    service-account-id: ${{ vars.ANTHROPIC_SERVICE_ACCOUNT_ID }}
+    workspace-id: ${{ vars.ANTHROPIC_WORKSPACE_ID }}
 
 timeout-minutes: 20
 strict: true
+
+# AI Credits caps (1 credit = $0.01): a grouped Renovate PR should review well
+# under 50.
+max-ai-credits: 50
+max-daily-ai-credits: 200
 
 network:
   allowed:

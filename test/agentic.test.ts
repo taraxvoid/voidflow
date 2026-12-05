@@ -48,10 +48,28 @@ describe('deps-review agent', () => {
         expect(fm.if).toContain("github.event_name == 'workflow_dispatch'")
     })
 
+    // id-token: write mints the OIDC token for the keyless Anthropic exchange;
+    // it grants nothing on the repo.
     test('the agent job only reads', () => {
-        for (const level of Object.values(fm.permissions))
-            expect(level).toBe('read')
+        const { 'id-token': idToken, ...rest } = fm.permissions
+        expect(idToken).toBe('write')
+        for (const level of Object.values(rest)) expect(level).toBe('read')
         expect(fm.tools.github['read-only']).toBe(true)
+    })
+
+    test('runs Claude keyless, ids from Actions variables, with credit caps', () => {
+        expect(fm.engine.id).toBe('claude')
+        expect(fm.engine.auth).toEqual({
+            type: 'github-oidc',
+            provider: 'anthropic',
+            audience: 'https://api.anthropic.com',
+            'federation-rule-id': '${{ vars.ANTHROPIC_FEDERATION_RULE_ID }}',
+            'organization-id': '${{ vars.ANTHROPIC_ORGANIZATION_ID }}',
+            'service-account-id': '${{ vars.ANTHROPIC_SERVICE_ACCOUNT_ID }}',
+            'workspace-id': '${{ vars.ANTHROPIC_WORKSPACE_ID }}',
+        })
+        expect(fm['max-ai-credits']).toBe(50)
+        expect(fm['max-daily-ai-credits']).toBe(200)
     })
 
     // It judges; Renovate and GitHub auto-merge act. Adding any write power is a major.

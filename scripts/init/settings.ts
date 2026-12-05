@@ -616,7 +616,8 @@ export function manualReminders(
     }
     if (enabled.has('agentic')) {
         lines.push(
-            `Add the COPILOT_GITHUB_TOKEN secret for the deps-review and agent dispatch engine (cannot be created from nothing), as an Actions secret (https://github.com/${repo}/settings/secrets/actions) and again as a Dependabot secret (https://github.com/${repo}/settings/secrets/dependabot)`,
+            `deps-review runs Claude keyless: set up Anthropic Workload Identity Federation with a rule that matches this repo's pull_request runs, then add ANTHROPIC_FEDERATION_RULE_ID, ANTHROPIC_ORGANIZATION_ID, ANTHROPIC_SERVICE_ACCOUNT_ID and ANTHROPIC_WORKSPACE_ID as Actions variables (https://github.com/${repo}/settings/variables/actions). See https://github.com/taraxvoid/voidflow/blob/main/docs/agentic.md#deps-review`,
+            `Add the COPILOT_GITHUB_TOKEN secret for the agent dispatch engine (cannot be created from nothing), as an Actions secret (https://github.com/${repo}/settings/secrets/actions)`,
             `Optional, for agent PRs that trigger CI and carry a bot identity: set up the flock's GitHub App and add its client ID as an Actions variable (https://github.com/${repo}/settings/variables/actions) and its private key as an Actions secret, named as in agent-dispatch.md's safe-outputs.github-app (until then, agent PRs are opened as github-actions[bot]): ${dispatchDocs}#the-flocks-github-app`,
             `Once the App is installed on ${repo}, limit agent/** branches to it: add 'agent' to rulesets.tiers and the App to rulesets.bypass.agent in voidflow.config.ts, then run voidflow apply rulesets. See https://github.com/taraxvoid/voidflow/blob/main/docs/config.md#agent-branches`,
         )
