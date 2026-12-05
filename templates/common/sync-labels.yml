@@ -1,8 +1,12 @@
 # Applies rookery's shared labels (needs-you, low-risk, ...) to this repo:
 # https://github.com/taraxvoid/rookery/blob/main/CONVENTIONS.md#labels
 # Runs when this file changes on main, so a Renovate bump of the rookery pin
-# re-syncs, and on demand. main only, never pull_request: labels are shared
-# repo state that an unmerged PR shouldn't be able to change.
+# re-syncs, and on demand. A Renovate bump of the pin is the only way newer
+# rookery labels arrive. main only, never pull_request: labels are shared
+# repo state that an unmerged PR shouldn't change. A manual run dispatched
+# against another branch is skipped, but that guards against mistakes, not
+# people: the dispatched branch's copy of this file decides, and anyone who
+# can push a branch can already write a workflow with issues: write.
 name: Sync labels
 
 on:
@@ -15,6 +19,7 @@ permissions: {}
 
 jobs:
   sync:
+    if: github.ref == 'refs/heads/main'
     permissions:
       contents: read
       issues: write

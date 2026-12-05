@@ -37,10 +37,13 @@ compromised package can't talk its way to a merge:
   (patch or minor on 1.0+ only), a publisher who didn't publish or maintain the
   previous version, added install scripts, dropped provenance, new
   dependencies, action pins that don't match their tag, lockfile-only changes,
-  and any file outside `package.json`, lockfiles and workflows. It posts the
-  `deps-review` check on the exact commit the agent reviewed: green only when
-  the agent said low risk **and** `deps-signals` is clean. Anything it can't
-  verify is red.
+  any file outside `package.json`, lockfiles and workflows, and a workflow
+  change beyond its `uses:` pins and `# renovate:` annotated versions. It
+  posts the `deps-review` check on the exact commit the agent reviewed: green
+  only when the agent said low risk **and** `deps-signals` is clean. Anything
+  it can't verify is red. It runs `deps-signals` from outside the PR checkout,
+  so the PR's `bunfig.toml` or `.npmrc` can't run code in a job that can post
+  checks.
 
 Human PRs never start it.
 

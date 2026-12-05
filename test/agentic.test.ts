@@ -96,6 +96,18 @@ describe('deps-review agent', () => {
             )
         })
 
+        // bun reads bunfig.toml (preload, registry) and .npmrc from the working
+        // directory: in the PR checkout, the PR's code would run holding
+        // checks: write.
+        test('runs deps-signals outside the PR checkout', () => {
+            const line = (script.run as string)
+                .split('\n')
+                .find((l) => l.includes('deps-signals --base'))
+            expect(line).toContain(
+                'cd "$RUNNER_TEMP" && GIT_DIR="$GITHUB_WORKSPACE/.git" bunx',
+            )
+        })
+
         test('evaluates the commit the agent reviewed and posts only while it is still the head', () => {
             expect(script.env.EVENT_HEAD).toBe(
                 '${{ github.event.pull_request.head.sha }}',

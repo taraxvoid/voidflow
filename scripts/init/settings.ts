@@ -262,6 +262,31 @@ async function labelExists(gh: Gh, repo: string, name: string) {
     return true
 }
 
+/**
+ * Both `from` and `to` exist: put `to` on every issue and PR carrying `from`,
+ * then delete `from`. A rename would fail on the taken name.
+ */
+async function moveLabel(gh: Gh, repo: string, from: string, to: string) {
+    const numbers: number[] = []
+    for (let page = 1; ; page++) {
+        const r = await get(
+            gh,
+            `repos/${repo}/issues?labels=${encodeURIComponent(from)}&state=all&per_page=100&page=${page}`,
+        )
+        const items = Array.isArray(r.body) ? r.body : []
+        for (const i of items) {
+            const n = object(i)?.number
+            if (typeof n === 'number') numbers.push(n)
+        }
+        if (items.length < 100) break
+    }
+    for (const n of numbers)
+        await send(gh, 'POST', `repos/${repo}/issues/${n}/labels`, {
+            labels: [to],
+        })
+    await send(gh, 'DELETE', `repos/${repo}/labels/${encodeURIComponent(from)}`)
+}
+
 function repoFlag(
     name: string,
     field:
@@ -379,10 +404,19 @@ function agenticSettings(): Setting[] {
         ...AGENTIC_LABELS.map(
             (label): Setting => ({
                 name: `label-${label.name}`,
-                read: (gh, repo) => labelExists(gh, repo, label.name),
+                // Done once the new name exists and the old one is gone, so
+                // a repo that has both still gets migrated.
+                read: async (gh, repo) =>
+                    (await labelExists(gh, repo, label.name)) &&
+                    !(await labelExists(gh, repo, label.was)),
                 async write(gh, repo) {
                     const { name, color, description } = label
-                    if (await labelExists(gh, repo, label.was)) {
+                    const was = await labelExists(gh, repo, label.was)
+                    if (was && (await labelExists(gh, repo, name))) {
+                        await moveLabel(gh, repo, label.was, name)
+                        return
+                    }
+                    if (was) {
                         await send(
                             gh,
                             'PATCH',

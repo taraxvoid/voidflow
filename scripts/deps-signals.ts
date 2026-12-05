@@ -188,6 +188,37 @@ export function parseUses(yaml: string): { pins: ActionPin[]; flags: Flag[] } {
     return { pins, flags }
 }
 
+// Two alternatives, not `[ \t]*(?:-[ \t]*)?`: no nested quantifier.
+const USES_LINE = /^([ \t]*-[ \t]*uses:|[ \t]*uses:)[ \t]*\S.*$/
+// The annotations customManagers:githubActionsVersions bumps, trailing
+// (`KEY: v1.2.3 # renovate: datasource=... depName=...`) or on the line
+// above. Only a value starting with a digit (after an optional `v`) is a
+// version, so `latest`, `false` or `write` still count as a change. Both
+// patterns share the version part `["']?v?\d[\w.+-]*["']?`; keep them in step.
+const RENOVATE_LINE =
+    /^([ \t]*[\w-]+:)[ \t]*["']?v?\d[\w.+-]*["']?([ \t]*#[ \t]*renovate:.*)$/
+const RENOVATE_COMMENT = /^[ \t]*#[ \t]*renovate:/
+const VALUE_LINE = /^([ \t]*[\w-]+:)[ \t]*["']?v?\d[\w.+-]*["']?[ \t]*$/
+
+/**
+ * A workflow with every `uses:` ref and Renovate-annotated version blanked
+ * out. Equal before and after means the change only moved pins and versions;
+ * anything else (a `run:` step, permissions, triggers) needs a human.
+ */
+export function workflowShape(yaml: string): string {
+    const lines = yaml.replace(/\r\n/g, '\n').split('\n')
+    return lines
+        .map((l, i) => {
+            const out = l
+                .replace(USES_LINE, '$1 PIN')
+                .replace(RENOVATE_LINE, '$1 V$2')
+            return i > 0 && RENOVATE_COMMENT.test(lines[i - 1] as string)
+                ? out.replace(VALUE_LINE, '$1 V')
+                : out
+        })
+        .join('\n')
+}
+
 // npm package names (legacy ones may have capitals); scoped names have one `/`.
 const NPM_NAME = /^(?:@[A-Za-z0-9][\w.~-]*\/)?[A-Za-z0-9][\w.~-]*$/
 
@@ -314,10 +345,15 @@ async function main(argv: string[]): Promise<number> {
     }
 
     for (const f of files.filter((f) => f.startsWith('.github/workflows/'))) {
-        const parse = (ref: string) =>
-            parseUses(git(['show', `${ref}:${f}`]) ?? '')
-        const was = parse(base)
-        const now = parse(head)
+        const text = (ref: string) => git(['show', `${ref}:${f}`]) ?? ''
+        const [before, after] = [text(base), text(head)]
+        if (workflowShape(before) !== workflowShape(after))
+            flags.push({
+                subject: f,
+                reason: 'workflow changed beyond action pins and annotated versions',
+            })
+        const was = parseUses(before)
+        const now = parseUses(after)
         flags.push(
             ...now.flags.filter(
                 (x) => !was.flags.some((y) => y.subject === x.subject),

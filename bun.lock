@@ -17,9 +17,11 @@
         "typescript": "7.0.2",
       },
       "peerDependencies": {
+        "@biomejs/biome": ">=2.6.0",
         "@playwright/test": ">=1.62",
       },
       "optionalPeers": [
+        "@biomejs/biome",
         "@playwright/test",
       ],
     },
