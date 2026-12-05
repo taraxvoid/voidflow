@@ -25,7 +25,7 @@ Every preset, flag, skip name, file and setting `init` handles, and how to try a
 | `--only <name>` | do just this file or setting and skip the rest (repeatable, same [names](#skip-names)). An opt-in's name (`pvr`, `ai-scan`, `agentic`, `actions-lock`, `actions-relock`) also turns it on with all its files and settings, plus the base files it changes (`zizmor` for `actions-lock`, `renovate` for `agentic` at the gate stage): `--only pvr` is `--enable-pvr` with just the `pvr` setting and `SECURITY.md`. A `--preset` still limits the halves that run, so `--only pvr --preset files` writes `SECURITY.md` but leaves the setting. Cannot be combined with `--skip`. The selection itself is not recorded in `voidflow.config.ts`; an opt-in it turns on is, when the file exists |
 | `--enable-pvr` | opt in: private vulnerability reporting, and a `SECURITY.md` pointing at it |
 | `--enable-ai-scan` | opt in: AI Scan for pull requests and for the repository (`repository_scan`, preview) |
-| `--enable-agentic` | opt in, experimental: [deps-review](agentic.md#deps-review), rookery's [agent dispatch](#files) and the repo settings and labels they rely on. The `COPILOT_GITHUB_TOKEN` secret is a manual step: add it as an Actions secret and again as a Dependabot secret, since runs Dependabot triggers only see Dependabot secrets |
+| `--enable-agentic` | opt in, experimental: [deps-review](agentic.md#deps-review), rookery's [agent dispatch](#files) and the repo settings and labels they rely on. deps-review's Anthropic [credentials](agentic.md#credentials) (four Actions variables) and agent dispatch's `COPILOT_GITHUB_TOKEN` Actions secret are manual steps |
 | `--agentic-stage shadow\|gate` | with `--enable-agentic`: `shadow` (default, nothing merges) or `gate` (adds the gate job and Renovate automerge). Automerge is only safe once `deps-review` is a required status check, which init does not set: add it to `rulesets.checks` in the repo's `voidflow.config.ts` |
 | `--enable-actions-lock` | opt in: [actions.lock](#actionslock) for the repo's own workflows. Writes `verify-lockfile.yml`, then runs `gh actions-lock` once |
 | `--enable-actions-relock` | opt in, implies `--enable-actions-lock`: also writes [`relock-actions.yml`](#relock-actions), which relocks and pushes `actions.lock` on Renovate PRs and PRs labelled `relock-actions`. Needs a GitHub App |
@@ -267,8 +267,8 @@ with push protection, and CodeQL default setup. Opt-ins are never turned off.
   one anywhere GitHub looks for it.
 - `--enable-actions-relock` adds the `relock-actions` label.
 - Settings with no API (Dependabot malware alerts, the AI previews, the
-  `COPILOT_GITHUB_TOKEN` secret, the flock's GitHub App for agent dispatch)
-  are printed as manual steps with a link.
+  Anthropic federation for deps-review, the `COPILOT_GITHUB_TOKEN` secret, the
+  flock's GitHub App for agent dispatch) are printed as manual steps with a link.
 
 `--preset rulesets` applies the same rulesets as
 `voidflow apply rulesets`, creating or updating but never pruning. A

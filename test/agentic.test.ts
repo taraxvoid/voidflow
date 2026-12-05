@@ -39,10 +39,22 @@ describe('deps-review agent', () => {
         expect(fm.if).toContain("github.event_name == 'workflow_dispatch'")
     })
 
+    // id-token: write mints the OIDC token for the keyless Anthropic exchange;
+    // it grants nothing on the repo.
     test('the agent job only reads', () => {
-        for (const level of Object.values(fm.permissions))
-            expect(level).toBe('read')
+        const { 'id-token': idToken, ...rest } = fm.permissions
+        expect(idToken).toBe('write')
+        for (const level of Object.values(rest)) expect(level).toBe('read')
         expect(fm.tools.github['read-only']).toBe(true)
+    })
+
+    test('runs Claude keyless, ids from Actions variables, with credit caps', () => {
+        expect(fm.engine.id).toBe('claude')
+        expect(fm.engine.auth.type).toBe('github-oidc')
+        for (const v of Object.values(fm.engine.auth).slice(3))
+            expect(v).toMatch(/^\$\{\{ vars\.ANTHROPIC_[A-Z_]+ \}\}$/)
+        expect(fm['max-ai-credits']).toBeGreaterThan(0)
+        expect(fm['max-daily-ai-credits']).toBeGreaterThan(0)
     })
 
     // It judges; Renovate and GitHub auto-merge act. Adding any write power is a major.

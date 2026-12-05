@@ -5,7 +5,8 @@ Experimental ([`STABILITY.md`](../STABILITY.md#experimental)).
 A [gh-aw](https://github.github.com/gh-aw/) package in [`agentic/`](../agentic/).
 Each workflow is Markdown you install into your repo and compile there, so it
 runs with your repo's permissions, secrets and (for private repos) private logs.
-Copilot is the default engine; pass `--engine` to `gh aw add` for another.
+deps-review runs on Claude with keyless Anthropic auth (see
+[Credentials](#credentials)).
 
 ```sh
 gh extension install github/gh-aw --pin v1.2.2
@@ -47,9 +48,27 @@ compromised package can't talk its way to a merge:
 
 Human PRs never start it.
 
-Secrets: `COPILOT_GITHUB_TOKEN` (fine-grained PAT, Copilot Requests: Read) as
-an Actions secret, and the same value as a **Dependabot** secret, since runs
-Dependabot triggers only see Dependabot secrets.
+### Credentials
+
+No secrets. The agent runs Claude through Anthropic Workload Identity
+Federation: the job mints a GitHub OIDC token (`id-token: write`, which grants
+nothing on the repo) and exchanges it for a short-lived Anthropic one.
+
+1. In the Anthropic Console, create a service account and a federation rule
+   for GitHub Actions. The rule must match this repo's `pull_request` runs
+   (the bots' PRs), not only `refs/heads/main`.
+2. Add its ids as Actions **variables** (not secrets; they are identifiers):
+   `ANTHROPIC_FEDERATION_RULE_ID`, `ANTHROPIC_ORGANIZATION_ID`,
+   `ANTHROPIC_SERVICE_ACCOUNT_ID` and `ANTHROPIC_WORKSPACE_ID`.
+
+Runs are capped at 50 AI credits each and 200 a day (`max-ai-credits`,
+`max-daily-ai-credits`; 1 credit is $0.01).
+
+For another engine, edit the installed workflow's `engine:` block after
+`gh aw add` and drop `id-token: write`. `--engine` alone isn't enough: it
+keeps the Anthropic `auth:` block, and Copilot also needs `copilot-sdk: true`
+for `web-fetch`. That copy then differs from the package, so `gh aw update`
+has to merge your edit on every release.
 
 Roll it out in stages:
 

@@ -602,23 +602,23 @@ describe('manualReminders', () => {
         expect(ai[1]).toContain('code scanning for AI applications')
         expect(
             manualReminders('o/r', new Set(['agentic', 'actions-lock'])),
-        ).toHaveLength(5)
+        ).toHaveLength(6)
     })
     test('agentic: the agent ruleset tier, once the App is installed', () => {
-        const [, , , tier] = manualReminders('o/r', new Set(['agentic']))
+        const [, , , , tier] = manualReminders('o/r', new Set(['agentic']))
         expect(tier).toContain('installed on o/r')
         expect(tier).toContain("add 'agent' to rulesets.tiers")
         expect(tier).toEndWith('docs/config.md#agent-branches')
     })
     test("agentic: the flock's App, linked at the docs given", () => {
-        const [, , app] = manualReminders(
+        const [, , , app] = manualReminders(
             'o/r',
             new Set(['agentic']),
             'https://example.test/d.md',
         )
         expect(app).toContain("flock's GitHub App")
         expect(app).toEndWith('https://example.test/d.md#the-flocks-github-app')
-        expect(manualReminders('o/r', new Set(['agentic']))[2]).toContain(
+        expect(manualReminders('o/r', new Set(['agentic']))[3]).toContain(
             'rookery/blob/main/docs/agent-dispatch.md#the-flocks-github-app',
         )
     })
