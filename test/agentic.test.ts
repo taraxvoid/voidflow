@@ -22,14 +22,14 @@ describe('agentic package (agentic/aw.yml)', () => {
             .map((f) => `workflows/${f}`)
             .sort()
         expect(manifest['manifest-version']).toBe('1')
-        expect([...manifest.files].sort()).toEqual(onDisk)
+        expect([...manifest.includes].sort()).toEqual(onDisk)
     })
 
     // gh-aw >= 1.2 refuses a package without one ("missing required
     // README.md"), which broke `gh aw add taraxvoid/voidflow/agentic@...`.
     test('has the README.md gh-aw requires of a package', () => {
         const readme = read('agentic/README.md')
-        for (const f of yaml('agentic/aw.yml').files)
+        for (const f of yaml('agentic/aw.yml').includes)
             expect(readme).toContain(f.replace(/^workflows\/|\.md$/g, ''))
         expect(readme).toContain('gh aw add taraxvoid/voidflow/agentic@vX.Y.Z')
     })
