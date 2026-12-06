@@ -301,6 +301,15 @@ each gated with an `if:`.
 matching env block in the wrangler config, or pass `command` to deploy previews
 another way.
 
+**Rollbacks:** each deploy uploads a new Worker version, and
+`wrangler rollback <version-id>` points the Worker back at an earlier one.
+Cloudflare deletes Workers and Pages versions older than 30 days, except
+the 100 most recent and the one currently deployed
+([changelog](https://developers.cloudflare.com/changelog/post/2026-11-19-workers-pages-version-retention/)).
+So a rollback by version id works only within 30 days or the last 100
+versions. For anything older, check out the commit you want and redeploy it
+(re-run that commit's deploy job, or revert on `main`).
+
 Both actions verify their Cloudflare token before using it and fail fast
 when it is expired, disabled or deleted, or (with `worker`) cannot read that
 Worker; see [Token checks in three tiers](config.md#token-checks-in-three-tiers).
