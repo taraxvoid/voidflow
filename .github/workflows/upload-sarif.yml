@@ -29,16 +29,17 @@ on:
         type: string
         default: ubuntu-latest
 
-permissions:
-  contents: read
-  actions: read
-  security-events: write
+permissions: {}
 
 jobs:
   upload:
     name: Upload SARIF
     runs-on: ${{ inputs.runner }}
     timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+      security-events: write
     steps:
       - name: Fetch SARIF
         id: fetch

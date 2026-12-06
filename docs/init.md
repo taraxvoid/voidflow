@@ -12,7 +12,7 @@ Every preset, flag, skip name, file and setting `init` handles, and how to try a
 | `full` (default) | starter files and repo settings |
 | `files` | starter files only |
 | `settings` | repo settings only (no `--kind` needed) |
-| `ci` | only `.github/workflows/ci.yml` and `.github/zizmor.yml` (which lets zizmor accept its tag pins) |
+| `ci` | only `.github/workflows/ci.yml`, `.github/zizmor.yml` and `.github/jactionlint.yaml` (which let zizmor and jactionlint accept its tag pins) |
 | `codeowners` | only `.github/CODEOWNERS` |
 | `rulesets` | only branch rulesets: from the repo's `voidflow.config.ts` when it has one, else the `--kind` defaults |
 
@@ -22,7 +22,7 @@ Every preset, flag, skip name, file and setting `init` handles, and how to try a
 |---|---|
 | `--kind tool\|site` | which starter files to write; required except with `--preset settings`, or `--preset rulesets` in a repo with a `voidflow.config.ts` |
 | `--skip <name>` | leave one file or setting out (repeatable, [names below](#skip-names)) |
-| `--only <name>` | do just this file or setting and skip the rest (repeatable, same [names](#skip-names)). An opt-in's name (`pvr`, `ai-scan`, `agentic`, `actions-lock`, `actions-relock`) also turns it on with all its files and settings, plus the base files it changes (`zizmor` for `actions-lock`, `renovate` for `agentic` at the gate stage): `--only pvr` is `--enable-pvr` with just the `pvr` setting and `SECURITY.md`. A `--preset` still limits the halves that run, so `--only pvr --preset files` writes `SECURITY.md` but leaves the setting. Cannot be combined with `--skip`. The selection itself is not recorded in `voidflow.config.ts`; an opt-in it turns on is, when the file exists |
+| `--only <name>` | do just this file or setting and skip the rest (repeatable, same [names](#skip-names)). An opt-in's name (`pvr`, `ai-scan`, `agentic`, `actions-lock`, `actions-relock`) also turns it on with all its files and settings, plus the base files it changes (`zizmor` and `jactionlint` for `actions-lock`, `renovate` for `agentic` at the gate stage): `--only pvr` is `--enable-pvr` with just the `pvr` setting and `SECURITY.md`. A `--preset` still limits the halves that run, so `--only pvr --preset files` writes `SECURITY.md` but leaves the setting. Cannot be combined with `--skip`. The selection itself is not recorded in `voidflow.config.ts`; an opt-in it turns on is, when the file exists |
 | `--enable-pvr` | opt in: private vulnerability reporting, and a `SECURITY.md` pointing at it |
 | `--enable-ai-scan` | opt in: AI Scan for pull requests and for the repository (`repository_scan`, preview) |
 | `--enable-agentic` | opt in, experimental: [deps-review](agentic.md#deps-review), rookery's [agent dispatch](#files) and the repo settings and labels they rely on. deps-review's Anthropic [credentials](agentic.md#credentials) (four Actions variables) and agent dispatch's `COPILOT_GITHUB_TOKEN` Actions secret are manual steps |
@@ -40,7 +40,7 @@ Every preset, flag, skip name, file and setting `init` handles, and how to try a
 `--skip` and `--only` take any file or setting name; `init --help` lists them all.
 
 - **Files:** `lefthook`, `mise`, `renovate`, `bunfig`, `gitleaks`, `biome`, `gitignore`,
-  `ci`, `codeowners`, `config`, `drift`, `zizmor`, `tsconfig` (tool), `playwright`,
+  `ci`, `codeowners`, `config`, `drift`, `zizmor`, `jactionlint`, `tsconfig` (tool), `playwright`,
   `fnox` and `unlighthouse` (site), `package`, `security` (with `--enable-pvr`), `agentic`,
   `sync-labels`, `agent-dispatch`, `pr-template` and `agent-task` (with
   `--enable-agentic`),
@@ -72,7 +72,9 @@ never creates one.
 by design, such as PostHog `phc_` project keys), `biome.json`,
 `.github/workflows/ci.yml` (the CI caller for the kind, pinned to the release
 tag, see [Pinning](../README.md#pinning); a site's also [deploys](#deploys)), `.github/zizmor.yml` (the policy
-that lets zizmor accept those tag refs), `.github/CODEOWNERS`, `voidflow.config.ts` (the repo's
+that lets zizmor accept those tag refs), `.github/jactionlint.yaml`
+(jactionlint's `default` profile with the same pin policy, so the pre-commit
+hook and CI's workflow lint agree; `--only zizmor` writes it too), `.github/CODEOWNERS`, `voidflow.config.ts` (the repo's
 [per-repo config](config.md), holding only `kind`),
 `.github/workflows/voidflow-drift.yml` (the [drift check](config.md#reviewing-and-applying-a-change)
 on `main`), and `tsconfig.json`
@@ -193,7 +195,12 @@ tags and keeps the SHAs in the lock, so `.github/zizmor.yml` switches to
 for itself. It does so only when this run writes `verify-lockfile.yml` or
 `actions.lock` is already committed. The lock does not cover reusable
 workflows called at `jobs.<id>.uses`, and that policy no longer flags a tag
-on one, so pin a third-party reusable workflow by SHA yourself. Without the
+on one, so pin a third-party reusable workflow by SHA yourself.
+jactionlint reads `actions.lock` itself (2.3.0 or later), so its config keeps
+hash pins for anything the lock doesn't cover. When this run writes the lock
+workflows or the jactionlint config but leaves `mise.toml` alone (`--only`,
+`--skip mise`), an older `jactionlint` pin in `mise.toml` is raised to the
+template's. Without the
 [gh-actions-lock](https://github.com/github/gh-actions-lock) extension the run
 is a `manual` row with the command to run; any other failure exits 1. `init`
 prints the Require lockfile policy as a manual step: turn it on once the lock

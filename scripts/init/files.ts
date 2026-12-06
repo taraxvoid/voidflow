@@ -160,6 +160,18 @@ export const FILE_ITEMS: FileItem[] = [
         kinds: BOTH,
     },
     {
+        name: 'jactionlint',
+        target: '.github/jactionlint.yaml',
+        templates: ['common/jactionlint.yaml'],
+        kinds: BOTH,
+        // jactionlint reads the first of these it finds.
+        altTargets: [
+            '.github/jactionlint.yml',
+            '.github/actionlint.yaml',
+            '.github/actionlint.yml',
+        ],
+    },
+    {
         name: 'agentic',
         target: '.github/workflows/agentic.yml',
         templates: ['common/agentic-{stage}.yml'],
@@ -641,7 +653,66 @@ export function planFiles(
               : 'conflict'
         actions.push({ ...base, status, content })
     }
+    const bump = planJactionlintPin(dir, actions, ctx)
+    if (bump) actions.push(bump)
     return actions
+}
+
+/**
+ * The oldest jactionlint that reads actions.lock (the \`actions-lock\` option
+ * of \`unpinned-uses\`): older ones fail every lock-pinned \`@vX.Y.Z\`.
+ */
+export const JACTIONLINT_MIN = '2.3.0'
+
+const semver = (v: string) => v.split('.').map(Number)
+
+function older(a: string, b: string): boolean {
+    const [x, y] = [semver(a), semver(b)]
+    for (let i = 0; i < 3; i++) {
+        if ((x[i] ?? 0) !== (y[i] ?? 0)) return (x[i] ?? 0) < (y[i] ?? 0)
+    }
+    return false
+}
+
+const JACTIONLINT_PIN = /^(\s*jactionlint\s*=\s*")(\d+\.\d+\.\d+)(")/m
+
+/**
+ * When this run writes the jactionlint config or the actions-lock workflows
+ * but leaves mise.toml alone (\`--only\`, \`--skip mise\`, a preset), an
+ * existing \`jactionlint\` pin older than JACTIONLINT_MIN is raised to the
+ * template's, so the new files don't fail the repo's own hook. Anything but a
+ * plain X.Y.Z pin is left as it is.
+ */
+function planJactionlintPin(
+    dir: string,
+    actions: FileAction[],
+    ctx: RenderCtx,
+): FileAction | null {
+    const writes = new Set(['create', 'overwrite', 'merge'])
+    const needs = actions.some(
+        (a) =>
+            ['jactionlint', 'actions-lock', 'actions-relock'].includes(
+                a.name,
+            ) && writes.has(a.status),
+    )
+    if (!needs || actions.some((a) => a.name === 'mise')) return null
+    const path = join(dir, 'mise.toml')
+    if (!existsSync(path)) return null
+    const existing = readFileSync(path, 'utf8')
+    const have = JACTIONLINT_PIN.exec(existing)?.[2]
+    if (!have || !older(have, JACTIONLINT_MIN)) return null
+    const mise = FILE_ITEMS.find((i) => i.name === 'mise')
+    const want = mise
+        ? JACTIONLINT_PIN.exec(templateTexts(mise, ctx)[0] ?? '')?.[2]
+        : undefined
+    if (!want) return null
+    return {
+        name: 'mise',
+        target: 'mise.toml',
+        status: 'merge',
+        content: existing.replace(JACTIONLINT_PIN, `$1${want}$3`),
+        detail: `jactionlint ${have} to ${want} (actions.lock needs ${JACTIONLINT_MIN} or later)`,
+    }
 }
 
 /** Write every action that changes a file. Throws, writing nothing, if any action is a conflict. */

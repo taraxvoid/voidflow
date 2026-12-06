@@ -1,3 +1,4 @@
-# actionlint's checks only for now; the default profile's extra rules are
-# tracked in a follow-up issue.
-profile: correctness
+# actionlint's checks plus jactionlint's policy rules (pinning, timeouts,
+# concurrency, permissions), the same profile init ships to callers in
+# templates/common/jactionlint.yaml.
+profile: default

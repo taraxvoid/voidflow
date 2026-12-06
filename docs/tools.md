@@ -139,9 +139,9 @@ remotes:
 ```toml
 # mise.toml
 [tools]
-lefthook = "2.2.1"
+lefthook = "2.2.2"
 gitleaks = "8.30.1"
-jactionlint = "2.1.0"
+jactionlint = "2.3.0" # 2.3.0 or later reads actions.lock
 ```
 
 ```json
