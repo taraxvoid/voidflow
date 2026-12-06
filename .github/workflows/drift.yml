@@ -10,6 +10,12 @@ on:
 
 permissions: {}
 
+# "-caller": inside voidflow-drift.yml github.workflow is this workflow's
+# name, so a group built the same way there would be this one.
+concurrency:
+  group: ${{ github.workflow }}-caller-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   drift:
     permissions:

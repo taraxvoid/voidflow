@@ -182,8 +182,10 @@ describe('deps-review-gate.yml', () => {
                 `github.event.pull_request.user.login != '${bot}'`,
             )
         expect(job.steps[0].run).toContain('name: "deps-review"')
-        // Reads the PR's files and package.json to tell dependency changes apart.
-        expect(wf.permissions).toEqual({
+        // Reads the PR's files and package.json to tell dependency changes
+        // apart. Granted on the job, none at the workflow level.
+        expect(wf.permissions).toEqual({})
+        expect(job.permissions).toEqual({
             checks: 'write',
             contents: 'read',
             'pull-requests': 'read',
