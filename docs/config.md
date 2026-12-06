@@ -12,6 +12,10 @@ minor ([`STABILITY.md`](../STABILITY.md#experimental)). Pin an exact version.
 
 Plain data, so it loads under Bun or Node 24 without the package installed.
 Use `import type` for the type; nothing is imported at run time.
+voidflow loads it in a separate process that gets only `PATH`, `HOME`, the
+temp and locale variables, never the Cloudflare admin token or a GitHub
+token, so a branch can't read them by editing the file. Only the default
+export comes back, as JSON, so it has to be plain data.
 `voidflow init --kind <k>` writes it holding only `kind`; a re-run keeps an
 existing one unless `--force`.
 
