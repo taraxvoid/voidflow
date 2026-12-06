@@ -308,12 +308,15 @@ Worker; see [Token checks in three tiers](config.md#token-checks-in-three-tiers)
 | Action | Inputs |
 |---|---|
 | `actions/cloudflare-deploy` | `env`, `cloudflare-api-token`, `cloudflare-account-id`, `working-directory`, `command`, `token-fallback` ([details](../CONTRIBUTING.md)), `worker` (token preflight probe) |
-| `actions/cloudflare-preview` | `cloudflare-api-token`, `cloudflare-account-id`, `working-directory`, `env` (wrangler environment for `--env`), `name` (default `pr-<number>`), `secrets` (dotenv lines), `github-token`, `delete`, `worker` (token preflight probe) |
+| `actions/cloudflare-preview` | `cloudflare-api-token`, `cloudflare-account-id`, `working-directory`, `env` (wrangler environment for `--env`), `name` (default `pr-<number>`), `secrets` (dotenv lines), `github-token`, `status-context`, `delete`, `worker` (token preflight probe) |
 
 **Worker Previews:** `cloudflare-preview` runs `wrangler preview` per pull
 request and outputs `preview-url` and `deployment-url`. With `github-token`
 (and `pull-requests: write`) it keeps one PR comment with the URL, updated on
-later pushes. Add `closed` to `on.pull_request.types` so the cleanup runs, and
+later pushes. With `status-context` (and `statuses: write`) it also sets a
+commit status on the PR head (pending, then success with the URL as
+`target_url`, or error), for tools that read statuses instead of comments, such
+as Decap CMS (`preview_context`). Add `closed` to `on.pull_request.types` so the cleanup runs, and
 skip forks, which get no secrets. The cleanup passes when the Preview is
 already gone (a PR closed before its first Preview finished, say). Give the job `environment: preview` so it
 reads the `preview` environment's token, not a repository secret every job can
