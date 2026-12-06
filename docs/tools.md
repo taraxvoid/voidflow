@@ -55,12 +55,14 @@ npx @taraxvoid/voidflow@<version> apply tokens --rotate  # the same bin under No
 **Playwright** - for Astro sites testing against `astro preview`. Needs
 `@playwright/test` 1.62 or later. Options: `ciPort` (required in CI), `runner` (`bun`),
 `timeout` (`30000`), `projects` (Pixel 7, Desktop Chrome), `testDir`
-(`./test/e2e`). Skips `webServer` when `PLAYWRIGHT_BASE_URL` is set. The
-`webServer` runs `<runner> run preview --port <port> --ignore-lock` (with `--`
-before the flags for npm), so the
-site's `preview` script must be `astro preview` (or pass extra args through to
-it). `--ignore-lock` stops a stale `.astro/preview.json` from blocking the
-server; Playwright already owns its lifecycle.
+(`./test/e2e`), `ignoreLock`. Skips `webServer` when `PLAYWRIGHT_BASE_URL`
+is set. The `webServer` runs `<runner> run preview --port <port>` (with `--`
+before the flags for npm), so the site's `preview` script must take `--port`:
+`astro preview`, or `wrangler dev` for a site served by its Worker. When
+`preview` runs `astro preview` it also gets `--ignore-lock`, which stops a
+stale `.astro/preview.json` from blocking the server (Playwright already owns
+its lifecycle). Other preview commands don't get it (`wrangler dev` rejects
+it); `ignoreLock: true` or `false` overrides the detection.
 
 ```js
 // playwright.config.js
