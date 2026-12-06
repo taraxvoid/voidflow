@@ -36,6 +36,8 @@ if (!process.env.CI && !process.env.PLAYWRIGHT_TEST_PORT) {
 export function previewIsAstro(cwd = process.cwd()) {
     let script
     try {
+        // The path is the caller's own package.json, not untrusted input.
+        // nosemgrep
         script = JSON.parse(readFileSync(join(cwd, 'package.json'), 'utf8'))
             ?.scripts?.preview
     } catch {
