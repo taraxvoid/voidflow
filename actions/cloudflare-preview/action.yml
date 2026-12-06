@@ -1,9 +1,10 @@
 name: Cloudflare preview
 description: >
   Creates or updates a Cloudflare Worker Preview with 'wrangler preview', one
-  per pull request by default (named pr-<number>), and comments its URL on the
-  PR, updating the same comment on later pushes. With delete, removes the
-  Preview instead (run it on the 'closed' pull_request event). The Preview's
+  per pull request by default (named pr-<number>), and comments its status and URL
+  on the PR, editing the same comment on later pushes, failed builds and
+  delete. With delete, removes the Preview instead (run it on the 'closed'
+  pull_request event). The Preview's
   bindings come from the 'previews' block in the wrangler config, so a PR
   never touches production resources. With env, the Previews live under that
   wrangler environment's Worker (e.g. <name>-preview) instead of the
@@ -48,8 +49,8 @@ inputs:
     default: ''
   github-token:
     description: >
-      Token with pull-requests write, used to comment the Preview URL. Leave
-      empty to skip the comment.
+      Token with pull-requests write, used to comment the Preview's status
+      and URL. Leave empty to skip the comment.
     default: ''
 
 outputs:
@@ -243,8 +244,16 @@ runs:
         echo "url=$PREVIEW_URL" >> "$GITHUB_OUTPUT"
         echo "deployment-url=$DEPLOYMENT_URL" >> "$GITHUB_OUTPUT"
 
-    - name: Comment Preview URL
-      if: ${{ inputs.delete != 'true' && inputs.github-token != '' && github.event.pull_request.number }}
+    # Ready, failed or deleted, each edits the same comment. A cancelled run
+    # (a newer push superseded it) leaves the comment as it was.
+    - name: Comment Preview status
+      id: comment
+      if: >-
+        ${{ !cancelled() && inputs.github-token != ''
+        && github.event.pull_request.number
+        && steps.resolve.outputs.name != ''
+        && (inputs.delete == 'true' && steps.delete.outcome == 'success'
+        || inputs.delete != 'true' && steps.preview.outcome != 'skipped') }}
       shell: bash
       env:
         GH_TOKEN: ${{ inputs.github-token }}
@@ -252,16 +261,8 @@ runs:
         PR_NUMBER: ${{ github.event.pull_request.number }}
         PREVIEW_NAME: ${{ steps.resolve.outputs.name }}
         PREVIEW_URL: ${{ steps.parse.outputs.url }}
+        DEPLOYMENT_URL: ${{ steps.parse.outputs.deployment-url }}
+        INPUT_ENV: ${{ inputs.env }}
         SHA: ${{ github.event.pull_request.head.sha }}
-      # One comment per Preview, found by its marker, so other bots' comments
-      # are never edited.
-      run: |
-        marker="<!-- voidflow-cloudflare-preview:$PREVIEW_NAME -->"
-        body=$(printf '%s\nPreview: %s (at %s)\n' "$marker" "$PREVIEW_URL" "${SHA:0:7}")
-        id=$(gh api --paginate "repos/$GH_REPO/issues/$PR_NUMBER/comments" \
-          --jq ".[] | select(.body | startswith(\"$marker\")) | .id" | head -n1)
-        if [ -n "$id" ]; then
-          gh api -X PATCH "repos/$GH_REPO/issues/comments/$id" -f body="$body" > /dev/null
-        else
-          gh api -X POST "repos/$GH_REPO/issues/$PR_NUMBER/comments" -f body="$body" > /dev/null
-        fi
+        STATE: ${{ inputs.delete == 'true' && 'deleted' || steps.parse.outcome == 'success' && 'ready' || 'failed' }}
+      run: '"$GITHUB_ACTION_PATH/comment.sh"'
