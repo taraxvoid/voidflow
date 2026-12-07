@@ -1,4 +1,4 @@
-#!/usr/bin/env bun
+#!/usr/bin/env node
 /**
  * Deterministic risk signals for a dependency-update PR, used by the
  * deps-review agentic workflow's gate job. The agent's verdict can only make
@@ -15,6 +15,7 @@
  */
 
 import { spawnSync } from 'node:child_process'
+import { isMain } from './lib/is-main.ts'
 
 export type Flag = { subject: string; reason: string }
 
@@ -391,4 +392,4 @@ async function main(argv: string[]): Promise<number> {
     return 0
 }
 
-if (import.meta.main) process.exit(await main(process.argv.slice(2)))
+if (isMain(import.meta.url)) process.exit(await main(process.argv.slice(2)))

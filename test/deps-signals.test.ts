@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'bun:test'
+import { beforeAll, describe, expect, test } from 'bun:test'
 import {
     classifyChange,
     classifyFiles,
@@ -12,6 +12,7 @@ import {
     tagMatches,
     workflowShape,
 } from '../scripts/deps-signals.ts'
+import { binRuntimes, buildDist, ROOT } from './bin-runtimes.ts'
 
 const SHA_A = 'a'.repeat(40)
 const SHA_B = 'b'.repeat(40)
@@ -315,5 +316,39 @@ describe('registryUrl', () => {
         expect(registryUrl('@a/b/../c')).toBeNull()
         expect(registryUrl('a/b')).toBeNull()
         expect(registryUrl('../x')).toBeNull()
+    })
+})
+
+describe.each(binRuntimes('deps-signals'))('deps-signals bin: %s', (_, cmd) => {
+    beforeAll(buildDist)
+    const run = (args: string[]) => {
+        const r = Bun.spawnSync([...cmd, ...args], {
+            cwd: ROOT,
+            stdout: 'pipe',
+            stderr: 'pipe',
+        })
+        return {
+            code: r.exitCode,
+            out: r.stdout.toString(),
+            err: r.stderr.toString(),
+        }
+    }
+
+    test('exits 2 with usage when --base or --head is missing', () => {
+        const r = run([])
+        expect(r.code).toBe(2)
+        expect(r.err).toContain('usage: deps-signals')
+    })
+
+    test('flags an empty diff instead of calling it clean', () => {
+        const head = Bun.spawnSync(['git', 'rev-parse', 'HEAD'], { cwd: ROOT })
+            .stdout.toString()
+            .trim()
+        const r = run(['--base', head, '--head', head])
+        expect(r.code).toBe(0)
+        expect(JSON.parse(r.out)).toEqual({
+            clean: false,
+            flags: [{ subject: 'PR', reason: 'no changes' }],
+        })
     })
 })

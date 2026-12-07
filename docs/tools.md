@@ -8,9 +8,11 @@ The pieces a repo installs or extends directly.
 bun add -d @taraxvoid/voidflow   # or: pnpm add -D @taraxvoid/voidflow
 ```
 
-Also published as `voidflow`. `check-licenses` and `unlighthouse-runner` need
-`bun` on `PATH`; the `voidflow` CLI (below) runs under Bun or Node 24+. Each
-npm tarball has a GitHub build attestation;
+Also published as `voidflow`. Every bin (`voidflow`, `check-licenses`,
+`unlighthouse-runner`, `deps-signals`) runs under Bun or Node 24+, so `npx`
+works as well as `bunx`. `unlighthouse-runner` fetches Unlighthouse with
+`bunx` when Bun is installed and with `npx` otherwise. Each npm tarball has a
+GitHub build attestation;
 [`RELEASING.md`](../RELEASING.md#verify-an-npm-tarball) shows how to check one.
 Releases are immutable on GitHub, and `gh release verify v<version> --repo taraxvoid/voidflow`
 checks it against GitHub's own attestation;

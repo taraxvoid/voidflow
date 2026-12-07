@@ -156,8 +156,8 @@ describe('deps-review agent', () => {
                     path: 'agentic/workflows/deps-review.md',
                 })
             }
-            expect(pkg.bin['deps-signals']).toBe('scripts/deps-signals.ts')
-            expect(pkg.files).toContain('scripts/deps-signals.ts')
+            expect(pkg.bin['deps-signals']).toBe('dist/scripts/deps-signals.js')
+            expect(pkg.files).toContain('dist')
         })
     })
 })

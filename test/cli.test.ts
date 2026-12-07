@@ -233,6 +233,23 @@ describe('packed tarball, installed in node_modules', () => {
             expect({ runtime, code: r.code }).toEqual({ runtime, code: 2 })
             expect(r.err).toContain('unknown tier "nope"')
         }
+        // The other bins, by their package.json paths, under both runtimes.
+        // check-licenses needs its checker installed: bin-install.test.ts.
+        const pkg = JSON.parse(
+            readFileSync(join(scope, 'voidflow/package.json'), 'utf8'),
+        )
+        const other = (name: string) => join(scope, 'voidflow', pkg.bin[name])
+        for (const runtime of nodeStrips ? ['node', 'bun'] : ['bun']) {
+            const signals = await run([runtime, other('deps-signals')], dir)
+            expect({ runtime, code: signals.code }).toEqual({
+                runtime,
+                code: 2,
+            })
+            expect(signals.err).toContain('usage: deps-signals')
+            const lh = await run([runtime, other('unlighthouse-runner')], dir)
+            expect({ runtime, code: lh.code }).toEqual({ runtime, code: 2 })
+            expect(lh.err).toContain('dist directory not found')
+        }
     })
 })
 
