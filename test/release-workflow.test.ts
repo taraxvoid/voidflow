@@ -125,6 +125,14 @@ describe('release-please.yml: one trunk, canaries on demand', () => {
         expect(cut).toContain('--prerelease --verify-tag')
     })
 
+    // Without `ref:`, actions/checkout moves origin/<branch> back to the commit
+    // that triggered the run, behind a tag release-please made later (v1.13.0).
+    test('the channel check sees the branch tip, not the triggering commit', () => {
+        expect(steps[0].uses).toStartWith('actions/checkout@')
+        expect(steps[0].with.ref).toBe('${{ github.ref }}')
+        expect(steps[0].with['fetch-depth']).toBe(0)
+    })
+
     test('the channel check handles canary tags by their parent', () => {
         const check: string =
             steps[index('Check tag belongs to this channel')].run

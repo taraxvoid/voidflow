@@ -251,8 +251,12 @@ jobs:
     steps:
       # Tooling comes from the branch that triggered the run, not the tag, so
       # republishing an old tag still gets the current channel checks.
+      # `ref:` takes the branch's tip. Without it checkout moves
+      # origin/<branch> back to the commit that triggered the run, and the
+      # check below rejects a tag release-please made from a later one.
       - uses: actions/checkout@v7.0.1
         with:
+          ref: ${{ github.ref }}
           fetch-depth: 0
           persist-credentials: false
 
@@ -270,7 +274,8 @@ jobs:
       # so if the release PR merges while an earlier push's run is in flight,
       # that run tags a commit newer than its own checkout. Checking HEAD
       # rejected it, and the release PR's own run then saw the release as
-      # already created and skipped publishing (v0.12.2).
+      # already created and skipped publishing (v0.12.2). The same tag was
+      # rejected again while origin/<branch> was the triggering commit (v1.13.0).
       - name: Check tag belongs to this channel
         env:
           BRANCH: ${{ github.ref_name }}
