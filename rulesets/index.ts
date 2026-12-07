@@ -432,11 +432,11 @@ const ENV_FIELDS = ['tiers', 'reviewers', 'preventSelfReview']
 
 /** True for a user login, or an org team as `org/team-slug`. */
 function isReviewer(name: string): boolean {
-    const [owner, team, ...rest] = name.split('/')
+    const parts = name.split('/')
     return (
-        rest.length === 0 &&
-        /^[A-Za-z0-9-]+$/.test(owner) &&
-        (team === undefined || /^[A-Za-z0-9._-]+$/.test(team))
+        parts.length <= 2 &&
+        /^[A-Za-z0-9-]+$/.test(parts[0]) &&
+        parts.slice(1).every((team) => /^[A-Za-z0-9._-]+$/.test(team))
     )
 }
 
