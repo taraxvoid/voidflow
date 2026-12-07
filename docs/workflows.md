@@ -285,6 +285,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@<sha> # <version>
+        with:
+          persist-credentials: false
       - id: env
         uses: taraxvoid/voidflow/actions/branch-env-map@<sha> # vX.Y.Z
       - uses: taraxvoid/voidflow/actions/cloudflare-deploy@<sha> # vX.Y.Z
@@ -356,6 +358,8 @@ scoped to that Worker only; both Workers can live in one account (see
       pull-requests: write
     steps:
       - uses: actions/checkout@<sha> # <version>
+        with:
+          persist-credentials: false
       # install and build, unless the event is 'closed' (delete installs
       # Wrangler with npm, so it needs no setup-bun)
       - uses: taraxvoid/voidflow/actions/cloudflare-preview@<sha> # vX.Y.Z

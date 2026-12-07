@@ -88,8 +88,11 @@ Roll it out in stages:
          pull-requests: read
    ```
 
-   The gate passes a PR that changes no lockfile and no dependency field of
-   any `package.json`. One that does (an agent's or a contributor's) fails as
+   The gate passes a PR that changes no lockfile, no package manager config
+   (`.npmrc`, `.yarnrc.yml`, `pnpm-workspace.yaml`, `bunfig.toml`,
+   `.pnpmfile.cjs`, anything under `.yarn/`) and no dependency field of any
+   `package.json`; a file renamed away from one of those names counts. One
+   that does (an agent's or a contributor's) fails as
    "Needs you" with the files listed, since nothing reviewed those
    dependencies: review them, then merge with an admin bypass. It fails
    closed: a `package.json` it cannot read or parse is listed too, a PR near

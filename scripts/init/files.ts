@@ -4,6 +4,7 @@
  */
 import {
     existsSync,
+    lstatSync,
     mkdirSync,
     readdirSync,
     readFileSync,
@@ -715,12 +716,44 @@ function planJactionlintPin(
     }
 }
 
-/** Write every action that changes a file. Throws, writing nothing, if any action is a conflict. */
+/**
+ * The first symlink on the way from `dir` to `target` (the target itself or a
+ * directory above it), or null. Writing through one would land outside the
+ * repo, and a dangling one reads as a file to create.
+ */
+function symlinkOnPath(dir: string, target: string): string | null {
+    let path = dir
+    for (const part of target.split('/')) {
+        path = join(path, part)
+        let st: ReturnType<typeof lstatSync>
+        try {
+            st = lstatSync(path)
+        } catch {
+            return null // nothing there: nothing below it exists either
+        }
+        if (st.isSymbolicLink()) return path
+    }
+    return null
+}
+
+/**
+ * Write every action that changes a file. Throws, writing nothing, if any
+ * action is a conflict or would write through a symlink (which --force does
+ * not override).
+ */
 export function applyFiles(dir: string, actions: FileAction[]): void {
     const bad = actions.filter((a) => a.status === 'conflict')
     if (bad.length > 0) {
         throw new Error(
             `conflicting files, nothing written: ${bad.map((a) => a.target).join(', ')}`,
+        )
+    }
+    const linked = actions.filter(
+        (a) => a.status !== 'unchanged' && symlinkOnPath(dir, a.target),
+    )
+    if (linked.length > 0) {
+        throw new Error(
+            `symlinked, nothing written (replace the link with a file to let init write it): ${linked.map((a) => a.target).join(', ')}`,
         )
     }
     for (const a of actions) {

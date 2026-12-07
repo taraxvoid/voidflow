@@ -197,6 +197,22 @@ describe('templates', () => {
         expect(body(template('relock-actions.yml'))).toBe(body(own))
     })
 
+    test('relock never pushes to the default branch', () => {
+        const job = parse(template('relock-actions.yml')).jobs.relock as {
+            if?: string
+        }
+        expect(job.if).toContain(
+            'github.event.pull_request.head.ref != github.event.repository.default_branch',
+        )
+    })
+
+    test('relock installs gh-actions-lock by checksum, not by tag alone', () => {
+        const t = template('relock-actions.yml')
+        expect(t).toMatch(/^\s*SHA256: [0-9a-f]{64}$/m)
+        expect(t).toContain('sha256sum --check --strict')
+        expect(t).not.toContain('gh extension install github/gh-actions-lock')
+    })
+
     test('relock commits a first, untracked actions.lock', () => {
         const t = template('relock-actions.yml')
         expect(t).toContain('git status --porcelain -- .github/workflows')

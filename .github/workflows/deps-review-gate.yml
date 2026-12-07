@@ -6,8 +6,12 @@ name: deps-review gate
 # PRs this does.
 #
 # "Not a bot" is not "reviewed": an agent or a contributor can change
-# dependencies too. So the check passes only when the PR touches no lockfile
-# and no dependency field of any package.json. Otherwise it fails as "Needs
+# dependencies too. So the check passes only when the PR touches no lockfile,
+# no package manager config that can change what gets installed or run
+# (.npmrc, pnpm-workspace.yaml, .yarnrc.yml, bunfig.toml, .pnpmfile.cjs,
+# anything under .yarn/), and no dependency field of any package.json. A file
+# renamed away from one of those names counts as touching it. Otherwise it
+# fails as "Needs
 # you" and lists what changed; after reviewing, an admin merges past it (the
 # rulesets' admin bypass), or a manual deps-review run replaces it.
 #
@@ -50,6 +54,16 @@ jobs:
           # deno.lock), and the package.json fields that decide what gets
           # installed.
           lockfiles=' bun.lock bun.lockb deno.lock pnpm-lock.yaml package-lock.json npm-shrinkwrap.json yarn.lock '
+          # Package manager config that can enable install scripts, run code
+          # at install (pnpmfile hooks, yarnPath, yarn plugins) or change
+          # resolution (registries, overrides, catalogs) without touching a
+          # lockfile or package.json.
+          configs=' .npmrc .yarnrc .yarnrc.yml bunfig.toml pnpm-workspace.yaml .pnpmfile.cjs .pnpmfile.mjs '
+          # A lockfile or config by name, or any file under a .yarn/
+          # directory (releases, plugins, patches, the cache).
+          installs() {
+            [[ "$lockfiles$configs" == *" ${1##*/} "* || "/$1" == */.yarn/* ]]
+          }
           fields='["dependencies", "devDependencies", "optionalDependencies",
             "peerDependencies", "peerDependenciesMeta", "dependenciesMeta",
             "bundleDependencies", "bundledDependencies",
@@ -101,7 +115,8 @@ jobs:
           while IFS= read -r -d '' file && IFS= read -r -d '' old; do
             listed=$((listed + 1))
             name=${file##*/}
-            if [[ "$lockfiles" == *" $name "* ]]; then
+            # The old name too: renaming bun.lock away is a lockfile change.
+            if installs "$file" || { [ -n "$old" ] && installs "$old"; }; then
               changed+=("$file")
             elif [ "$name" = package.json ]; then
               if before=$(deps "${old:-$file}" "$base") && after=$(deps "$file" "$SHA"); then
@@ -128,7 +143,7 @@ jobs:
           if [ "${#changed[@]}" -eq 0 ] && [ "${#unchecked[@]}" -eq 0 ] && [ "$listed" -lt "$file_limit" ]; then
             conclusion=success
             title='No dependency changes'
-            summary='deps-review only reviews Renovate and Dependabot PRs, and this one changes no lockfile or package.json dependency field.'
+            summary='deps-review only reviews Renovate and Dependabot PRs, and this one changes no lockfile, package manager config or package.json dependency field.'
           else
             conclusion=failure
             title='Needs you'
