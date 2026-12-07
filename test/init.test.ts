@@ -499,17 +499,39 @@ describe('voidflow init', () => {
         expect(r.out).not.toContain('files:')
     })
 
-    test('--preset ci writes only ci.yml and its zizmor policy, touching no settings', async () => {
+    test('--preset ci writes only ci.yml and its zizmor and jactionlint policies, touching no settings', async () => {
         const dir = repo()
         const f = fakeGh()
         const r = await run(['--kind', 'tool', '--preset', 'ci', dir], f.gh)
         expect(r.code).toBe(0)
         expect(existsSync(join(dir, '.github/workflows/ci.yml'))).toBe(true)
         expect(existsSync(join(dir, '.github/zizmor.yml'))).toBe(true)
+        expect(existsSync(join(dir, '.github/jactionlint.yaml'))).toBe(true)
         expect(existsSync(join(dir, 'lefthook.yml'))).toBe(false)
         expect(existsSync(join(dir, 'mise.toml'))).toBe(false)
         expect(r.out).not.toContain('settings')
         expect(f.writes.length).toBe(0)
+    })
+
+    test('--only zizmor also writes the jactionlint config', async () => {
+        const dir = repo()
+        const r = await run(
+            [
+                '--kind',
+                'tool',
+                '--preset',
+                'files',
+                '--only',
+                'zizmor',
+                '--apply',
+                dir,
+            ],
+            fakeGh().gh,
+        )
+        expect(r.code).toBe(0)
+        expect(existsSync(join(dir, '.github/zizmor.yml'))).toBe(true)
+        expect(existsSync(join(dir, '.github/jactionlint.yaml'))).toBe(true)
+        expect(existsSync(join(dir, '.github/workflows/ci.yml'))).toBe(false)
     })
 
     test('--preset codeowners writes only CODEOWNERS owned by the repo owner', async () => {

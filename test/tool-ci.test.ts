@@ -180,7 +180,10 @@ describe('upload-sarif.yml', () => {
 
     test('is reusable only and is the one workflow asking for security-events', () => {
         expect(Object.keys(up.on)).toEqual(['workflow_call'])
-        expect(up.permissions).toEqual({
+        // Granted on the job, none at the workflow level (jactionlint's
+        // excessive-permissions).
+        expect(up.permissions).toEqual({})
+        expect(up.jobs.upload.permissions).toEqual({
             contents: 'read',
             actions: 'read',
             'security-events': 'write',

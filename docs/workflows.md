@@ -301,6 +301,15 @@ each gated with an `if:`.
 matching env block in the wrangler config, or pass `command` to deploy previews
 another way.
 
+**Rollbacks:** each deploy uploads a new Worker version, and
+`wrangler rollback <version-id>` points the Worker back at an earlier one.
+Cloudflare deletes Workers and Pages versions older than 30 days, except
+the 100 most recent and the one currently deployed
+([changelog](https://developers.cloudflare.com/changelog/post/2026-11-19-workers-pages-version-retention/)).
+So a rollback by version id works only within 30 days or the last 100
+versions. For anything older, check out the commit you want and redeploy it
+(re-run that commit's deploy job, or revert on `main`).
+
 Both actions verify their Cloudflare token before using it and fail fast
 when it is expired, disabled or deleted, or (with `worker`) cannot read that
 Worker; see [Token checks in three tiers](config.md#token-checks-in-three-tiers).
@@ -312,8 +321,10 @@ Worker; see [Token checks in three tiers](config.md#token-checks-in-three-tiers)
 
 **Worker Previews:** `cloudflare-preview` runs `wrangler preview` per pull
 request and outputs `preview-url` and `deployment-url`. With `github-token`
-(and `pull-requests: write`) it keeps one PR comment with the URL, updated on
-later pushes. Add `closed` to `on.pull_request.types` so the cleanup runs, and
+(and `pull-requests: write`) it keeps one PR comment with the Preview's status
+(ready, failed or deleted), URL, commit and run link, edited in place on later
+pushes, failed builds and the cleanup. A failed build keeps the link to the last
+Preview that deployed. Add `closed` to `on.pull_request.types` so the cleanup runs, and
 skip forks, which get no secrets. The cleanup passes when the Preview is
 already gone (a PR closed before its first Preview finished, say). Give the job `environment: preview` so it
 reads the `preview` environment's token, not a repository secret every job can

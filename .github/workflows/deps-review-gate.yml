@@ -21,16 +21,17 @@ name: deps-review gate
 on:
   workflow_call:
 
-permissions:
-  checks: write
-  contents: read
-  pull-requests: read
+permissions: {}
 
 jobs:
   pass-through:
     name: deps-review pass-through
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      checks: write
+      contents: read
+      pull-requests: read
     if: >-
       github.event_name == 'pull_request' &&
       github.event.pull_request.user.login != 'renovate[bot]' &&

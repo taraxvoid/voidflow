@@ -5,7 +5,9 @@
  *   import { definePreviewConfig } from '@taraxvoid/voidflow/playwright'
  *   export default definePreviewConfig({ ciPort: 4141 })
  */
+import { readFileSync } from 'node:fs'
 import { createServer } from 'node:net'
+import { join } from 'node:path'
 import { devices } from '@playwright/test'
 
 function getFreePort() {
@@ -28,6 +30,23 @@ if (!process.env.CI && !process.env.PLAYWRIGHT_TEST_PORT) {
     process.env.PLAYWRIGHT_TEST_PORT = String(await getFreePort())
 }
 
+// Does the site's `preview` script run `astro preview`? Only Astro knows
+// --ignore-lock; `wrangler dev` (a Worker serving dist/) rejects it. Without a
+// readable package.json or preview script, assume Astro, the documented setup.
+export function previewIsAstro(cwd = process.cwd()) {
+    let script
+    try {
+        // The path is the caller's own package.json, not untrusted input.
+        // nosemgrep
+        script = JSON.parse(readFileSync(join(cwd, 'package.json'), 'utf8'))
+            ?.scripts?.preview
+    } catch {
+        return true
+    }
+    if (typeof script !== 'string') return true
+    return /\bastro\s+preview\b/.test(script)
+}
+
 export const defaultProjects = [
     { name: 'mobile-chrome', use: devices['Pixel 7'] },
     { name: 'desktop-chrome', use: devices['Desktop Chrome'] },
@@ -39,6 +58,7 @@ export function definePreviewConfig({
     timeout = 30_000,
     projects = defaultProjects,
     testDir = './test/e2e',
+    ignoreLock = previewIsAstro(),
 } = {}) {
     if (process.env.CI && ciPort === undefined) {
         throw new Error('definePreviewConfig: ciPort is required in CI')
@@ -76,9 +96,10 @@ export function definePreviewConfig({
                   // to start while its PID looks alive. Playwright kills the
                   // server without clearing it, and in the Claude sandbox a
                   // stale PID always looks alive (EPERM, no `ps`). Playwright
-                  // owns this server, so skip the lock. npm only forwards
-                  // flags to the script after `--`.
-                  command: `${runner} run preview${runner === 'npm' ? ' --' : ''} --port ${port} --ignore-lock`,
+                  // owns this server, so skip the lock. Only for `astro
+                  // preview` (see previewIsAstro). npm only forwards flags to
+                  // the script after `--`.
+                  command: `${runner} run preview${runner === 'npm' ? ' --' : ''} --port ${port}${ignoreLock ? ' --ignore-lock' : ''}`,
                   url: baseURL,
                   reuseExistingServer: !process.env.CI,
                   timeout,

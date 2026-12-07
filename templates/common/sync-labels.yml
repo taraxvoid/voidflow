@@ -17,6 +17,13 @@ on:
 
 permissions: {}
 
+# A newer run applies the same labels, so it replaces an older one. The
+# "-caller" part keeps the group apart from any the reusable workflow builds
+# from github.workflow (which is this workflow's name there).
+concurrency:
+  group: ${{ github.workflow }}-caller-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   sync:
     if: github.ref == 'refs/heads/main'

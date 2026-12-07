@@ -168,6 +168,7 @@ jobs:
         # jactionlint's default profile adds rules actionlint never had, so a
         # caller gets actionlint's checks (--profile correctness) unless its
         # .github/jactionlint.yaml (or actionlint.yaml) opts in with `profile:`.
+        # The one `voidflow init` writes sets `profile: default`.
         run: |
           case "$RUNNER_ARCH" in
             X64) arch=amd64 ;;

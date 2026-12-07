@@ -271,6 +271,8 @@ jobs:
         env:
           # renovate: datasource=npm depName=npm
           NPM_VERSION: 12.2.1
+        # The npm CLI itself at the Renovate-pinned version, not a dependency.
+        # jactionlint ignore=adhoc-packages
         run: |
           set -euo pipefail
           npm install -g "npm@${NPM_VERSION}"

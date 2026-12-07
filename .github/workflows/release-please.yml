@@ -73,7 +73,6 @@ jobs:
       dist_tag: ${{ steps.channel.outputs.dist_tag }}
       config: ${{ steps.channel.outputs.config }}
       manifest: ${{ steps.channel.outputs.manifest }}
-      prerelease: ${{ steps.channel.outputs.prerelease }}
     steps:
       - uses: actions/checkout@v7.0.1
         with:
@@ -125,7 +124,6 @@ jobs:
     outputs:
       release_created: ${{ steps.release.outputs.release_created }}
       tag_name: ${{ steps.release.outputs.tag_name }}
-      version: ${{ steps.release.outputs.version }}
       major: ${{ steps.release.outputs.major }}
       sha: ${{ steps.release.outputs.sha }}
     steps:
@@ -163,7 +161,6 @@ jobs:
       pull-requests: read
     outputs:
       tag_name: ${{ steps.cut.outputs.tag_name }}
-      version: ${{ steps.version.outputs.version }}
     steps:
       - name: Generate App token
         id: app-token
@@ -324,6 +321,8 @@ jobs:
         env:
           # renovate: datasource=npm depName=npm
           NPM_VERSION: 12.2.1
+        # The npm CLI itself at the Renovate-pinned version, not a dependency.
+        # jactionlint ignore=adhoc-packages
         run: |
           set -euo pipefail
           npm install -g "npm@${NPM_VERSION}"
@@ -428,6 +427,9 @@ jobs:
       - name: Publish @taraxvoid/voidflow to JSR
         env:
           DRY_RUN: ${{ inputs.dry-run }}
+        # jsr publish type-checks the playwright export, which imports
+        # @playwright/test; installed with --ignore-scripts and never run.
+        # jactionlint ignore=adhoc-packages
         run: |
           set -euo pipefail
           flags=()
