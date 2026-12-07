@@ -385,6 +385,10 @@ function lockPins(root: string) {
             /uses: actions\/create-github-app-token@(\S+)/.exec(relock)?.[1],
             'relock-actions.yml actions/create-github-app-token',
         ),
+        lockSha256: need(
+            /^\s*SHA256: ([0-9a-f]{64})$/m.exec(relock)?.[1],
+            'relock-actions.yml gh-actions-lock SHA256',
+        ),
     }
 }
 
@@ -555,8 +559,11 @@ concurrency:
 
 jobs:
   relock:
+    # Never for a PR whose head is the default branch (opened against some
+    # other base): the push below would land on it with the App token.
     if: >-
       github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.head.ref != github.event.repository.default_branch &&
       (github.event.pull_request.user.login == 'renovate[bot]' ||
       contains(github.event.pull_request.labels.*.name, 'relock-actions'))
     runs-on: ubuntu-latest
@@ -581,10 +588,24 @@ jobs:
           ref: \${{ github.event.pull_request.head.sha }}
           persist-credentials: false
 
+      # By checksum, not by tag alone: this job holds an App token with
+      # contents and workflows write, and a tag can be moved. Bump SHA256
+      # with VERSION, from the release's linux-amd64 asset:
+      #   gh api repos/github/gh-actions-lock/releases/tags/<tag> --jq '.assets[] | select(.name == "linux-amd64") | .digest'
       - name: Install gh-actions-lock
         env:
           GH_TOKEN: \${{ github.token }}
-        run: gh extension install github/gh-actions-lock --pin "$VERSION"
+          SHA256: ${p.lockSha256}
+        run: |
+          set -euo pipefail
+          dir="$RUNNER_TEMP/gh-actions-lock"
+          mkdir -p "$dir"
+          gh release download "$VERSION" --repo github/gh-actions-lock \\
+            --pattern linux-amd64 --output "$dir/gh-actions-lock"
+          echo "$SHA256  $dir/gh-actions-lock" | sha256sum --check --strict
+          chmod +x "$dir/gh-actions-lock"
+          cd "$dir"
+          gh extension install .
 
       - name: Relock
         env:
