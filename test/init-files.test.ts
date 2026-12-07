@@ -6,6 +6,7 @@ import {
     readdirSync,
     readFileSync,
     rmSync,
+    symlinkSync,
     writeFileSync,
 } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -364,6 +365,30 @@ describe('applyFiles', () => {
         expect(plan.some((a) => a.status === 'conflict')).toBe(true)
         expect(() => applyFiles(dir, plan)).toThrow()
         expect(readdirSync(dir)).toEqual(['mise.toml'])
+    })
+    test('refuses to write through a symlink, even with force', () => {
+        const outside = mkdtempSync(join(tmpdir(), 'voidflow-outside-'))
+        const victim = join(outside, 'victim.yml')
+        writeFileSync(victim, 'keep\n')
+        mkdirSync(join(dir, '.github/workflows'), { recursive: true })
+        symlinkSync(victim, join(dir, '.github/workflows/ci.yml'))
+        // A dangling link reads as absent, so it plans as a create.
+        symlinkSync(join(outside, 'new.toml'), join(dir, 'mise.toml'))
+        const plan = planFiles(dir, sel('tool', { force: true }), ctx)
+        expect(() => applyFiles(dir, plan)).toThrow(
+            /symlinked, nothing written.*\.github\/workflows\/ci\.yml/,
+        )
+        expect(() => applyFiles(dir, plan)).toThrow(/mise\.toml/)
+        expect(readFileSync(victim, 'utf8')).toBe('keep\n')
+        expect(existsSync(join(outside, 'new.toml'))).toBe(false)
+        expect(existsSync(join(dir, 'biome.json'))).toBe(false)
+    })
+    test('refuses a symlinked directory above the target', () => {
+        const outside = mkdtempSync(join(tmpdir(), 'voidflow-outside-'))
+        symlinkSync(outside, join(dir, '.github'))
+        const plan = planFiles(dir, sel('tool'), ctx)
+        expect(() => applyFiles(dir, plan)).toThrow(/symlinked/)
+        expect(readdirSync(outside)).toEqual([])
     })
     test('creates parent dirs', () => {
         applyFiles(dir, planFiles(dir, sel('tool'), ctx))
