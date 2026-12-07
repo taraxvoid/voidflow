@@ -430,8 +430,15 @@ const TIERS: Tier[] = [
 
 const ENV_FIELDS = ['tiers', 'reviewers', 'preventSelfReview']
 
-/** A user login, or an org team as `org/team-slug`. */
-const REVIEWER = /^[A-Za-z0-9-]+(\/[A-Za-z0-9._-]+)?$/
+/** True for a user login, or an org team as `org/team-slug`. */
+function isReviewer(name: string): boolean {
+    const [owner, team, ...rest] = name.split('/')
+    return (
+        rest.length === 0 &&
+        /^[A-Za-z0-9-]+$/.test(owner) &&
+        (team === undefined || /^[A-Za-z0-9._-]+$/.test(team))
+    )
+}
 
 /**
  * Check an untyped repo map (from a voidflow.config.ts) and throw with
@@ -530,7 +537,7 @@ export function checkFleet(x: unknown): Fleet {
                         )
                     const seen = new Set<string>()
                     for (const [i, n] of rv.entries()) {
-                        if (!REVIEWER.test(n))
+                        if (!isReviewer(n))
                             bad(
                                 `${ep}.reviewers[${i}]`,
                                 `${JSON.stringify(n)} is not a login or org/team-slug`,

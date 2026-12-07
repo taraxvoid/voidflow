@@ -185,8 +185,8 @@ export function envPutBody(
 
 /** Look up the id the environments API wants for a login or `org/team`. */
 async function reviewerId(name: string): Promise<ReviewerId> {
-    const [org, slug] = name.split('/')
-    if (slug !== undefined) {
+    if (name.includes('/')) {
+        const [org, slug] = name.split('/')
         const t = await gh<{ id: number }>([`orgs/${org}/teams/${slug}`])
         return { type: 'Team', id: t.id }
     }
