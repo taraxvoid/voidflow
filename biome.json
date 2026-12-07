@@ -17,6 +17,47 @@
         {
             "includes": ["test/**"],
             "linter": { "enabled": false }
+        },
+        {
+            "includes": [
+                "**",
+                "!test/**",
+                "!scripts/build-templates.ts",
+                "!scripts/canary-version.ts",
+                "!scripts/release-channel.ts",
+                "!scripts/rookery-files.ts",
+                "!scripts/shellcheck-actions.ts",
+                "!scripts/sync-next.ts",
+                "!scripts/verify-releases.ts"
+            ],
+            "linter": {
+                "rules": {
+                    "style": {
+                        "noRestrictedGlobals": {
+                            "level": "error",
+                            "options": {
+                                "deniedGlobals": {
+                                    "Bun": "Shipped code also runs under Node 24 (npx): use a node: API instead."
+                                }
+                            }
+                        },
+                        "noRestrictedImports": {
+                            "level": "error",
+                            "options": {
+                                "paths": {
+                                    "bun": "Shipped code also runs under Node 24 (npx): use a node: module instead."
+                                },
+                                "patterns": [
+                                    {
+                                        "group": ["bun:*"],
+                                        "message": "Shipped code also runs under Node 24 (npx): use a node: module instead."
+                                    }
+                                ]
+                            }
+                        }
+                    }
+                }
+            }
         }
     ]
 }
