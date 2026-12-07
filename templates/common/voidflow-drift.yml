@@ -11,6 +11,13 @@ on:
 
 permissions: {}
 
+# A newer push supersedes a queued check. The group has its own "-caller"
+# part: inside voidflow-drift.yml github.workflow is this workflow's name, so
+# a group built the same way there would be this one and cancel it.
+concurrency:
+  group: ${{ github.workflow }}-caller-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   drift:
     permissions:

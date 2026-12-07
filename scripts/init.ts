@@ -70,7 +70,7 @@ export const PRESETS: Record<
     full: { files: 'all', settings: true },
     files: { files: 'all', settings: false },
     settings: { files: null, settings: true },
-    ci: { files: ['ci', 'zizmor'], settings: false },
+    ci: { files: ['ci', 'zizmor', 'jactionlint'], settings: false },
     codeowners: { files: ['codeowners'], settings: false },
     // Opt-in only: rulesets block direct pushes to main, which surprises a
     // fresh repo before its first push.
@@ -359,6 +359,9 @@ export async function main(
     if (onlyGroups.has('actions-lock')) only.add('zizmor')
     if (onlyGroups.has('agentic') && values['agentic-stage'] === 'gate')
         only.add('renovate')
+    // jactionlint's config carries the same pin policy as zizmor's, so the
+    // two are written together.
+    if (only.has('zizmor')) only.add('jactionlint')
     if (
         onlyGroups.size > 0 &&
         existsSync(join(resolve(positionals[0] ?? '.'), CONFIG_FILE))

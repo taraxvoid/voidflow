@@ -50,6 +50,7 @@ const TOOL_TARGETS = [
     'voidflow.config.ts',
     '.github/workflows/voidflow-drift.yml',
     '.github/zizmor.yml',
+    '.github/jactionlint.yaml',
     'tsconfig.json',
     'package.json',
 ]
@@ -74,6 +75,78 @@ describe('planFiles', () => {
         expect(pick(false)).toContain("'taraxvoid/voidflow/*': ref-pin")
         expect(pick(false)).not.toContain("'*': ref-pin")
         expect(pick(true)).toContain("'*': ref-pin")
+    })
+    test('jactionlint config: default profile, voidflow by tag', () => {
+        const text =
+            planFiles(dir, sel('tool'), ctx).find(
+                (a) => a.name === 'jactionlint',
+            )?.content ?? ''
+        expect(text).toMatch(/^profile: default$/m)
+        expect(text).toContain('taraxvoid/voidflow: ref-pin')
+        // The lock is read by jactionlint itself; no blanket ref-pin.
+        expect(text).not.toContain("'*': ref-pin")
+    })
+    test('an existing actionlint config stands in for jactionlint.yaml', () => {
+        mkdirSync(join(dir, '.github'))
+        writeFileSync(join(dir, '.github/actionlint.yaml'), 'profile: x\n')
+        const a = planFiles(dir, sel('tool'), ctx).find(
+            (x) => x.name === 'jactionlint',
+        )
+        expect(a?.status).toBe('unchanged')
+        expect(a?.target).toBe('.github/actionlint.yaml')
+    })
+    describe('jactionlint pin in a mise.toml init leaves alone', () => {
+        const only = (names: string[], extra: Record<string, unknown> = {}) =>
+            sel('tool', {
+                skip: new Set(
+                    fileNames('tool').filter((n) => !names.includes(n)),
+                ),
+                ...extra,
+            })
+        const mise = (pin: string) =>
+            writeFileSync(
+                join(dir, 'mise.toml'),
+                `[tools]\nlefthook = "2.2.2"\njactionlint = "${pin}"\n`,
+            )
+        test('raised when the jactionlint config is written', () => {
+            mise('2.1.0')
+            const a = planFiles(dir, only(['jactionlint']), ctx).find(
+                (x) => x.name === 'mise',
+            )
+            expect(a?.status).toBe('merge')
+            expect(a?.content).toMatch(/^jactionlint = "2\.3\.\d+"$/m)
+            expect(a?.content).toContain('lefthook = "2.2.2"')
+            expect(a?.detail).toContain('jactionlint 2.1.0 to')
+        })
+        test('raised when the lock workflows are written', () => {
+            mise('2.2.9')
+            const a = planFiles(
+                dir,
+                only(['actions-lock'], { enableActionsLock: true }),
+                ctx,
+            ).find((x) => x.name === 'mise')
+            expect(a?.status).toBe('merge')
+        })
+        test('kept when new enough, not a plain version, or not needed', () => {
+            mise('2.3.0')
+            expect(
+                planFiles(dir, only(['jactionlint']), ctx).some(
+                    (x) => x.name === 'mise',
+                ),
+            ).toBe(false)
+            mise('latest')
+            expect(
+                planFiles(dir, only(['jactionlint']), ctx).some(
+                    (x) => x.name === 'mise',
+                ),
+            ).toBe(false)
+            mise('2.1.0')
+            expect(
+                planFiles(dir, only(['ci']), ctx).some(
+                    (x) => x.name === 'mise',
+                ),
+            ).toBe(false)
+        })
     })
     test('codeowners renders the owner into every rule', () => {
         const [a] = planFiles(dir, sel('tool'), {

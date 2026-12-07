@@ -87,26 +87,96 @@ export async function repoSlug(
     )
 }
 
-/** The validated default export of the config at `file`; errors name the file. */
+/**
+ * The variables the config's process keeps: enough to start a runtime and
+ * resolve modules, and no credentials. Anything else (CF_TOKEN_ADMIN under
+ * whatever name `adminTokenEnv` picks, GH_TOKEN, ...) stays out.
+ */
+const CONFIG_ENV = [
+    'PATH',
+    'HOME',
+    'USERPROFILE',
+    'SystemRoot',
+    'TMPDIR',
+    'TMP',
+    'TEMP',
+    'LANG',
+    'LC_ALL',
+    'TZ',
+]
+
+/** Marks the result line, so console output from the config can't pass as it. */
+const RESULT = '@@voidflow-config@@'
+
+/**
+ * Imports the file named by argv[1] and prints its default export as JSON
+ * after RESULT, or the import error. `-e` puts the first argument at argv[1]
+ * under both Node and Bun. It exits once written, so a config that leaves a
+ * timer running can't hold the load open.
+ */
+const LOADER = `
+const put = (r) => process.stdout.write('\\n${RESULT}' + JSON.stringify(r) + '\\n', () => process.exit(0))
+import(process.argv[1]).then(
+    (m) => {
+        if (m.default === undefined) return put({ error: 'no default export' })
+        let json
+        try { json = JSON.stringify(m.default) } catch (e) { return put({ error: 'default export is not plain data: ' + (e && e.message || e) }) }
+        put({ json })
+    },
+    (e) => put({ error: e instanceof Error ? e.message : String(e) }),
+)
+`
+
+/**
+ * The validated default export of the config at `file`; errors name the file.
+ *
+ * The file is TypeScript, so loading it runs whatever code it holds. It runs
+ * in a child process with a scrubbed environment (CONFIG_ENV), never in this
+ * one: the verbs hold the Cloudflare admin token and a GitHub token, and a
+ * checked-out branch must not be able to read them by editing the config.
+ * Only plain data comes back, and it is checked here.
+ */
 export async function loadVoidflowConfig(
     file: string,
+    timeoutMs = 60_000,
 ): Promise<VoidflowConfig> {
     const fail = (why: string): never => {
         throw new Error(`${file}: ${why}`)
     }
-    let mod: { default?: unknown }
+    const env: Record<string, string> = {}
+    for (const k of CONFIG_ENV) {
+        const v = process.env[k]
+        if (v !== undefined) env[k] = v
+    }
+    let r: Awaited<ReturnType<typeof capture>>
     try {
         // A relative path means the working directory, not this module's; a
         // file URL so an absolute Windows path (C:\...) imports too.
-        mod = (await import(pathToFileURL(resolve(file)).href)) as {
-            default?: unknown
-        }
+        r = await capture(
+            [process.execPath, '-e', LOADER, pathToFileURL(resolve(file)).href],
+            undefined,
+            { env, cleanEnv: true, cwd: dirname(resolve(file)), timeoutMs },
+        )
     } catch (e) {
-        return fail(e instanceof Error ? e.message : String(e))
+        return fail(`could not start ${process.execPath}: ${e}`)
     }
-    if (mod.default === undefined) return fail('no default export')
+    const at = r.out.lastIndexOf(`\n${RESULT}`)
+    if (at < 0)
+        return fail(
+            r.err.trim() ||
+                `loading it exited ${r.code} without a result (timed out after ${timeoutMs / 1000}s?)`,
+        )
+    let result: { json?: string; error?: string }
     try {
-        return checkVoidflowConfig(mod.default)
+        result = JSON.parse(r.out.slice(at + RESULT.length + 1))
+    } catch {
+        return fail('loading it printed a malformed result')
+    }
+    if (typeof result.error === 'string') return fail(result.error)
+    if (typeof result.json !== 'string')
+        return fail('loading it printed a malformed result')
+    try {
+        return checkVoidflowConfig(JSON.parse(result.json))
     } catch (e) {
         return fail((e as Error).message)
     }

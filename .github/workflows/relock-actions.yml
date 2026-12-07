@@ -44,6 +44,7 @@ jobs:
       (github.event.pull_request.user.login == 'renovate[bot]' ||
       contains(github.event.pull_request.labels.*.name, 'relock-actions'))
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       contents: read
     env:

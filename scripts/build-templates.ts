@@ -104,6 +104,43 @@ const sarifJob = `# Uncomment to upload gitleaks results to code scanning (publi
 #     uses: taraxvoid/voidflow/.github/workflows/upload-sarif.yml@{{sha}} # v{{version}}
 `
 
+/**
+ * The caller's .github/jactionlint.yaml. Without one jactionlint runs its
+ * default profile locally while site-ci/tool-ci fall back to correctness, and
+ * neither knows voidflow's tag-pinned refs are fine.
+ */
+const jactionlintYaml = `# jactionlint's default profile: actionlint's checks plus the policy rules
+# (pinning, timeouts, concurrency, permissions). site-ci/tool-ci and a local
+# run both read this file, so they agree.
+profile: default
+
+rules:
+  unpinned-uses:
+    # voidflow releases are immutable (a vX.Y.Z tag cannot be moved), so its
+    # reusable workflows and actions are referenced by version tag. Every other
+    # action needs a commit SHA, or a tag that .github/workflows/actions.lock
+    # pins to one (actions-lock, on by default; jactionlint 2.3.0 or later).
+    policies:
+      taraxvoid/voidflow: ref-pin
+
+paths:
+  # gh-aw compiles these; its runtime installs its own pinned npm packages.
+  .github/workflows/*.lock.yml:
+    ignore: [adhoc-packages]
+`
+
+/**
+ * Top-level concurrency for a caller of voidflow's reusable workflows. Its
+ * group has its own "-caller" part: inside a called workflow github.workflow
+ * is the caller's name, so a group built the same way there would be this one
+ * and cancel it. Only a pull request's superseded runs are cancelled; on main
+ * a second merge waits for the first (and its deploy) instead.
+ */
+const callerConcurrency = `concurrency:
+  group: \${{ github.workflow }}-caller-\${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.ref }}
+  cancel-in-progress: \${{ github.event_name == 'pull_request' }}
+`
+
 const toolCi = `name: CI
 on:
   pull_request:
@@ -117,6 +154,7 @@ permissions:
   contents: read
   pull-requests: read
 
+${callerConcurrency}
 jobs:
   validate:
     uses: taraxvoid/voidflow/.github/workflows/tool-ci.yml@{{sha}} # v{{version}}
@@ -139,6 +177,13 @@ on:
   workflow_dispatch:
 
 permissions: {}
+
+# A newer push supersedes a queued check. The group has its own "-caller"
+# part: inside voidflow-drift.yml github.workflow is this workflow's name, so
+# a group built the same way there would be this one and cancel it.
+concurrency:
+  group: \${{ github.workflow }}-caller-\${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   drift:
@@ -257,6 +302,7 @@ permissions:
   contents: read
   pull-requests: read
 
+${callerConcurrency}
 jobs:
   validate:
     uses: taraxvoid/voidflow/.github/workflows/site-ci.yml@{{sha}} # v{{version}}
@@ -275,6 +321,7 @@ on:
 permissions:
   contents: read
 
+${callerConcurrency}
 jobs:
   agentic-locks:
     uses: taraxvoid/voidflow/.github/workflows/agentic-locks.yml@{{sha}} # v{{version}}
@@ -503,9 +550,15 @@ on:
 permissions:
   contents: read
 
+# A new push to a pull request cancels its older run.
+concurrency:
+  group: \${{ github.workflow }}-\${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 jobs:
   verify:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     env:
       GH_TOKEN: \${{ github.token }}
       ${versionLine(p.lockVersion)}
@@ -567,6 +620,7 @@ jobs:
       (github.event.pull_request.user.login == 'renovate[bot]' ||
       contains(github.event.pull_request.labels.*.name, 'relock-actions'))
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       contents: read
     env:
@@ -771,6 +825,11 @@ rules:
         '*': ref-pin
 `,
     )
+
+    // jactionlint (lefthook's lint-actions, site-ci/tool-ci's workflow lint)
+    // reads its own config, not zizmor's. Same pin policy: voidflow by tag,
+    // everything else by commit, where a tag the actions.lock pins counts.
+    t.set('common/jactionlint.yaml', jactionlintYaml)
 
     t.set('tool/ci.yml', toolCi)
     t.set(
