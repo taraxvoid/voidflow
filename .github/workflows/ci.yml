@@ -103,13 +103,17 @@ jobs:
           node-version: 24
           package-manager-cache: false
 
+      - name: Dependency security audit
+        run: bun run audit
+
       - name: Lint (Biome)
         run: bun run lint
 
       - name: Typecheck
         run: bun run check
 
-      - run: bun run test
+      - name: Unit Test
+        run: bun run test
 
       # vendor/rookery/ must match rookery at the sync-labels.yml pin; a
       # Renovate bump of that pin fails here until the copies are refreshed.
