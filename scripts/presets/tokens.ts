@@ -88,6 +88,7 @@ export { READ_TOKEN_VAR }
 
 import { capture, inherit } from '../lib/proc.ts'
 import { parseWranglerConfig, pinD1Ids } from '../lib/wrangler-config.ts'
+import { fnoxDecl, missingAdminMessage } from './admin-hint.ts'
 import type { PresetCtx } from './context.ts'
 
 /** What `voidflow try tokens` and `plan tokens --groups` ask for instead of a plan. */
@@ -206,8 +207,19 @@ export async function tokens(
 
     const cred = adminCredential(adminVar, ctx.env, ctx.verb)
     if (cred === undefined) {
+        const fnoxFile = join(localRoot, 'fnox.toml')
         console.error(
-            `${adminVar} is not set (see CONTRIBUTING.md, Cloudflare deploy tokens as code); \`voidflow check tokens --recorded\` checks the recorded expiry without it`,
+            missingAdminMessage({
+                adminVar,
+                args: process.argv.slice(2),
+                ci: inCI(ctx.env),
+                fnox: fnoxDecl(
+                    existsSync(fnoxFile)
+                        ? readFileSync(fnoxFile, 'utf8')
+                        : undefined,
+                    adminVar,
+                ),
+            }),
         )
         return 2
     }
