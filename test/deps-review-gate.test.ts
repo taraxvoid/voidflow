@@ -120,6 +120,37 @@ describe('deps-review gate on PRs the bots did not open', () => {
     })
 
     test.each([
+        'pnpm-workspace.yaml',
+        'packages/web/.npmrc',
+        '.yarnrc.yml',
+        'bunfig.toml',
+        '.pnpmfile.cjs',
+        '.yarn/plugins/evil.cjs',
+        'apps/a/.yarn/releases/yarn.cjs',
+    ])('fails a change to package manager config: %s', async (filename) => {
+        const run = await gate([{ filename }])
+        expect(run.conclusion).toBe('failure')
+        expect(run.output.summary).toContain(`- \`${filename}\``)
+    })
+
+    test('passes files that only look like config', async () => {
+        const run = await gate([
+            { filename: 'docs/npmrc.md' },
+            { filename: 'src/yarn/index.ts' },
+            { filename: 'not.yarn/x' },
+        ])
+        expect(run.conclusion).toBe('success')
+    })
+
+    test('fails a lockfile renamed to a name the gate does not know', async () => {
+        const run = await gate([
+            { filename: 'bun.lock.bak', previous_filename: 'bun.lock' },
+        ])
+        expect(run.conclusion).toBe('failure')
+        expect(run.output.summary).toContain('- `bun.lock.bak`')
+    })
+
+    test.each([
         [
             'an added dependency',
             { dependencies: { astro: '6.0.0', evil: '1.0.0' } },
