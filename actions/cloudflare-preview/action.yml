@@ -3,8 +3,10 @@ description: >
   Creates or updates a Cloudflare Worker Preview with 'wrangler preview', one
   per pull request by default (named pr-<number>), and comments its status and URL
   on the PR, editing the same comment on later pushes, failed builds and
-  delete. With delete, removes the Preview instead (run it on the 'closed'
-  pull_request event). The Preview's
+  delete. With status-context it also sets a commit status on the PR head, so
+  tools that read statuses rather than comments (Decap CMS "Check for
+  Preview") find the URL. With delete, removes the Preview instead (run it on
+  the 'closed' pull_request event). The Preview's
   bindings come from the 'previews' block in the wrangler config, so a PR
   never touches production resources. With env, the Previews live under that
   wrangler environment's Worker (e.g. <name>-preview) instead of the
@@ -51,6 +53,13 @@ inputs:
     description: >
       Token with pull-requests write, used to comment the Preview's status
       and URL. Leave empty to skip the comment.
+    default: ''
+  status-context:
+    description: >
+      Commit status context (e.g. deploy/preview) to set on the PR head SHA:
+      pending while the Preview deploys, then success with the Preview URL as
+      target_url, or error if it fails. Needs github-token with statuses
+      write. Empty (the default) sets no status.
     default: ''
 
 outputs:
@@ -132,6 +141,19 @@ runs:
         CLOUDFLARE_ACCOUNT_ID: ${{ inputs.cloudflare-account-id }}
         WORKER: ${{ inputs.worker }}
       run: '"$GITHUB_ACTION_PATH/../cloudflare-deploy/token-preflight.sh"'
+
+    - name: Preview status pending
+      if: ${{ inputs.delete != 'true' && inputs.status-context != '' && inputs.github-token != '' && github.event.pull_request.number }}
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.github-token }}
+        GH_REPO: ${{ github.repository }}
+        SHA: ${{ github.event.pull_request.head.sha }}
+        CONTEXT: ${{ inputs.status-context }}
+      run: |
+        gh api -X POST "repos/$GH_REPO/statuses/$SHA" \
+          -f state=pending -f context="$CONTEXT" \
+          -f description='Deploying preview' > /dev/null
 
     - name: Preview
       id: preview
@@ -266,3 +288,26 @@ runs:
         SHA: ${{ github.event.pull_request.head.sha }}
         STATE: ${{ inputs.delete == 'true' && 'deleted' || steps.parse.outcome == 'success' && 'ready' || 'failed' }}
       run: '"$GITHUB_ACTION_PATH/comment.sh"'
+
+    # Runs even when the deploy failed, so Decap shows an error rather than
+    # a status stuck on pending.
+    - name: Set Preview commit status
+      if: ${{ always() && inputs.delete != 'true' && inputs.status-context != '' && inputs.github-token != '' && github.event.pull_request.number }}
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.github-token }}
+        GH_REPO: ${{ github.repository }}
+        SHA: ${{ github.event.pull_request.head.sha }}
+        CONTEXT: ${{ inputs.status-context }}
+        PREVIEW_URL: ${{ steps.parse.outputs.url }}
+        PARSE_OUTCOME: ${{ steps.parse.outcome }}
+      run: |
+        if [ "$PARSE_OUTCOME" == success ] && [ -n "$PREVIEW_URL" ]; then
+          gh api -X POST "repos/$GH_REPO/statuses/$SHA" \
+            -f state=success -f context="$CONTEXT" \
+            -f target_url="$PREVIEW_URL" -f description='Preview ready' > /dev/null
+        else
+          gh api -X POST "repos/$GH_REPO/statuses/$SHA" \
+            -f state=error -f context="$CONTEXT" \
+            -f description='Preview failed' > /dev/null
+        fi
