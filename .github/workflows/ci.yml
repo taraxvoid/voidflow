@@ -103,9 +103,6 @@ jobs:
           node-version: 24
           package-manager-cache: false
 
-      - name: Dependency security audit
-        run: bun run audit
-
       - name: Lint (Biome)
         run: bun run lint
 
@@ -148,3 +145,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           VOIDFLOW_CF_TOKEN_EXPIRY: ${{ vars.VOIDFLOW_CF_TOKEN_EXPIRY || '{}' }}
+
+      # Last, so a newly published advisory fails the job without hiding the
+      # lint, typecheck, test and config results above.
+      - name: Dependency security audit
+        run: bun run audit
