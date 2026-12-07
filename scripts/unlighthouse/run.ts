@@ -125,7 +125,7 @@ const server = createServer((req, res) => {
             TYPES[extname(file).toLowerCase()] ?? 'application/octet-stream',
     })
     // resolveFile only returns regular files inside the served build dir.
-    // nosemgrep
+    // eslint-disable-next-line security/detect-non-literal-fs-filename
     createReadStream(file).pipe(res)
 })
 // No host: listen on every address, so `localhost` reaches it over IPv4 or IPv6.
@@ -164,7 +164,7 @@ const onPath = (cmd: string) =>
     (process.env.PATH ?? '')
         .split(delimiter)
         // A lookup on the runner's own PATH for a fixed command name.
-        // nosemgrep
+        // eslint-disable-next-line security/detect-non-literal-fs-filename
         .some((d) => d !== '' && existsSync(join(d, cmd)))
 const [runner, ...runnerArgs] =
     process.versions.bun || onPath('bunx') ? ['bunx'] : ['npx', '--yes']
