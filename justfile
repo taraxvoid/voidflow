@@ -78,6 +78,7 @@ lint-shell:
 security:
     #!/usr/bin/env bash
     set -euo pipefail
+    bun run audit # package dependencies for 'prod' (i.e. not --development deps)
     # matches ci.yml: online mode (GH_TOKEN) verifies some findings that
     # otherwise get flagged more conservatively offline.
     export GH_TOKEN="${GH_TOKEN:-$(gh auth token 2>/dev/null || true)}"
