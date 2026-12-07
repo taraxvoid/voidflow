@@ -77,8 +77,9 @@ export function disableConflicts(
 ): string[] {
     const on = enabledGroups(flags)
     return (file?.disable ?? []).filter((n) => {
+        if (!Object.hasOwn(SETTING_GROUPS, n)) return false
         const g = SETTING_GROUPS[n]
-        return g !== undefined && g !== 'baseline' && on.has(g)
+        return g !== 'baseline' && on.has(g)
     })
 }
 

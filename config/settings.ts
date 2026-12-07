@@ -124,16 +124,17 @@ export function settingsProblems(x: unknown): string[] {
             )
         skipped.add(name)
     }
-    const disabled = new Set<unknown>()
-    for (const name of list('disable') ?? []) {
-        const group = SETTING_GROUPS[name as string]
-        if (!Object.hasOwn(SETTING_GROUPS, name as string))
+    const disabled = new Set<string>()
+    // list() has checked these are strings (or returned null).
+    for (const name of (list('disable') ?? []) as string[]) {
+        const group = SETTING_GROUPS[name]
+        if (!Object.hasOwn(SETTING_GROUPS, name))
             errs.push(
                 `settings.disable: unknown setting ${JSON.stringify(name)}`,
             )
         else if (disabled.has(name))
             errs.push(`settings.disable: ${name} is listed twice`)
-        else if (!DISABLEABLE.includes(name as string))
+        else if (!DISABLEABLE.includes(name))
             errs.push(
                 `settings.disable: ${name} cannot be disabled (${DISABLEABLE.join(', ')} can)`,
             )

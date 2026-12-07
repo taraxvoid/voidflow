@@ -39,8 +39,8 @@ type Setting = {
      * is off. Only DISABLEABLE settings (config/settings.ts) have one.
      */
     off?: {
-        read(gh: Gh, repo: string, info: RepoInfo): Promise<boolean>
-        write(gh: Gh, repo: string, info: RepoInfo): Promise<void>
+        read: (gh: Gh, repo: string, info: RepoInfo) => Promise<boolean>
+        write: (gh: Gh, repo: string, info: RepoInfo) => Promise<void>
     }
 }
 
