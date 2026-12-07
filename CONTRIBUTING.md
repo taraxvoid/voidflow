@@ -115,6 +115,32 @@ from classic branch protection, not rulesets, and lets every branch deploy
 when a repo has none, which is the case for every repo whose protection
 comes from here. Environments not listed are left alone.
 
+To make a deployment wait for an approval before its job can read the
+environment's secrets, write the entry as an object with `reviewers`:
+
+```ts
+environments: {
+    prod: { tiers: ['main'], reviewers: ['taraxvoid'] },
+    preview: ['main'],
+},
+```
+
+`reviewers` takes up to 6 user logins or org teams (`'org/team-slug'`);
+any one of them can approve. `preventSelfReview: true` stops whoever
+triggered the deployment from approving it; it defaults to false, which a
+repo with one maintainer needs, or nobody can approve. The plan reports
+reviewers added or removed, apply sets them, and `reviewers: []` removes
+them. An entry without `reviewers` keeps the environment's reviewers as they
+are. Reviewers on `prod` cost one approval per release; on `preview` they
+gate every push to every PR, so keep that for repos where a leaked preview
+token matters more than the wait.
+
+GitHub offers required reviewers on public repos on every plan, but on
+private and internal repos only with GitHub Enterprise. For a private repo
+owned by a personal account, or by an org whose plan (readable by org owners)
+is not Enterprise, the plan prints the environment's reviewers as
+`skipped-plan`, never as drift, and apply leaves them alone.
+
 Rulesets not in the config are reported and left alone. Repos where the API
 returns 403 (private repos on a plan without rulesets) are skipped and listed.
 
@@ -205,6 +231,10 @@ what that token can reach is set by which Worker it is scoped to:
   `<name>-preview` (`wrangler preview --env preview`), and the token above
   resolves to that Worker from the same block, so it has no rights on the
   prod Worker. Both Workers can stay in one account.
+
+To also gate who can use it, give `preview` required reviewers under
+`rulesets.environments` (see [Branch rulesets](#branch-rulesets)); every push
+to a PR then waits for an approval before its Preview deploys.
 
 ```jsonc
 // wrangler.jsonc

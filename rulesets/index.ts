@@ -93,9 +93,39 @@ export type RepoConfig = {
      * The policy is an explicit branch list, not "protected branches only",
      * which GitHub reads from classic branch protection and which allows every
      * branch when a repo has none. An environment not listed is left alone.
+     *
+     * An entry may also be an object, `{ tiers, reviewers, preventSelfReview }`,
+     * to require an approval before a job can use the environment (see
+     * EnvConfig).
      */
-    environments: Record<string, Tier[]>
+    environments: Record<string, Tier[] | EnvConfig>
 }
+
+/**
+ * An environment's entry in its object form: the tiers that may deploy to it,
+ * and optionally who must approve each deployment.
+ */
+export type EnvConfig = {
+    tiers: Tier[]
+    /**
+     * Required reviewers, up to 6: a user's login (`'taraxvoid'`) or an org
+     * team as `'org/team-slug'`. Any one of them approving lets the job run.
+     * Left out, the environment's reviewers are kept as they are; `[]`
+     * removes them. GitHub offers required reviewers on public repos on every
+     * plan, but on private and internal repos only with GitHub Enterprise.
+     */
+    reviewers?: string[]
+    /**
+     * Stop whoever triggered a deployment from approving it (default false).
+     * A repo with one maintainer leaves it off, or nobody can approve. Only
+     * meaningful with `reviewers`.
+     */
+    preventSelfReview?: boolean
+}
+
+/** An environment entry in object form, whichever form it was written in. */
+export const envConfig = (spec: Tier[] | EnvConfig): EnvConfig =>
+    Array.isArray(spec) ? { tiers: spec } : spec
 
 /**
  * A repo whose rulesets are spelled out in full instead of built from tiers,
@@ -333,6 +363,60 @@ export function envDiff(have: EnvPolicy, want: string[]): string[] {
     return lines
 }
 
+/** An environment's required reviewers, as names (`login` or `org/team`). */
+export type EnvReviewers = { reviewers: string[]; preventSelfReview: boolean }
+
+/** GitHub allows at most this many required reviewers per environment. */
+export const MAX_REVIEWERS = 6
+
+/**
+ * Lines describing how an environment's reviewers differ from `want`. Names
+ * compare case-insensitively, as GitHub logins and slugs do. With no
+ * reviewers wanted there is no rule, so preventSelfReview is moot.
+ */
+export function reviewersDiff(
+    have: EnvReviewers,
+    want: EnvReviewers,
+): string[] {
+    const key = (n: string) => n.toLowerCase()
+    const haveKeys = new Set(have.reviewers.map(key))
+    const wantKeys = new Set(want.reviewers.map(key))
+    const lines = [
+        ...have.reviewers
+            .filter((n) => !wantKeys.has(key(n)))
+            .map((n) => `- reviewer ${n}`),
+        ...want.reviewers
+            .filter((n) => !haveKeys.has(key(n)))
+            .map((n) => `+ reviewer ${n}`),
+    ]
+    if (
+        want.reviewers.length > 0 &&
+        have.preventSelfReview !== want.preventSelfReview
+    )
+        lines.push(`${want.preventSelfReview ? '+' : '-'} prevent self-review`)
+    return lines
+}
+
+/**
+ * Why GitHub cannot give this repo's environments required reviewers, or
+ * null when it can or might. Public repos get them on every plan; private
+ * and internal ones only with GitHub Enterprise, which a personal account's
+ * own repos never have. For an org, `orgPlan` is `plan.name` from
+ * `orgs/<org>`, which only org owners can read: undefined when it could not
+ * be read, and then GitHub's API is left to decide.
+ */
+export function reviewersIneligible(
+    info: { owner: { type: string }; private: boolean },
+    orgPlan?: string,
+): string | null {
+    if (!info.private) return null
+    if (info.owner.type !== 'Organization')
+        return 'private repo owned by a personal account; required reviewers need GitHub Enterprise'
+    if (orgPlan === undefined || /enterprise|business/i.test(orgPlan))
+        return null
+    return `private repo on the ${orgPlan} plan; required reviewers need GitHub Enterprise`
+}
+
 // ---- config from elsewhere ------------------------------------------------
 
 const TIERS: Tier[] = [
@@ -343,6 +427,11 @@ const TIERS: Tier[] = [
     'maintenance',
     'agent',
 ]
+
+const ENV_FIELDS = ['tiers', 'reviewers', 'preventSelfReview']
+
+/** A user login, or an org team as `org/team-slug`. */
+const REVIEWER = /^[A-Za-z0-9-]+(\/[A-Za-z0-9._-]+)?$/
 
 /**
  * Check an untyped repo map (from a voidflow.config.ts) and throw with
@@ -417,20 +506,55 @@ export function checkFleet(x: unknown): Fleet {
             if (!TIERS.includes(t))
                 bad(`${at}.tiers[${i}]`, `unknown tier ${JSON.stringify(t)}`)
         }
-        for (const [env, tiers] of Object.entries(
+        for (const [env, spec] of Object.entries(
             isObj(full.environments) ? full.environments : {},
         )) {
             const ep = `${at}.environments.${JSON.stringify(env)}`
             if (!isStr(env)) bad(ep, 'missing environment name')
+            let tp = ep
+            let tiers: unknown = spec
+            if (isObj(spec)) {
+                tp = `${ep}.tiers`
+                tiers = spec.tiers
+                for (const k of Object.keys(spec))
+                    if (!ENV_FIELDS.includes(k))
+                        bad(`${ep}.${k}`, 'unknown field')
+                const rv = spec.reviewers
+                if (rv !== undefined && !strList(rv))
+                    bad(`${ep}.reviewers`, 'not a list of names')
+                else if (rv !== undefined) {
+                    if (rv.length > MAX_REVIEWERS)
+                        bad(
+                            `${ep}.reviewers`,
+                            `GitHub allows at most ${MAX_REVIEWERS}`,
+                        )
+                    const seen = new Set<string>()
+                    for (const [i, n] of rv.entries()) {
+                        if (!REVIEWER.test(n))
+                            bad(
+                                `${ep}.reviewers[${i}]`,
+                                `${JSON.stringify(n)} is not a login or org/team-slug`,
+                            )
+                        if (seen.has(n.toLowerCase()))
+                            bad(`${ep}.reviewers[${i}]`, 'listed twice')
+                        seen.add(n.toLowerCase())
+                    }
+                }
+                const psr = spec.preventSelfReview
+                if (psr !== undefined && typeof psr !== 'boolean')
+                    bad(`${ep}.preventSelfReview`, 'not a boolean')
+                else if (psr !== undefined && rv === undefined)
+                    bad(`${ep}.preventSelfReview`, 'needs reviewers')
+            }
             if (!Array.isArray(tiers) || tiers.length === 0) {
-                bad(ep, 'not a non-empty list of tiers')
+                bad(tp, 'not a non-empty list of tiers')
                 continue
             }
             for (const [i, t] of tiers.entries())
                 if (!TIERS.includes(t))
-                    bad(`${ep}[${i}]`, `unknown tier ${JSON.stringify(t)}`)
+                    bad(`${tp}[${i}]`, `unknown tier ${JSON.stringify(t)}`)
                 else if (t === 'agent')
-                    bad(`${ep}[${i}]`, 'agent branches never deploy')
+                    bad(`${tp}[${i}]`, 'agent branches never deploy')
         }
         for (const [t, actors] of Object.entries(
             isObj(full.bypass) ? full.bypass : {},

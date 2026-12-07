@@ -7,17 +7,26 @@ import {
     diff,
     type EnvPolicy,
     envBranches,
+    envConfig,
     envDiff,
     type Fleet,
     mergeQueueIneligible,
     normalise,
     type RepoConfig,
     type Ruleset,
+    reviewersDiff,
+    reviewersIneligible,
     tool,
     wantsMergeQueue,
 } from '../rulesets/index.ts'
 import { isPlanGated } from '../rulesets/plan-gate.ts'
-import { type RulesetApi, syncRepo } from '../scripts/presets/rulesets.ts'
+import {
+    type EnvResponse,
+    envPutBody,
+    haveReviewers,
+    type RulesetApi,
+    syncRepo,
+} from '../scripts/presets/rulesets.ts'
 
 describe('syncRepo with a token that cannot read bypass_actors', () => {
     test('reports which rulesets were not fully compared', async () => {
@@ -360,6 +369,22 @@ describe('raw rulesets (another fleet, --config)', () => {
                 'a/h': { environments: { '': ['main'] } },
                 'a/i': { bypass: { main: {}, dev: [] } },
                 'a/j': { rulesets: [], retire: [], tiers: ['main'] },
+                'a/k': {
+                    environments: {
+                        prod: { tiers: ['main'], reviewer: ['x'] },
+                        preview: { reviewers: 'x' },
+                        staging: {
+                            tiers: ['agent'],
+                            reviewers: ['a', 'A', 'org/team', 'not a name'],
+                            preventSelfReview: 'yes',
+                        },
+                        dev: { tiers: ['main'], preventSelfReview: true },
+                        qa: {
+                            tiers: ['main'],
+                            reviewers: ['a', 'b', 'c', 'd', 'e', 'f', 'g'],
+                        },
+                    },
+                },
             })
         } catch (e) {
             msg = (e as Error).message
@@ -381,6 +406,15 @@ describe('raw rulesets (another fleet, --config)', () => {
             '"a/i".bypass.main: not a list of bypass actors',
             '"a/i".bypass.dev: unknown tier "dev"',
             '"a/j".tiers: unknown field',
+            '"a/k".environments."prod".reviewer: unknown field',
+            '"a/k".environments."preview".reviewers: not a list of names',
+            '"a/k".environments."preview".tiers: not a non-empty list of tiers',
+            '"a/k".environments."staging".tiers[0]: agent branches never deploy',
+            '"a/k".environments."staging".reviewers[1]: listed twice',
+            '"a/k".environments."staging".reviewers[3]: "not a name" is not a login or org/team-slug',
+            '"a/k".environments."staging".preventSelfReview: not a boolean',
+            '"a/k".environments."dev".preventSelfReview: needs reviewers',
+            '"a/k".environments."qa".reviewers: GitHub allows at most 6',
         ]) {
             expect(msg).toContain(want)
         }
@@ -507,7 +541,7 @@ describe('environment branch policies', () => {
         ...over,
     })
     const npm = envBranches(
-        REPOS['taraxvoid/voidflow'].environments.npm,
+        envConfig(REPOS['taraxvoid/voidflow'].environments.npm).tiers,
         'main',
     )
 
@@ -557,6 +591,134 @@ describe('environment branch policies', () => {
                 ['main'],
             ),
         ).toEqual(['- branch feature/*', '- tag v*'])
+    })
+})
+
+describe('environment reviewers', () => {
+    const none = { reviewers: [], preventSelfReview: false }
+
+    test('checkFleet accepts the object form next to the list form', () => {
+        const environments = {
+            npm: ['main'],
+            prod: {
+                tiers: ['main'],
+                reviewers: ['taraxvoid', 'ravenflight/ops'],
+                preventSelfReview: false,
+            },
+            preview: { tiers: ['main'] },
+        }
+        expect(checkFleet({ 'a/b': { environments } })['a/b']).toMatchObject({
+            environments,
+        })
+    })
+
+    test('envConfig reads both forms', () => {
+        expect(envConfig(['main'])).toEqual({ tiers: ['main'] })
+        expect(envConfig({ tiers: ['main'], reviewers: [] })).toEqual({
+            tiers: ['main'],
+            reviewers: [],
+        })
+    })
+
+    test('matching reviewers are in sync, whatever their case and order', () => {
+        expect(
+            reviewersDiff(
+                { reviewers: ['TaraXVoid', 'o/ops'], preventSelfReview: false },
+                { reviewers: ['o/ops', 'taraxvoid'], preventSelfReview: false },
+            ),
+        ).toEqual([])
+    })
+
+    test('added and removed reviewers and self-review show as drift', () => {
+        expect(
+            reviewersDiff(
+                { reviewers: ['old'], preventSelfReview: false },
+                { reviewers: ['new'], preventSelfReview: true },
+            ),
+        ).toEqual(['- reviewer old', '+ reviewer new', '+ prevent self-review'])
+        expect(
+            reviewersDiff(none, { reviewers: ['a'], preventSelfReview: false }),
+        ).toEqual(['+ reviewer a'])
+    })
+
+    test('an empty list removes reviewers, and self-review is moot without them', () => {
+        expect(
+            reviewersDiff({ reviewers: ['a'], preventSelfReview: true }, none),
+        ).toEqual(['- reviewer a'])
+        expect(reviewersDiff(none, none)).toEqual([])
+    })
+
+    test('only private repos without Enterprise are plan-gated', () => {
+        const org = { type: 'Organization' }
+        const user = { type: 'User' }
+        expect(reviewersIneligible({ owner: user, private: false })).toBeNull()
+        expect(
+            reviewersIneligible({ owner: org, private: false }, 'free'),
+        ).toBeNull()
+        expect(reviewersIneligible({ owner: user, private: true })).toContain(
+            'personal account',
+        )
+        expect(reviewersIneligible({ owner: org, private: true }, 'team')).toBe(
+            'private repo on the team plan; required reviewers need GitHub Enterprise',
+        )
+        expect(
+            reviewersIneligible({ owner: org, private: true }, 'enterprise'),
+        ).toBeNull()
+        // An org plan only owners can read: left to the API.
+        expect(reviewersIneligible({ owner: org, private: true })).toBeNull()
+    })
+
+    const raw: EnvResponse = {
+        can_admins_bypass: false,
+        deployment_branch_policy: null,
+        protection_rules: [
+            { type: 'wait_timer', wait_timer: 5 },
+            {
+                type: 'required_reviewers',
+                prevent_self_review: false,
+                reviewers: [
+                    { type: 'User', reviewer: { id: 1, login: 'taraxvoid' } },
+                    { type: 'Team', reviewer: { id: 2, slug: 'ops' } },
+                ],
+            },
+        ],
+    }
+
+    test('haveReviewers names users by login and teams by the repo owner', () => {
+        expect(haveReviewers(raw, 'org')).toEqual({
+            reviewers: ['taraxvoid', 'org/ops'],
+            preventSelfReview: false,
+        })
+        expect(haveReviewers(null, 'org')).toEqual(none)
+    })
+
+    test('without reviewers to set, the PUT keeps the existing protection', () => {
+        expect(envPutBody(raw)).toEqual({
+            wait_timer: 5,
+            prevent_self_review: false,
+            reviewers: [
+                { type: 'User', id: 1 },
+                { type: 'Team', id: 2 },
+            ],
+            can_admins_bypass: false,
+            deployment_branch_policy: {
+                protected_branches: false,
+                custom_branch_policies: true,
+            },
+        })
+    })
+
+    test('with reviewers to set, the PUT replaces them and keeps the rest', () => {
+        const body = envPutBody(raw, {
+            ids: [{ type: 'User', id: 9 }],
+            preventSelfReview: true,
+        })
+        expect(body.reviewers).toEqual([{ type: 'User', id: 9 }])
+        expect(body.prevent_self_review).toBe(true)
+        expect(body.wait_timer).toBe(5)
+        const cleared = envPutBody(raw, { ids: [], preventSelfReview: true })
+        expect(cleared.reviewers).toEqual([])
+        expect(cleared.prevent_self_review).toBe(false)
     })
 })
 
