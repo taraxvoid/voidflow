@@ -124,6 +124,8 @@ const server = createServer((req, res) => {
         'content-type':
             TYPES[extname(file).toLowerCase()] ?? 'application/octet-stream',
     })
+    // resolveFile only returns regular files inside the served build dir.
+    // nosemgrep
     createReadStream(file).pipe(res)
 })
 // No host: listen on every address, so `localhost` reaches it over IPv4 or IPv6.
@@ -161,6 +163,8 @@ console.log(`Serving ${dir} at ${site}`)
 const onPath = (cmd: string) =>
     (process.env.PATH ?? '')
         .split(delimiter)
+        // A lookup on the runner's own PATH for a fixed command name.
+        // nosemgrep
         .some((d) => d !== '' && existsSync(join(d, cmd)))
 const [runner, ...runnerArgs] =
     process.versions.bun || onPath('bunx') ? ['bunx'] : ['npx', '--yes']
