@@ -22,7 +22,11 @@ import {
     runActionsLock,
 } from './init/actions-lock.ts'
 import { colorEnabled, type Paint, painter, statusStyle } from './init/color.ts'
-import { mergeSettings, withSettings } from './init/config-settings.ts'
+import {
+    disableConflicts,
+    mergeSettings,
+    withSettings,
+} from './init/config-settings.ts'
 import { deployCtx, deploySteps } from './init/deploy-steps.ts'
 import {
     applyFiles,
@@ -432,6 +436,12 @@ export async function main(
             `--preset rulesets needs --kind tool|site or a ${CONFIG_FILE}`,
             prog,
         )
+    const clash = disableConflicts(existingConfig?.settings, flagGroups)
+    if (clash.length > 0)
+        fail(
+            `${CONFIG_FILE} disables ${clash.join(', ')}, which the --enable flags would turn on; take ${clash.length > 1 ? 'them' : 'it'} out of settings.disable first`,
+            prog,
+        )
     const merged = mergeSettings(
         existingConfig?.settings,
         flagGroups,
@@ -713,6 +723,12 @@ export async function main(
             const run = await runSettings(gh, repo, {
                 enabled,
                 skip: settingSkip,
+                // The file's disables, minus this run's --skip/--only.
+                disable: new Set(
+                    (merged.settings?.disable ?? []).filter(
+                        (n) => !settingSkip.has(n),
+                    ),
+                ),
                 dryRun,
             })
             settingResults = run.results

@@ -4,7 +4,11 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { checkVoidflowConfig } from '../config/index.ts'
 import { configSource } from '../config/source.ts'
-import { mergeSettings, withSettings } from '../scripts/init/config-settings.ts'
+import {
+    disableConflicts,
+    mergeSettings,
+    withSettings,
+} from '../scripts/init/config-settings.ts'
 
 describe('configSource', () => {
     test('the minimal file prints as the template always has', () => {
@@ -99,6 +103,20 @@ describe('mergeSettings', () => {
             settings: file,
             added: [],
         })
+    })
+    test("the file's disables are kept", () => {
+        expect(
+            mergeSettings({ disable: ['auto-merge'] }, ['pvr'], []).settings,
+        ).toEqual({ enable: ['pvr'], disable: ['auto-merge'] })
+    })
+
+    test('flags that turn on a disabled setting conflict', () => {
+        const file = { disable: ['auto-merge', 'update-branch'] }
+        expect(disableConflicts(file, ['agentic'])).toEqual([
+            'auto-merge',
+            'update-branch',
+        ])
+        expect(disableConflicts(file, ['pvr'])).toEqual([])
     })
 })
 

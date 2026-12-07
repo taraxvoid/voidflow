@@ -44,6 +44,9 @@ export function mergeSettings(
         const g = SETTING_GROUPS[n]
         return g === 'baseline' || on.has(g)
     })
+    // Kept as the file has them; init refuses flags that would turn on a
+    // disabled setting's group (disableConflicts) before merging.
+    const disables = [...(file?.disable ?? [])]
     const added = [
         ...enable
             .filter((g) => !fileEnable.has(g))
@@ -52,14 +55,31 @@ export function mergeSettings(
             .filter((n) => !fileSkip.has(n))
             .map((n) => `settings.skip + ${n}`),
     ]
-    if (enable.length === 0 && skips.length === 0) return { added }
+    if (enable.length === 0 && skips.length === 0 && disables.length === 0)
+        return { added }
     return {
         settings: {
             ...(enable.length > 0 ? { enable } : {}),
             ...(skips.length > 0 ? { skip: skips } : {}),
+            ...(disables.length > 0 ? { disable: disables } : {}),
         },
         added,
     }
+}
+
+/**
+ * The file's disabled settings that `flags` would turn on: init stops rather
+ * than write a config where a setting is both enabled and disabled.
+ */
+export function disableConflicts(
+    file: SettingsConfig | undefined,
+    flags: readonly SettingsGroup[],
+): string[] {
+    const on = enabledGroups(flags)
+    return (file?.disable ?? []).filter((n) => {
+        const g = SETTING_GROUPS[n]
+        return g !== undefined && g !== 'baseline' && on.has(g)
+    })
 }
 
 /** The config with `settings` replaced, key order kept, `settings` last when new. */

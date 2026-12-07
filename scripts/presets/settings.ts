@@ -64,6 +64,7 @@ export async function settingsCommand(
     const run = await runSettings(gh, repo, {
         enabled,
         skip: new Set(cfg.settings?.skip),
+        disable: new Set(cfg.settings?.disable),
         dryRun: opts.mode !== 'apply',
     })
     if (run.notAdmin !== undefined)
