@@ -34,6 +34,14 @@ type Setting = {
     name: string
     read(gh: Gh, repo: string, info: RepoInfo): Promise<boolean>
     write(gh: Gh, repo: string, info: RepoInfo): Promise<void>
+    /**
+     * The off state, for `settings.disable`: `read` is true when the setting
+     * is off. Only DISABLEABLE settings (config/settings.ts) have one.
+     */
+    off?: {
+        read: (gh: Gh, repo: string, info: RepoInfo) => Promise<boolean>
+        write: (gh: Gh, repo: string, info: RepoInfo) => Promise<void>
+    }
 }
 
 /** An API failure carrying the HTTP status, so the classifier can see 403/422. */
@@ -294,15 +302,18 @@ function repoFlag(
         | 'allow_update_branch'
         | 'delete_branch_on_merge',
 ): Setting {
+    const value = async (gh: Gh, repo: string) =>
+        object((await get(gh, `repos/${repo}`)).body)?.[field]
     return {
         name,
-        async read(gh, repo) {
-            return (
-                object((await get(gh, `repos/${repo}`)).body)?.[field] === true
-            )
-        },
+        read: async (gh, repo) => (await value(gh, repo)) === true,
         write: (gh, repo) =>
             send(gh, 'PATCH', `repos/${repo}`, { [field]: true }),
+        off: {
+            read: async (gh, repo) => (await value(gh, repo)) === false,
+            write: (gh, repo) =>
+                send(gh, 'PATCH', `repos/${repo}`, { [field]: false }),
+        },
     }
 }
 
@@ -531,11 +542,23 @@ export async function runSettings(
     sel: {
         enabled: ReadonlySet<SettingsGroup>
         skip: ReadonlySet<string>
+        /** Settings to check are off (settings.disable). */
+        disable?: ReadonlySet<string>
         dryRun: boolean
     },
 ): Promise<SettingsRun> {
+    const disable = sel.disable ?? new Set<string>()
     const names = new Set(selectSettings(sel.enabled, sel.skip))
+    for (const n of disable) names.add(n)
+    // The off state stands in for the on one; a setting without one is never
+    // disabled (settingsProblems rejects it), so it is left out here too.
     const chosen = SETTINGS.filter((s) => names.has(s.name))
+        .map((s) =>
+            disable.has(s.name)
+                ? s.off && { ...s, read: s.off.read, write: s.off.write }
+                : s,
+        )
+        .filter((s): s is Setting => s !== undefined)
     let info: RepoInfo
     try {
         const { owner, name } = split(repo)
@@ -582,14 +605,16 @@ export async function runSettings(
         return { results: [], notAdmin: info.viewerPermission ?? 'none' }
     const results: SettingResult[] = []
     for (const s of chosen) {
+        // A disabled setting's row says so, so `applied` reads as turned off.
+        const off = disable.has(s.name) ? { detail: 'off' } : {}
         try {
             if (await s.read(gh, repo, info)) {
-                results.push({ name: s.name, status: 'unchanged' })
+                results.push({ name: s.name, status: 'unchanged', ...off })
             } else if (sel.dryRun) {
-                results.push({ name: s.name, status: 'would-apply' })
+                results.push({ name: s.name, status: 'would-apply', ...off })
             } else {
                 await s.write(gh, repo, info)
-                results.push({ name: s.name, status: 'applied' })
+                results.push({ name: s.name, status: 'applied', ...off })
             }
         } catch (e) {
             results.push(classifyError(s.name, e, info))

@@ -265,6 +265,15 @@ export default {
   its own (it adds files only).
 - `skip` names settings to leave alone. A skipped setting must be in the
   baseline or an enabled group.
+- `disable` names settings that must be **off**: `plan` and `check` report
+  one that is on as drift, and `apply` turns it off (its row says `off`).
+  Only `auto-merge`, `update-branch` and `delete-branch-on-merge` can be
+  disabled, and only while their group is not in `enable`; a disabled
+  setting can't also be skipped. The baseline can't be disabled (voidflow is
+  secure by default), nor can settings whose off state isn't one thing
+  (labels, `actions-permissions`, `fork-pr-approval`) or would weaken
+  security (`pvr`). `init` never writes `disable`; it keeps the file's, and
+  refuses `--enable-*` flags that would turn on a disabled setting's group.
 - `init` writes both: a fresh config records the run's `--enable-*` flags and
   setting `--skip`s. In a repo that already has a config, the file's settings
   run along with the flags', and when the flags add any, `init` writes the file
@@ -284,8 +293,9 @@ export default {
 | actions-relock | `label-relock-actions` |
 <!-- settings:end -->
 
-Settings are enable-only. Each has one target state, and taking a group out
-of `enable` stops checking it without turning anything off.
+Taking a group out of `enable`, or skipping a setting, stops checking it
+without turning anything off; list a setting in `disable` to assert it is
+off.
 
 Reading them needs `gh` authenticated as an admin of the repo. voidflow checks
 that first: without admin, a 403 would look like a plan limit and hide drift.

@@ -110,6 +110,33 @@ describe('voidflow settings', () => {
         expect(r.lines.at(-1)).toBe('5 setting(s) changed')
     })
 
+    test('disable: an on setting is drift, and apply turns it off', async () => {
+        const repoBody = (autoMerge: boolean): GhResult => ({
+            status: 200,
+            body: {
+                allow_auto_merge: autoMerge,
+                security_and_analysis: {
+                    secret_scanning: { status: 'enabled' },
+                    secret_scanning_push_protection: { status: 'enabled' },
+                },
+            },
+        })
+        const cfg: VoidflowConfig = {
+            kind: 'tool',
+            settings: { disable: ['auto-merge'] },
+        }
+        const on = () => fake({ override: { 'GET repos/o/r': repoBody(true) } })
+        const check = await run(on(), 'check', { cfg })
+        expect(check.code).toBe(1)
+        expect(check.lines.join('\n')).toMatch(/would-apply\s+auto-merge\s+off/)
+        const gh = on()
+        const apply = await run(gh, 'apply', { cfg })
+        expect(apply.code).toBe(0)
+        expect(gh.writes).toEqual(['PATCH repos/o/r'])
+        const off = fake({ override: { 'GET repos/o/r': repoBody(false) } })
+        expect((await run(off, 'check', { cfg })).code).toBe(0)
+    })
+
     test('plan-gated skips warn and are not drift', async () => {
         const gh = fake({
             on: false,

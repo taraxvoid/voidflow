@@ -36,12 +36,29 @@ export const SETTING_GROUPS: Readonly<
     'label-relock-actions': 'actions-relock',
 }
 
+/**
+ * Settings that `disable` can assert are off: each has one plain off state.
+ * The baseline stays on (voidflow is secure by default), and settings whose
+ * off state is not one thing (labels, Actions permissions, fork PR approval)
+ * or would weaken security (pvr) are not listed.
+ */
+export const DISABLEABLE: readonly string[] = [
+    'auto-merge',
+    'update-branch',
+    'delete-branch-on-merge',
+]
+
 /** The `settings` section: opt-in groups to check, and settings to leave alone. */
 export type SettingsConfig = {
     /** Opt-in groups, by their `voidflow init --enable-*` names. */
     enable?: SettingsGroup[]
     /** Setting names to leave out (see docs/config.md for the list). */
     skip?: string[]
+    /**
+     * Settings that must be off: checked, and turned off by `apply`. Only
+     * DISABLEABLE ones, and not in an enabled group.
+     */
+    disable?: string[]
 }
 
 /** Groups `actions-relock` brings along: relock without verify is half a feature. */
@@ -71,9 +88,9 @@ export function settingsProblems(x: unknown): string[] {
     const s = x as Record<string, unknown>
     const errs: string[] = []
     for (const k of Object.keys(s))
-        if (k !== 'enable' && k !== 'skip')
+        if (k !== 'enable' && k !== 'skip' && k !== 'disable')
             errs.push(`settings.${k}: unknown field`)
-    const list = (k: 'enable' | 'skip'): unknown[] | null => {
+    const list = (k: 'enable' | 'skip' | 'disable'): unknown[] | null => {
         const v = s[k]
         if (v === undefined) return []
         if (!Array.isArray(v) || v.some((e) => typeof e !== 'string')) {
@@ -106,6 +123,30 @@ export function settingsProblems(x: unknown): string[] {
                 `settings.skip: ${name} is in ${group}, which settings.enable does not list`,
             )
         skipped.add(name)
+    }
+    const disabled = new Set<string>()
+    // list() has checked these are strings (or returned null).
+    for (const name of (list('disable') ?? []) as string[]) {
+        const group = SETTING_GROUPS[name]
+        if (!Object.hasOwn(SETTING_GROUPS, name))
+            errs.push(
+                `settings.disable: unknown setting ${JSON.stringify(name)}`,
+            )
+        else if (disabled.has(name))
+            errs.push(`settings.disable: ${name} is listed twice`)
+        else if (!DISABLEABLE.includes(name))
+            errs.push(
+                `settings.disable: ${name} cannot be disabled (${DISABLEABLE.join(', ')} can)`,
+            )
+        else if (skipped.has(name))
+            errs.push(
+                `settings.disable: ${name} is also in settings.skip; list it in one`,
+            )
+        else if (group !== 'baseline' && on.has(group))
+            errs.push(
+                `settings.disable: ${name} is in ${group}, which settings.enable turns on`,
+            )
+        disabled.add(name)
     }
     return errs
 }

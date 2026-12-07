@@ -104,6 +104,41 @@ describe('checkVoidflowConfig', () => {
         )
     })
 
+    test('settings.disable takes only disableable settings outside enabled groups', () => {
+        const p = (settings: unknown) => problems({ kind: 'tool', settings })
+        expect(() =>
+            checkVoidflowConfig({
+                kind: 'tool',
+                settings: { disable: ['auto-merge', 'update-branch'] },
+            }),
+        ).not.toThrow()
+        expect(p({ disable: 'auto-merge' })).toContain(
+            'settings.disable: not a list of strings',
+        )
+        expect(p({ disable: ['auto-merj'] })).toContain(
+            'settings.disable: unknown setting "auto-merj"',
+        )
+        expect(p({ disable: ['auto-merge', 'auto-merge'] })).toContain(
+            'settings.disable: auto-merge is listed twice',
+        )
+        for (const name of ['codeql', 'pvr', 'label-low-risk'])
+            expect(p({ disable: [name] })).toContain(
+                `settings.disable: ${name} cannot be disabled`,
+            )
+        expect(p({ enable: ['agentic'], disable: ['auto-merge'] })).toContain(
+            'settings.disable: auto-merge is in agentic, which settings.enable turns on',
+        )
+        expect(
+            p({
+                enable: ['agentic'],
+                skip: ['auto-merge'],
+                disable: ['auto-merge'],
+            }),
+        ).toContain(
+            'settings.disable: auto-merge is also in settings.skip; list it in one',
+        )
+    })
+
     test('actions-relock enables actions-lock', () => {
         expect([...enabledGroups(['actions-relock'])]).toEqual([
             'actions-relock',
