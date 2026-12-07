@@ -313,3 +313,130 @@ describe('cloudflare-preview action shape', () => {
         expect(rm.if).toContain('always()')
     })
 })
+
+describe('cloudflare-preview comment', () => {
+    // A fake gh: a listing prints FAKE_LIST (what the --jq filter would
+    // give), a PATCH or POST records its endpoint and body.
+    const comment = (env: Record<string, string>, existing?: string) => {
+        const bin = mkdtempSync(join(tmpdir(), 'voidflow-gh-'))
+        const gh = join(bin, 'gh')
+        writeFileSync(
+            gh,
+            [
+                '#!/usr/bin/env bash',
+                'if [ "$2" = "-X" ]; then',
+                `  echo "$3 $4" > "${bin}/call"`,
+                `  printf '%s' "\${6#body=}" > "${bin}/body"`,
+                'else',
+                `  printf '%s' "$FAKE_LIST"`,
+                'fi',
+                '',
+            ].join('\n'),
+        )
+        chmodSync(gh, 0o755)
+        const list = existing
+            ? Buffer.from(JSON.stringify({ id: 99, body: existing })).toString(
+                  'base64',
+              )
+            : ''
+        const r = run(read('actions/cloudflare-preview/comment.sh'), {
+            PATH: `${bin}:${process.env.PATH}`,
+            GH_REPO: 'o/r',
+            PR_NUMBER: '7',
+            PREVIEW_NAME: 'pr-7',
+            SHA: 'abcdef1234567890',
+            GITHUB_RUN_ID: '123',
+            FAKE_LIST: list,
+            ...env,
+        })
+        const out = (f: string) =>
+            existsSync(join(bin, f))
+                ? readFileSync(join(bin, f), 'utf8').trim()
+                : ''
+        return { ...r, call: out('call'), body: out('body') }
+    }
+
+    test('runs on success, failure and delete, never on a cancelled run', () => {
+        const s = step('comment')
+        expect(s.if).toContain('!cancelled()')
+        expect(s.if).toContain("steps.delete.outcome == 'success'")
+        expect(s.env.STATE).toContain("'deleted'")
+        expect(s.env.STATE).toContain("'failed'")
+    })
+
+    test('a first ready Preview posts a table with both URLs and the commit', () => {
+        const r = comment({
+            STATE: 'ready',
+            INPUT_ENV: 'preview',
+            PREVIEW_URL: 'https://pr-7-site.acct.workers.dev',
+            DEPLOYMENT_URL: 'https://abc-pr-7-site.acct.workers.dev',
+        })
+        expect(r.code).toBe(0)
+        expect(r.call).toBe('POST repos/o/r/issues/7/comments')
+        expect(r.body).toStartWith(
+            '<!-- voidflow-cloudflare-preview:pr-7 -->\n<!-- voidflow-preview-url:https://pr-7-site.acct.workers.dev -->',
+        )
+        expect(r.body).toContain('### Cloudflare Preview ready')
+        expect(r.body).toContain(
+            '| Name | Status | Preview | Commit | Updated |',
+        )
+        expect(r.body).toContain(
+            '[pr-7-site.acct.workers.dev](https://pr-7-site.acct.workers.dev)',
+        )
+        expect(r.body).toContain(
+            '[this deployment](https://abc-pr-7-site.acct.workers.dev)',
+        )
+        expect(r.body).toContain(
+            '[`abcdef1`](https://github.com/o/r/pull/7/commits/abcdef1234567890)',
+        )
+        expect(r.body).toContain('(env `preview`)')
+        expect(r.body).toContain('https://github.com/o/r/actions/runs/123')
+    })
+
+    test('a later push edits the existing comment', () => {
+        const r = comment(
+            { STATE: 'ready', PREVIEW_URL: 'https://x.workers.dev' },
+            '<!-- voidflow-cloudflare-preview:pr-7 -->\nPreview: old',
+        )
+        expect(r.call).toBe('PATCH repos/o/r/issues/comments/99')
+    })
+
+    test('a failed build keeps pointing at the last good Preview', () => {
+        const r = comment(
+            { STATE: 'failed' },
+            '<!-- voidflow-cloudflare-preview:pr-7 -->\n<!-- voidflow-preview-url:https://old.workers.dev -->\n### Cloudflare Preview ready',
+        )
+        expect(r.call).toBe('PATCH repos/o/r/issues/comments/99')
+        expect(r.body).toContain('### Cloudflare Preview failed')
+        expect(r.body).toContain(
+            '[logs](https://github.com/o/r/actions/runs/123)',
+        )
+        expect(r.body).toContain('[old.workers.dev](https://old.workers.dev)')
+        expect(r.body).toContain(
+            '<!-- voidflow-preview-url:https://old.workers.dev -->',
+        )
+    })
+
+    test('a first build that fails says no Preview exists yet', () => {
+        const r = comment({ STATE: 'failed' })
+        expect(r.call).toBe('POST repos/o/r/issues/7/comments')
+        expect(r.body).toContain('none yet')
+        expect(r.body).not.toContain('voidflow-preview-url')
+    })
+
+    test('delete marks the comment deleted and drops the link', () => {
+        const r = comment(
+            { STATE: 'deleted' },
+            '<!-- voidflow-cloudflare-preview:pr-7 -->\n<!-- voidflow-preview-url:https://old.workers.dev -->',
+        )
+        expect(r.call).toBe('PATCH repos/o/r/issues/comments/99')
+        expect(r.body).toContain('### Cloudflare Preview deleted')
+        expect(r.body).not.toContain('old.workers.dev')
+    })
+
+    test('delete with no comment posts nothing', () => {
+        const r = comment({ STATE: 'deleted' })
+        expect(r.code).toBe(0)
+        expect(r.call).toBe('')
+    })
+})

@@ -148,6 +148,32 @@ describe('loadVoidflowConfig', () => {
         expect((await loadVoidflowConfig(path)).kind).toBe('site')
     })
 
+    test('runs the file without this process credentials', async () => {
+        const saved = {
+            CF_TOKEN_ADMIN: process.env.CF_TOKEN_ADMIN,
+            GH_TOKEN: process.env.GH_TOKEN,
+        }
+        process.env.CF_TOKEN_ADMIN = 'admin-secret'
+        process.env.GH_TOKEN = 'gh-secret'
+        try {
+            const path = file(
+                "const leaked = Object.values(process.env).some((v) => v === 'admin-secret' || v === 'gh-secret')\nexport default { kind: leaked ? 'leaked' : 'site' }",
+            )
+            expect((await loadVoidflowConfig(path)).kind).toBe('site')
+        } finally {
+            for (const [k, v] of Object.entries(saved))
+                if (v === undefined) delete process.env[k]
+                else process.env[k] = v
+        }
+    })
+
+    test('ignores console output and timers left running', async () => {
+        const path = file(
+            'console.log(\'@@voidflow-config@@{"json":"{}"}\')\nsetInterval(() => {}, 1000)\nexport default { kind: \'tool\' }',
+        )
+        expect((await loadVoidflowConfig(path, 10_000)).kind).toBe('tool')
+    })
+
     test('rejects a file that does not load, naming it', async () => {
         const cases: [string, string][] = [
             ['export default {', ''],

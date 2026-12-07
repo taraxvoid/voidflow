@@ -11,9 +11,18 @@ export interface PreviewConfigOptions {
     projects?: Project[]
     /** Default `./test/e2e`. */
     testDir?: string
+    /**
+     * Pass `--ignore-lock` to the `preview` script. Default: true when
+     * package.json's `preview` runs `astro preview` (or can't be read), false
+     * otherwise, e.g. for `wrangler dev`, which rejects the flag.
+     */
+    ignoreLock?: boolean
 }
 
 export const defaultProjects: Project[]
+
+/** Whether `<cwd>/package.json`'s `preview` script runs `astro preview`. */
+export function previewIsAstro(cwd?: string): boolean
 
 export function definePreviewConfig(
     options?: PreviewConfigOptions,

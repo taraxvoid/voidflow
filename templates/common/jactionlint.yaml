@@ -1,0 +1,18 @@
+# jactionlint's default profile: actionlint's checks plus the policy rules
+# (pinning, timeouts, concurrency, permissions). site-ci/tool-ci and a local
+# run both read this file, so they agree.
+profile: default
+
+rules:
+  unpinned-uses:
+    # voidflow releases are immutable (a vX.Y.Z tag cannot be moved), so its
+    # reusable workflows and actions are referenced by version tag. Every other
+    # action needs a commit SHA, or a tag that .github/workflows/actions.lock
+    # pins to one (actions-lock, on by default; jactionlint 2.3.0 or later).
+    policies:
+      taraxvoid/voidflow: ref-pin
+
+paths:
+  # gh-aw compiles these; its runtime installs its own pinned npm packages.
+  .github/workflows/*.lock.yml:
+    ignore: [adhoc-packages]

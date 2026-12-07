@@ -1,5 +1,12 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
-import { defaultProjects, definePreviewConfig } from '../playwright/index.mjs'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import {
+    defaultProjects,
+    definePreviewConfig,
+    previewIsAstro,
+} from '../playwright/index.mjs'
 
 const ENV_KEYS = [
     'CI',
@@ -66,6 +73,73 @@ describe('definePreviewConfig outside CI', () => {
         expect(definePreviewConfig({ runner: 'npm' }).webServer.command).toBe(
             'npm run preview -- --port 5123 --ignore-lock',
         )
+    })
+})
+
+describe('--ignore-lock', () => {
+    let dir
+    beforeEach(() => {
+        dir = mkdtempSync(join(tmpdir(), 'vf-preview-'))
+    })
+    afterEach(() => rmSync(dir, { recursive: true, force: true }))
+    const site = (pkg) => {
+        writeFileSync(join(dir, 'package.json'), JSON.stringify(pkg))
+        return dir
+    }
+
+    test('detects astro preview', () => {
+        expect(
+            previewIsAstro(site({ scripts: { preview: 'astro preview' } })),
+        ).toBe(true)
+        expect(
+            previewIsAstro(
+                site({ scripts: { preview: 'bunx astro  preview --host' } }),
+            ),
+        ).toBe(true)
+    })
+
+    test('other preview commands do not get it', () => {
+        expect(
+            previewIsAstro(site({ scripts: { preview: 'wrangler dev' } })),
+        ).toBe(false)
+        expect(
+            previewIsAstro(site({ scripts: { preview: 'vite preview' } })),
+        ).toBe(false)
+    })
+
+    test('assumes astro without a package.json or preview script', () => {
+        expect(previewIsAstro(dir)).toBe(true)
+        expect(previewIsAstro(site({ scripts: {} }))).toBe(true)
+        writeFileSync(join(dir, 'package.json'), '{not json')
+        expect(previewIsAstro(dir)).toBe(true)
+    })
+
+    test('ignoreLock overrides the detection', () => {
+        process.env.PLAYWRIGHT_TEST_PORT = '5123'
+        expect(
+            definePreviewConfig({ ignoreLock: false }).webServer.command,
+        ).toBe('bun run preview --port 5123')
+        expect(
+            definePreviewConfig({ runner: 'npm', ignoreLock: false }).webServer
+                .command,
+        ).toBe('npm run preview -- --port 5123')
+        expect(
+            definePreviewConfig({ ignoreLock: true }).webServer.command,
+        ).toBe('bun run preview --port 5123 --ignore-lock')
+    })
+
+    test('a wrangler dev site gets no --ignore-lock by default', () => {
+        process.env.PLAYWRIGHT_TEST_PORT = '5123'
+        site({ scripts: { preview: 'wrangler dev' } })
+        const cwd = process.cwd()
+        process.chdir(dir)
+        try {
+            expect(definePreviewConfig().webServer.command).toBe(
+                'bun run preview --port 5123',
+            )
+        } finally {
+            process.chdir(cwd)
+        }
     })
 })
 
