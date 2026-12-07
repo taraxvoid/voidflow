@@ -37,7 +37,11 @@ export default {
   the tiers. A snapshot of what GitHub has now (`gh api
   repos/<owner>/<repo>/rulesets/<id>`, keeping `name`, `target`,
   `enforcement`, `conditions`, `bypass_actors` and `rules`) plans with no
-  drift. Unknown fields are errors, reported by path.
+  drift. Unknown fields are errors, reported by path. An `environments`
+  entry is the list of tiers that may deploy to it, or
+  `{ tiers, reviewers, preventSelfReview }` to also require an approval;
+  leave `tiers` out to keep the branch policy, as `preview` needs (see
+  [Branch rulesets](../CONTRIBUTING.md#branch-rulesets)).
 - `cloudflare` is optional: the repo's scoped Cloudflare deploy tokens, for
   `voidflow plan|check|apply tokens` (see [Cloudflare tokens](#cloudflare-tokens)).
 - `settings` is optional: the repo settings to check on top of the baseline,
