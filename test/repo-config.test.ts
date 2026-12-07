@@ -149,21 +149,20 @@ describe('loadVoidflowConfig', () => {
     })
 
     test('runs the file without this process credentials', async () => {
-        const saved = {
-            CF_TOKEN_ADMIN: process.env.CF_TOKEN_ADMIN,
-            GH_TOKEN: process.env.GH_TOKEN,
-        }
-        process.env.CF_TOKEN_ADMIN = 'admin-secret'
-        process.env.GH_TOKEN = 'gh-secret'
+        // Each credential variable gets a marker value the config looks for.
+        const names = ['CF_TOKEN_ADMIN', 'GH_TOKEN']
+        const saved = names.map((k) => process.env[k])
+        for (const k of names) process.env[k] = `marker-${k}`
         try {
             const path = file(
-                "const leaked = Object.values(process.env).some((v) => v === 'admin-secret' || v === 'gh-secret')\nexport default { kind: leaked ? 'leaked' : 'site' }",
+                "const leaked = Object.values(process.env).some((v) => v?.startsWith('marker-'))\nexport default { kind: leaked ? 'leaked' : 'site' }",
             )
             expect((await loadVoidflowConfig(path)).kind).toBe('site')
         } finally {
-            for (const [k, v] of Object.entries(saved))
-                if (v === undefined) delete process.env[k]
-                else process.env[k] = v
+            names.forEach((k, i) => {
+                if (saved[i] === undefined) delete process.env[k]
+                else process.env[k] = saved[i]
+            })
         }
     })
 
