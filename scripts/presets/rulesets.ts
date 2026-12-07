@@ -16,7 +16,8 @@
  * keeps its wait timer and admin bypass as they are; policies for branches or
  * tags outside the list are deleted. Its required reviewers are set when the
  * entry names them (`{ tiers, reviewers }`) and kept as they are otherwise;
- * a private repo whose plan can't have them reports them `skipped-plan`.
+ * a private repo whose plan can't have them reports them `skipped-plan`. An
+ * entry without tiers keeps the branch policy and manages only reviewers.
  * Environments not in the config are never read or changed.
  */
 
@@ -142,13 +143,15 @@ export function haveReviewers(
 }
 
 /**
- * The PUT body for an environment: an explicit branch list, the given
- * reviewers when there are any to set, and the rest of its protection (wait
- * timer, admin bypass, and reviewers when none are given) as it is.
+ * The PUT body for an environment: an explicit branch list (or, with
+ * `branches` false, its branch policy as it is), the given reviewers when
+ * there are any to set, and the rest of its protection (wait timer, admin
+ * bypass, and reviewers when none are given) as it is.
  */
 export function envPutBody(
     raw: EnvResponse | null,
     reviewers?: { ids: ReviewerId[]; preventSelfReview: boolean },
+    branches = true,
 ): Record<string, unknown> {
     const rules = raw?.protection_rules ?? []
     const wait = rules.find((r) => r.type === 'wait_timer')
@@ -176,10 +179,9 @@ export function envPutBody(
         ...(raw?.can_admins_bypass !== undefined
             ? { can_admins_bypass: raw.can_admins_bypass }
             : {}),
-        deployment_branch_policy: {
-            protected_branches: false,
-            custom_branch_policies: true,
-        },
+        deployment_branch_policy: branches
+            ? { protected_branches: false, custom_branch_policies: true }
+            : (raw?.deployment_branch_policy ?? null),
     }
 }
 
@@ -194,12 +196,16 @@ async function reviewerId(name: string): Promise<ReviewerId> {
     return { type: 'User', id: u.id }
 }
 
-/** Set an explicit branch list, keeping the environment's other protection. */
+/**
+ * Set an explicit branch list (unless `want` is undefined, which keeps the
+ * branch policy) and the given reviewers, keeping the rest of the
+ * environment's protection.
+ */
 async function writeEnv(
     repo: string,
     env: string,
     have: { raw: EnvResponse | null; policy: EnvPolicy; ids: BranchPolicy[] },
-    want: string[],
+    want: string[] | undefined,
     reviewers?: EnvReviewers,
 ) {
     const path = `repos/${repo}/environments/${encodeURIComponent(env)}`
@@ -211,8 +217,10 @@ async function writeEnv(
                 ids: await Promise.all(reviewers.reviewers.map(reviewerId)),
                 preventSelfReview: reviewers.preventSelfReview,
             },
+            want !== undefined,
         ),
     )
+    if (want === undefined) return
     // Switching to custom policies may keep earlier ones; reread before diffing.
     const { ids } = await readEnv(repo, env)
     // Add the missing policies before deleting the obsolete ones. An old
@@ -395,9 +403,14 @@ async function syncEnvs(
     }
     for (const [env, spec] of envs) {
         const cfg = envConfig(spec)
-        const want = envBranches(cfg.tiers, info.default_branch)
+        // No tiers: the branch policy is not ours, only the reviewers are.
+        const want = cfg.tiers && envBranches(cfg.tiers, info.default_branch)
         const have = await readEnv(repo, env)
-        const lines = envDiff(have.policy, want)
+        const lines = want
+            ? envDiff(have.policy, want)
+            : have.policy.exists
+              ? []
+              : ['+ environment (missing)']
         // Reviewers are compared only when the config names them, and the
         // repo's plan can have them; otherwise they are kept as they are.
         let reviewers: EnvReviewers | undefined
@@ -417,19 +430,24 @@ async function syncEnvs(
                 ),
             )
         }
-        const by = reviewers
-            ? reviewers.reviewers.length > 0
-                ? `; reviewed by ${reviewers.reviewers.join(', ')}`
-                : '; no required reviewers'
-            : ''
+        const what = [
+            want
+                ? `deploys from ${want.join(', ')} only`
+                : 'branch policy kept',
+            ...(reviewers
+                ? [
+                      reviewers.reviewers.length > 0
+                          ? `reviewed by ${reviewers.reviewers.join(', ')}`
+                          : 'no required reviewers',
+                  ]
+                : []),
+        ].join('; ')
         if (lines.length === 0) {
-            console.log(`  ok environment "${env}" (${want.join(', ')}${by})`)
+            console.log(`  ok environment "${env}" (${what})`)
             continue
         }
         drift++
-        console.log(
-            `~ environment "${env}" deploys from ${want.join(', ')} only${by}`,
-        )
+        console.log(`~ environment "${env}": ${what}`)
         for (const l of lines) console.log(`    ${l}`)
         if (apply) {
             await writeEnv(repo, env, have, want, reviewers)

@@ -103,10 +103,16 @@ export type RepoConfig = {
 
 /**
  * An environment's entry in its object form: the tiers that may deploy to it,
- * and optionally who must approve each deployment.
+ * and optionally who must approve each deployment. It needs at least one of
+ * `tiers` and `reviewers`.
  */
 export type EnvConfig = {
-    tiers: Tier[]
+    /**
+     * As in the list form. Left out, the environment's deployment branch
+     * policy is kept as it is (a missing environment is created with none),
+     * for an environment such as `preview` that PR branches deploy to.
+     */
+    tiers?: Tier[]
     /**
      * Required reviewers, up to 6: a user's login (`'taraxvoid'`) or an org
      * team as `'org/team-slug'`. Any one of them approving lets the job run.
@@ -430,13 +436,17 @@ const TIERS: Tier[] = [
 
 const ENV_FIELDS = ['tiers', 'reviewers', 'preventSelfReview']
 
-/** True for a user login, or an org team as `org/team-slug`. */
+/**
+ * True for a user login, or an org team as `org/team-slug`. Logins may hold
+ * `_` (Enterprise Managed Users are `handle_shortcode`); org names may not.
+ */
 function isReviewer(name: string): boolean {
     const parts = name.split('/')
+    if (parts.length === 1) return /^[A-Za-z0-9_-]+$/.test(name)
     return (
-        parts.length <= 2 &&
+        parts.length === 2 &&
         /^[A-Za-z0-9-]+$/.test(parts[0]) &&
-        parts.slice(1).every((team) => /^[A-Za-z0-9._-]+$/.test(team))
+        /^[A-Za-z0-9._-]+$/.test(parts[1])
     )
 }
 
@@ -552,6 +562,12 @@ export function checkFleet(x: unknown): Fleet {
                     bad(`${ep}.preventSelfReview`, 'not a boolean')
                 else if (psr !== undefined && rv === undefined)
                     bad(`${ep}.preventSelfReview`, 'needs reviewers')
+                // Reviewers alone: the branch policy is left as it is.
+                if (tiers === undefined && rv !== undefined) continue
+                if (tiers === undefined) {
+                    bad(ep, 'needs tiers or reviewers')
+                    continue
+                }
             }
             if (!Array.isArray(tiers) || tiers.length === 0) {
                 bad(tp, 'not a non-empty list of tiers')

@@ -121,19 +121,25 @@ environment's secrets, write the entry as an object with `reviewers`:
 ```ts
 environments: {
     prod: { tiers: ['main'], reviewers: ['taraxvoid'] },
-    preview: ['main'],
+    // No tiers: the branch policy is left as it is, so PR branches can
+    // still deploy here.
+    preview: { reviewers: ['taraxvoid'] },
 },
 ```
 
 `reviewers` takes up to 6 user logins or org teams (`'org/team-slug'`);
-any one of them can approve. `preventSelfReview: true` stops whoever
-triggered the deployment from approving it; it defaults to false, which a
-repo with one maintainer needs, or nobody can approve. The plan reports
-reviewers added or removed, apply sets them, and `reviewers: []` removes
-them. An entry without `reviewers` keeps the environment's reviewers as they
-are. Reviewers on `prod` cost one approval per release; on `preview` they
-gate every push to every PR, so keep that for repos where a leaked preview
-token matters more than the wait.
+any one of them can approve. Apply looks each one up to get its id, so a team
+needs a token that can read the org's teams (`read:org` for `gh auth`, or
+organization Members: read for a fine-grained token).
+`preventSelfReview: true` stops whoever triggered the deployment from
+approving it; it defaults to false, which a repo with one maintainer needs,
+or nobody can approve. The plan reports reviewers added or removed, apply
+sets them, and `reviewers: []` removes them. An entry without `reviewers`
+keeps the environment's reviewers as they are, and one without `tiers`
+keeps its branch policy (an environment `tiers` names accepts only those
+branches, never a PR's). Reviewers on `prod` cost one approval per release;
+on `preview` they gate every push to every PR, so keep that for repos where
+a leaked preview token matters more than the wait.
 
 GitHub offers required reviewers on public repos on every plan, but on
 private and internal repos only with GitHub Enterprise. For a private repo
@@ -232,9 +238,11 @@ what that token can reach is set by which Worker it is scoped to:
   resolves to that Worker from the same block, so it has no rights on the
   prod Worker. Both Workers can stay in one account.
 
-To also gate who can use it, give `preview` required reviewers under
-`rulesets.environments` (see [Branch rulesets](#branch-rulesets)); every push
-to a PR then waits for an approval before its Preview deploys.
+To also gate who can use it, give `preview` required reviewers and no tiers
+under `rulesets.environments`, `preview: { reviewers: [...] }` (see
+[Branch rulesets](#branch-rulesets)); tiers would limit it to their branches
+and shut PRs out. Every push to a PR then waits for an approval before its
+Preview deploys.
 
 ```jsonc
 // wrangler.jsonc

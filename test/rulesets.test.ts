@@ -373,9 +373,17 @@ describe('raw rulesets (another fleet, --config)', () => {
                     environments: {
                         prod: { tiers: ['main'], reviewer: ['x'] },
                         preview: { reviewers: 'x' },
+                        uat: {},
                         staging: {
                             tiers: ['agent'],
-                            reviewers: ['a', 'A', 'org/team', 'not a name'],
+                            reviewers: [
+                                'a',
+                                'A',
+                                'org/team',
+                                'not a name',
+                                'a/b/c',
+                                'my_org/ops',
+                            ],
                             preventSelfReview: 'yes',
                         },
                         dev: { tiers: ['main'], preventSelfReview: true },
@@ -408,10 +416,12 @@ describe('raw rulesets (another fleet, --config)', () => {
             '"a/j".tiers: unknown field',
             '"a/k".environments."prod".reviewer: unknown field',
             '"a/k".environments."preview".reviewers: not a list of names',
-            '"a/k".environments."preview".tiers: not a non-empty list of tiers',
+            '"a/k".environments."uat": needs tiers or reviewers',
             '"a/k".environments."staging".tiers[0]: agent branches never deploy',
             '"a/k".environments."staging".reviewers[1]: listed twice',
             '"a/k".environments."staging".reviewers[3]: "not a name" is not a login or org/team-slug',
+            '"a/k".environments."staging".reviewers[4]: "a/b/c" is not a login or org/team-slug',
+            '"a/k".environments."staging".reviewers[5]: "my_org/ops" is not a login or org/team-slug',
             '"a/k".environments."staging".preventSelfReview: not a boolean',
             '"a/k".environments."dev".preventSelfReview: needs reviewers',
             '"a/k".environments."qa".reviewers: GitHub allows at most 6',
@@ -541,7 +551,7 @@ describe('environment branch policies', () => {
         ...over,
     })
     const npm = envBranches(
-        envConfig(REPOS['taraxvoid/voidflow'].environments.npm).tiers,
+        envConfig(REPOS['taraxvoid/voidflow'].environments.npm).tiers ?? [],
         'main',
     )
 
@@ -602,10 +612,12 @@ describe('environment reviewers', () => {
             npm: ['main'],
             prod: {
                 tiers: ['main'],
-                reviewers: ['taraxvoid', 'ravenflight/ops'],
+                reviewers: ['taraxvoid', 'ravenflight/ops', 'mona-cat_octo'],
                 preventSelfReview: false,
             },
-            preview: { tiers: ['main'] },
+            staging: { tiers: ['main'] },
+            // Reviewers alone: PR branches keep deploying to preview.
+            preview: { reviewers: ['taraxvoid'] },
         }
         expect(checkFleet({ 'a/b': { environments } })['a/b']).toMatchObject({
             environments,
@@ -719,6 +731,24 @@ describe('environment reviewers', () => {
         const cleared = envPutBody(raw, { ids: [], preventSelfReview: true })
         expect(cleared.reviewers).toEqual([])
         expect(cleared.prevent_self_review).toBe(false)
+    })
+
+    test('an entry without tiers keeps the branch policy in the PUT', () => {
+        const ids = {
+            ids: [{ type: 'User' as const, id: 9 }],
+            preventSelfReview: false,
+        }
+        const policy = {
+            protected_branches: false,
+            custom_branch_policies: true,
+        }
+        expect(
+            envPutBody({ ...raw, deployment_branch_policy: policy }, ids, false)
+                .deployment_branch_policy,
+        ).toEqual(policy)
+        // Open to every branch, or a new environment: stays open.
+        expect(envPutBody(raw, ids, false).deployment_branch_policy).toBeNull()
+        expect(envPutBody(null, ids, false).deployment_branch_policy).toBeNull()
     })
 })
 
