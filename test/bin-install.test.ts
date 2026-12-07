@@ -97,6 +97,22 @@ describe.each(MANAGERS)('installed with %s', (name, add) => {
             const apply = run([bin, 'apply', 'rulesets'], project, home)
             expect({ name, code: apply.code }).toEqual({ name, code: 2 })
             expect(apply.err).toContain('no voidflow.config.ts')
+
+            // The other bins through the same shims: each is built JS with a
+            // node shebang, so none needs bun on PATH.
+            const bins = join(project, 'node_modules', '.bin')
+            const licenses = run([join(bins, 'check-licenses')], project, home)
+            expect({ name, code: licenses.code, err: licenses.err }).toEqual({
+                name,
+                code: 0,
+                err: '',
+            })
+            const signals = run([join(bins, 'deps-signals')], project, home)
+            expect({ name, code: signals.code }).toEqual({ name, code: 2 })
+            expect(signals.err).toContain('usage: deps-signals')
+            const lh = run([join(bins, 'unlighthouse-runner')], project, home)
+            expect({ name, code: lh.code }).toEqual({ name, code: 2 })
+            expect(lh.err).toContain('dist directory not found')
         },
         120_000,
     )

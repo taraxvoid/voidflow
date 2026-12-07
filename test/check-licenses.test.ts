@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'bun:test'
+import { beforeAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -7,8 +7,11 @@ import {
     isBlocked,
     packageBlocked,
 } from '../scripts/check-licenses'
+import { binRuntimes, buildDist } from './bin-runtimes.ts'
 
 const script = new URL('../scripts/check-licenses.ts', import.meta.url).pathname
+
+beforeAll(buildDist)
 
 // A throwaway project whose only dependency declares `license`.
 function project(license: string) {
@@ -31,8 +34,8 @@ function project(license: string) {
     return cwd
 }
 
-async function run(cwd: string) {
-    const proc = Bun.spawn(['bun', script], {
+async function run(cmd: string[], cwd: string) {
+    const proc = Bun.spawn(cmd, {
         cwd,
         stdout: 'pipe',
         stderr: 'pipe',
@@ -55,22 +58,24 @@ describe('check-licenses', () => {
         )
         expect(readFileSync(script, 'utf8')).not.toContain("'bunx'")
     })
+})
 
+describe.each(binRuntimes('check-licenses'))('check-licenses: %s', (_, cmd) => {
     test('passes when every dependency is permissively licensed', async () => {
-        const { code, stdout } = await run(project('MIT'))
+        const { code, stdout } = await run(cmd, project('MIT'))
         expect(code).toBe(0)
         expect(stdout).toContain('check:licenses passed')
     }, 60_000)
 
     test('allows LGPL', async () => {
-        const { code } = await run(project('LGPL-3.0'))
+        const { code } = await run(cmd, project('LGPL-3.0'))
         expect(code).toBe(0)
     }, 60_000)
 
     test.each(['GPL-3.0', 'AGPL-3.0-or-later'])(
         'fails on %s',
         async (lic) => {
-            const { code, stderr } = await run(project(lic))
+            const { code, stderr } = await run(cmd, project(lic))
             expect(code).toBe(1)
             expect(stderr).toContain('disallowed license')
         },
@@ -86,7 +91,7 @@ describe('check-licenses', () => {
     ])(
         'fails on %s',
         async (lic) => {
-            const { code, stderr } = await run(project(lic))
+            const { code, stderr } = await run(cmd, project(lic))
             expect(code).toBe(1)
             expect(stderr).toContain('disallowed license')
             expect(stderr).toContain('dep@1.0.0')

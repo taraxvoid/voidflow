@@ -1,4 +1,4 @@
-#!/usr/bin/env bun
+#!/usr/bin/env node
 /*
  * Shared Unlighthouse CI runner for the Astro/bun site stack.
  *
@@ -8,14 +8,18 @@
  * Playwright already installed, so no second Chrome download.
  *
  * Usage:
- *   bun run.ts [--dir dist] [--config unlighthouse.config.ts] [--version 0.19.0]
+ *   unlighthouse-runner [--dir dist] [--config unlighthouse.config.ts] [--version 0.19.0]
  *
  * Paths are relative to the current working directory (the caller's repo root).
+ * Runs under Node 24+ or Bun. Fetches unlighthouse with bunx when Bun is
+ * installed, npx otherwise.
  */
 import { spawn } from 'node:child_process'
-import { existsSync, readdirSync, statSync } from 'node:fs'
+import { createReadStream, existsSync, readdirSync, statSync } from 'node:fs'
+import { createServer } from 'node:http'
+import type { AddressInfo } from 'node:net'
 import { homedir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { delimiter, extname, join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import { noSandboxWrapper } from './chrome.ts'
 
@@ -79,19 +83,55 @@ function resolveFile(pathname: string): string | null {
     return null
 }
 
-const server = Bun.serve({
-    port: 0,
-    fetch(req) {
-        const file = resolveFile(new URL(req.url).pathname)
-        if (file) return new Response(Bun.file(file))
-        const notFound = resolveFile('/404.html')
-        return notFound
-            ? new Response(Bun.file(notFound), { status: 404 })
-            : new Response('Not found', { status: 404 })
-    },
-})
+// Content types for what a static build serves; Lighthouse audits some of
+// them (a script or stylesheet with the wrong type is an error).
+const TYPES: Record<string, string> = {
+    '.html': 'text/html; charset=utf-8',
+    '.css': 'text/css; charset=utf-8',
+    '.js': 'text/javascript; charset=utf-8',
+    '.mjs': 'text/javascript; charset=utf-8',
+    '.json': 'application/json',
+    '.webmanifest': 'application/manifest+json',
+    '.xml': 'application/xml',
+    '.txt': 'text/plain; charset=utf-8',
+    '.svg': 'image/svg+xml',
+    '.png': 'image/png',
+    '.jpg': 'image/jpeg',
+    '.jpeg': 'image/jpeg',
+    '.gif': 'image/gif',
+    '.webp': 'image/webp',
+    '.avif': 'image/avif',
+    '.ico': 'image/x-icon',
+    '.woff': 'font/woff',
+    '.woff2': 'font/woff2',
+    '.wasm': 'application/wasm',
+}
 
-const site = `http://localhost:${server.port}`
+const server = createServer((req, res) => {
+    let file: string | null = null
+    try {
+        file = resolveFile(new URL(req.url ?? '/', 'http://localhost').pathname)
+    } catch {
+        // a malformed percent-encoding: answer 404 like any missing path
+    }
+    const status = file ? 200 : 404
+    file ??= resolveFile('/404.html')
+    if (!file) {
+        res.writeHead(404, { 'content-type': 'text/plain' }).end('Not found')
+        return
+    }
+    res.writeHead(status, {
+        'content-type':
+            TYPES[extname(file).toLowerCase()] ?? 'application/octet-stream',
+    })
+    // resolveFile only returns regular files inside the served build dir.
+    // eslint-disable-next-line security/detect-non-literal-fs-filename
+    createReadStream(file).pipe(res)
+})
+// No host: listen on every address, so `localhost` reaches it over IPv4 or IPv6.
+await new Promise<void>((done) => server.listen(0, done))
+
+const site = `http://localhost:${(server.address() as AddressInfo).port}`
 const chrome = findPlaywrightChromium()
 const env: Record<string, string | undefined> = { ...process.env }
 if (chrome) {
@@ -117,9 +157,21 @@ if (chrome) {
 }
 console.log(`Serving ${dir} at ${site}`)
 
+// bunx when there's a Bun: a Bun site's `bun run` starts this bin under Node
+// whenever node is on PATH, and its fetch should still go through Bun. npx
+// only without one, with --yes to fetch without a prompt.
+const onPath = (cmd: string) =>
+    (process.env.PATH ?? '')
+        .split(delimiter)
+        // A lookup on the runner's own PATH for a fixed command name.
+        // eslint-disable-next-line security/detect-non-literal-fs-filename
+        .some((d) => d !== '' && existsSync(join(d, cmd)))
+const [runner, ...runnerArgs] =
+    process.versions.bun || onPath('bunx') ? ['bunx'] : ['npx', '--yes']
 const child = spawn(
-    'bunx',
+    runner,
     [
+        ...runnerArgs,
         '--package',
         `unlighthouse@${values.version}`,
         'unlighthouse-ci',
@@ -133,10 +185,10 @@ const child = spawn(
 
 child.on('error', (err) => {
     console.error('failed to start unlighthouse-ci:', err.message)
-    server.stop(true)
+    server.close()
     process.exit(1)
 })
 child.on('close', (code) => {
-    server.stop(true)
+    server.close()
     process.exit(code ?? 1)
 })

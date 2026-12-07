@@ -1,4 +1,4 @@
-#!/usr/bin/env bun
+#!/usr/bin/env node
 /**
  * Shared license policy check for the Astro/bun site stack: fail on copyleft
  * and source-available licenses.
@@ -17,12 +17,14 @@
  * is blocked when any part is, an `OR` only when every choice is (you can take
  * the permissive one).
  *
- * Usage: bun check-licenses.ts
+ * Usage: check-licenses
  */
 
 import { spawnSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
 import { dirname, join } from 'node:path'
+import { isMain } from './lib/is-main.ts'
 
 export const BLOCKED = [
     // Strong copyleft.
@@ -155,9 +157,8 @@ function readDeclared(path: string | undefined): string[] {
 }
 
 function main() {
-    const checkerPkg = Bun.resolveSync(
+    const checkerPkg = createRequire(import.meta.url).resolve(
         'license-checker-rseidelsohn/package.json',
-        import.meta.dir,
     )
     const checkerBin = join(
         dirname(checkerPkg),
@@ -218,4 +219,4 @@ function main() {
     )
 }
 
-if (import.meta.main) main()
+if (isMain(import.meta.url)) main()

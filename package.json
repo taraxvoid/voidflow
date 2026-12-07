@@ -29,9 +29,9 @@
     },
     "bin": {
         "voidflow": "dist/scripts/cli.js",
-        "unlighthouse-runner": "scripts/unlighthouse/run.ts",
-        "check-licenses": "scripts/check-licenses.ts",
-        "deps-signals": "scripts/deps-signals.ts"
+        "unlighthouse-runner": "dist/scripts/unlighthouse/run.js",
+        "check-licenses": "dist/scripts/check-licenses.js",
+        "deps-signals": "dist/scripts/deps-signals.js"
     },
     "exports": {
         "./playwright": {
@@ -59,9 +59,7 @@
     "files": [
         "biome",
         "playwright",
-        "scripts/unlighthouse",
-        "scripts/check-licenses.ts",
-        "scripts/deps-signals.ts",
+        "scripts/unlighthouse/unlighthouse.config.example.ts",
         "dist",
         "cloudflare",
         "config",
@@ -73,7 +71,7 @@
         "node": ">=24"
     },
     "scripts": {
-        "build": "bun build ./scripts/cli.ts ./cloudflare/tokens.ts ./rulesets/index.ts ./config/index.ts --outdir=dist --root=. --target=node --format=esm --splitting --packages=external && tsc -p tsconfig.build.json",
+        "build": "bun build ./scripts/cli.ts ./scripts/check-licenses.ts ./scripts/deps-signals.ts ./scripts/unlighthouse/run.ts ./cloudflare/tokens.ts ./rulesets/index.ts ./config/index.ts --outdir=dist --root=. --target=node --format=esm --splitting --packages=external && tsc -p tsconfig.build.json",
         "prepack": "rm -rf dist && bun run build",
         "prepare": "lefthook install || echo 'lefthook not installed (run mise install); git hooks skipped'",
         "lint": "biome check .",
