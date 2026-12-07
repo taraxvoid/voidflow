@@ -26,6 +26,7 @@ describe('fnoxDecl', () => {
     })
     test('a renamed admin variable is undeclared', () => {
         expect(fnoxDecl(site, 'CF_ADMIN')).toEqual({ kind: 'undeclared' })
+        expect(fnoxDecl(site, '__proto__')).toEqual({ kind: 'undeclared' })
     })
     test('a secret without a proxy rule is not proxied', () => {
         const text =

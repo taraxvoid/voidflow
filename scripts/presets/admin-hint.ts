@@ -33,7 +33,10 @@ export function fnoxDecl(text: string | undefined, adminVar: string): FnoxDecl {
     } catch {
         return { kind: 'invalid' }
     }
-    const secret = table(table(doc.secrets)?.[adminVar])
+    // Own keys only: an adminTokenEnv like `__proto__` must not read the
+    // prototype as a declared secret.
+    const secrets = new Map(Object.entries(table(doc.secrets) ?? {}))
+    const secret = table(secrets.get(adminVar))
     if (!secret) return { kind: 'undeclared' }
     const rules = table(doc.proxy)?.rules
     const proxied =
