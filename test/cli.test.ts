@@ -85,11 +85,11 @@ describe.each(RUNTIMES)('voidflow bin: %s', (_, cli) => {
         expect((await voidflow(['--help'])).code).toBe(0)
     })
 
-    test('--version and -v print the package version', async () => {
+    test('version, --version and -v print the package version', async () => {
         const { version } = JSON.parse(
             readFileSync(join(ROOT, 'package.json'), 'utf8'),
         )
-        for (const f of ['--version', '-v']) {
+        for (const f of ['version', '--version', '-v']) {
             const r = await voidflow([f])
             expect(r.code).toBe(0)
             expect(r.out.trim()).toBe(version)
