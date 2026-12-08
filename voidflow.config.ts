@@ -14,7 +14,9 @@ export default {
         // (RELEASING.md): the npm environment deploys from main only.
         environments: { npm: ['main'] },
     },
-    // Every opt-in setting stated, not left to voidflow's defaults. ai-scan
-    // has no off state, so it is off by not being enabled.
-    settings: { enable: ['pvr', 'agentic', 'actions-relock'] },
+    // Every opt-in setting stated, not left to voidflow's defaults.
+    settings: {
+        enable: ['pvr', 'agentic', 'actions-relock'],
+        'ai-scan': false,
+    },
 } satisfies VoidflowConfig

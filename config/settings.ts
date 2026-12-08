@@ -14,10 +14,7 @@ export const GROUPS = [
 ] as const
 export type SettingsGroup = (typeof GROUPS)[number]
 
-/** Every setting, in apply order, and its group. */
-export const SETTING_GROUPS: Readonly<
-    Record<string, 'baseline' | SettingsGroup>
-> = {
+const GROUP_OF = {
     'pr-policy': 'baseline',
     'issue-policy': 'baseline',
     'dependabot-alerts': 'baseline',
@@ -34,22 +31,43 @@ export const SETTING_GROUPS: Readonly<
     'label-low-risk': 'agentic',
     'label-needs-you': 'agentic',
     'label-relock-actions': 'actions-relock',
-}
+} as const satisfies Record<string, 'baseline' | SettingsGroup>
 
-/**
- * Settings that `disable` can assert are off: each has one plain off state.
- * The baseline stays on (voidflow is secure by default), and settings whose
- * off state is not one thing (labels, Actions permissions, fork PR approval)
- * or would weaken security (pvr) are not listed.
- */
-export const DISABLEABLE: readonly string[] = [
+export type SettingName = keyof typeof GROUP_OF
+
+/** Every setting, in apply order, and its group. */
+export const SETTING_GROUPS: Readonly<
+    Record<string, 'baseline' | SettingsGroup>
+> = GROUP_OF
+
+const OFFABLE = [
+    'pvr',
+    'ai-scan',
     'auto-merge',
     'update-branch',
     'delete-branch-on-merge',
-]
+] as const satisfies readonly SettingName[]
 
-/** The `settings` section: opt-in groups to check, and settings to leave alone. */
-export type SettingsConfig = {
+type Offable = (typeof OFFABLE)[number]
+
+/**
+ * Settings that can be asserted off (`false`, or listed in `disable`): each
+ * has one plain off state. The baseline stays on (voidflow is secure by
+ * default), and the off state of labels, Actions permissions and fork PR
+ * approval is not one thing.
+ */
+export const DISABLEABLE: readonly string[] = OFFABLE
+
+/** One setting per key: `true` checks it is on, `false` that it is off. */
+type StatedSettings = { [N in Offable]?: boolean } & {
+    [N in Exclude<SettingName, Offable>]?: true
+}
+
+/**
+ * The `settings` section: opt-in groups to check, settings to leave alone, and
+ * single settings stated on or off.
+ */
+export type SettingsConfig = StatedSettings & {
     /** Opt-in groups, by their `voidflow init --enable-*` names. */
     enable?: SettingsGroup[]
     /** Setting names to leave out (see docs/config.md for the list). */
@@ -59,6 +77,21 @@ export type SettingsConfig = {
      * DISABLEABLE ones, and not in an enabled group.
      */
     disable?: string[]
+}
+
+/** The settings a config states on (`true`) and off (`false` or `disable`). */
+export function statedSettings(cfg: SettingsConfig | undefined): {
+    on: Set<string>
+    off: Set<string>
+} {
+    const on = new Set<string>()
+    const off = new Set(cfg?.disable)
+    for (const [name, value] of Object.entries(cfg ?? {})) {
+        if (!Object.hasOwn(SETTING_GROUPS, name)) continue
+        if (value === true) on.add(name)
+        else if (value === false) off.add(name)
+    }
+    return { on, off }
 }
 
 /** Groups `actions-relock` brings along: relock without verify is half a feature. */
@@ -88,7 +121,12 @@ export function settingsProblems(x: unknown): string[] {
     const s = x as Record<string, unknown>
     const errs: string[] = []
     for (const k of Object.keys(s))
-        if (k !== 'enable' && k !== 'skip' && k !== 'disable')
+        if (
+            k !== 'enable' &&
+            k !== 'skip' &&
+            k !== 'disable' &&
+            !Object.hasOwn(SETTING_GROUPS, k)
+        )
             errs.push(`settings.${k}: unknown field`)
     const list = (k: 'enable' | 'skip' | 'disable'): unknown[] | null => {
         const v = s[k]
@@ -147,6 +185,22 @@ export function settingsProblems(x: unknown): string[] {
                 `settings.disable: ${name} is in ${group}, which settings.enable turns on`,
             )
         disabled.add(name)
+    }
+    for (const [name, value] of Object.entries(s)) {
+        if (!Object.hasOwn(SETTING_GROUPS, name) || value === undefined)
+            continue
+        if (typeof value !== 'boolean')
+            errs.push(`settings.${name}: not true or false`)
+        else if (!value && !DISABLEABLE.includes(name))
+            errs.push(
+                `settings.${name}: cannot be false (${DISABLEABLE.join(', ')} can)`,
+            )
+        else if (skipped.has(name))
+            errs.push(`settings.${name}: also in settings.skip; list it in one`)
+        else if (disabled.has(name))
+            errs.push(
+                `settings.${name}: also in settings.disable; list it in one`,
+            )
     }
     return errs
 }
