@@ -654,6 +654,11 @@ describe('oidcSubjectPrefix', () => {
         const noPrefix = { use_default: true, use_immutable_subject: true }
         expect(await oidcSubjectPrefix(gh(200, noPrefix), 'o/r')).toBeNull()
         expect(await oidcSubjectPrefix(gh(403, {}), 'o/r')).toBeNull()
+        const throws: Gh = {
+            ...gh(200, {}),
+            rest: () => Promise.reject(new Error('spawn gh ENOENT')),
+        }
+        expect(await oidcSubjectPrefix(throws, 'o/r')).toBeNull()
     })
     test('manualReminders names the subjects when it has the prefix', () => {
         const [, anthropic] = manualReminders(
@@ -663,7 +668,7 @@ describe('oidcSubjectPrefix', () => {
             'repo:o@1/r@2',
         )
         expect(anthropic).toContain('repo:o@1/r@2:pull_request')
-        expect(anthropic).toContain('repo:o@1/r@2:ref:refs/heads/<branch>')
+        expect(anthropic).toContain('repo:o@1/r@2:ref:refs/heads/BRANCH')
         const [, generic] = manualReminders('o/r', new Set(['agentic']))
         expect(generic).toContain("matches this repo's pull_request runs")
     })

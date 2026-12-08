@@ -634,30 +634,25 @@ export async function oidcSubjectPrefix(
     gh: Gh,
     repo: string,
 ): Promise<string | null> {
-    try {
-        const r = await gh.rest(
-            'GET',
-            `repos/${repo}/actions/oidc/customization/sub`,
-        )
-        if (r.status !== 200) return null
-        const b = r.body as {
-            use_default?: boolean
-            use_immutable_subject?: boolean
-            sub_claim_prefix?: string
-        }
-        if (b.use_default !== true) return null
-        if (typeof b.sub_claim_prefix === 'string' && b.sub_claim_prefix)
-            return b.sub_claim_prefix
-        return b.use_immutable_subject ? null : `repo:${repo}`
-    } catch {
-        return null
+    const r = await gh
+        .rest('GET', `repos/${repo}/actions/oidc/customization/sub`)
+        .catch(() => null)
+    if (r?.status !== 200) return null
+    const b = r.body as {
+        use_default?: boolean
+        use_immutable_subject?: boolean
+        sub_claim_prefix?: string
     }
+    if (b?.use_default !== true) return null
+    if (typeof b.sub_claim_prefix === 'string' && b.sub_claim_prefix)
+        return b.sub_claim_prefix
+    return b.use_immutable_subject ? null : `repo:${repo}`
 }
 
 /** The federation rule's subjects for deps-review, or the generic wording. */
 function federationSubjects(oidcPrefix: string | null): string {
     return oidcPrefix
-        ? `a rule whose subject matches ${oidcPrefix}:pull_request (the bots' PRs) and ${oidcPrefix}:ref:refs/heads/<branch> for manual runs`
+        ? `a rule whose subject matches ${oidcPrefix}:pull_request (the bots' PRs) and ${oidcPrefix}:ref:refs/heads/BRANCH for manual runs (BRANCH: each branch you start them from)`
         : "a rule that matches this repo's pull_request runs"
 }
 
