@@ -8,7 +8,7 @@
  * failed write under apply, 2 a failed read or a credential without admin.
  */
 import type { VoidflowConfig } from '../../config/index.ts'
-import { enabledGroups } from '../../config/settings.ts'
+import { enabledGroups, statedSettings } from '../../config/settings.ts'
 import {
     colorEnabled,
     type Paint,
@@ -61,10 +61,12 @@ export async function settingsCommand(
               }
             : { lines: [`settings: ${unavailable}`], code: 2 }
     const enabled = enabledGroups(cfg.settings?.enable)
+    const stated = statedSettings(cfg.settings)
     const run = await runSettings(gh, repo, {
         enabled,
         skip: new Set(cfg.settings?.skip),
-        disable: new Set(cfg.settings?.disable),
+        require: stated.on,
+        disable: stated.off,
         dryRun: opts.mode !== 'apply',
     })
     if (run.notAdmin !== undefined)
@@ -92,7 +94,8 @@ export async function settingsCommand(
         )
     if (opts.mode === 'apply' && failed === 0) {
         lines.push('manual:')
-        for (const l of manualReminders(repo, enabled)) lines.push(`  ${l}`)
+        for (const l of manualReminders(repo, enabled, { stated }))
+            lines.push(`  ${l}`)
     }
     const hint = opts.applyHint ?? 'run `voidflow apply settings`'
     if (failed > 0)

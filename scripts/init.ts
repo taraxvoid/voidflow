@@ -12,7 +12,12 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { toFleet, type VoidflowConfig } from '../config/index.ts'
-import { enabledGroups, GROUPS, SETTING_GROUPS } from '../config/settings.ts'
+import {
+    enabledGroups,
+    GROUPS,
+    SETTING_GROUPS,
+    statedSettings,
+} from '../config/settings.ts'
 import {
     credentialNotes,
     defaultGhActionsLock,
@@ -439,7 +444,7 @@ export async function main(
     const clash = disableConflicts(existingConfig?.settings, flagGroups)
     if (clash.length > 0)
         fail(
-            `${CONFIG_FILE} disables ${clash.join(', ')}, which the --enable flags would turn on; take ${clash.length > 1 ? 'them' : 'it'} out of settings.disable first`,
+            `${CONFIG_FILE} disables ${clash.join(', ')}, which the --enable flags would turn on; take ${clash.length > 1 ? 'them' : 'it'} out of settings.disable (or drop the false) first`,
             prog,
         )
     const merged = mergeSettings(
@@ -448,6 +453,7 @@ export async function main(
         values.skip,
     )
     const enabled = enabledGroups(merged.settings?.enable)
+    const stated = statedSettings(merged.settings)
     const settingSkip = new Set([
         ...skipNames,
         ...(merged.settings?.skip ?? []),
@@ -723,11 +729,12 @@ export async function main(
             const run = await runSettings(gh, repo, {
                 enabled,
                 skip: settingSkip,
-                // The file's disables, minus this run's --skip/--only.
+                // What the file states, minus this run's --skip/--only.
+                require: new Set(
+                    [...stated.on].filter((n) => !settingSkip.has(n)),
+                ),
                 disable: new Set(
-                    (merged.settings?.disable ?? []).filter(
-                        (n) => !settingSkip.has(n),
-                    ),
+                    [...stated.off].filter((n) => !settingSkip.has(n)),
                 ),
                 dryRun,
             })
@@ -825,7 +832,10 @@ export async function main(
 
     if (repo && preset.settings) {
         out.push('manual:')
-        for (const l of manualReminders(repo, enabled, dispatchDocs()))
+        for (const l of manualReminders(repo, enabled, {
+            dispatchDocs: dispatchDocs(),
+            stated,
+        }))
             out.push(`  ${l}`)
     }
     if (notes.length > 0) {

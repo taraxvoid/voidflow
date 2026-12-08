@@ -30,6 +30,7 @@ export {
     enabledGroups,
     GROUPS,
     SETTING_GROUPS,
+    type SettingName,
     type SettingsConfig,
     type SettingsGroup,
 } from './settings.ts'
@@ -43,7 +44,7 @@ export type VoidflowConfig = {
     rulesets?: Partial<RepoConfig> | RawRulesets
     /** The repo's scoped Cloudflare deploy tokens (`voidflow plan tokens`). */
     cloudflare?: CloudflareConfig
-    /** Repo settings to check: opt-in groups and skips (`voidflow plan settings`). */
+    /** Repo settings to check (`voidflow plan settings`). */
     settings?: SettingsConfig
 }
 

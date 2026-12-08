@@ -121,7 +121,7 @@ describe('checkVoidflowConfig', () => {
         expect(p({ disable: ['auto-merge', 'auto-merge'] })).toContain(
             'settings.disable: auto-merge is listed twice',
         )
-        for (const name of ['codeql', 'pvr', 'label-low-risk'])
+        for (const name of ['codeql', 'actions-permissions', 'label-low-risk'])
             expect(p({ disable: [name] })).toContain(
                 `settings.disable: ${name} cannot be disabled`,
             )
@@ -136,6 +136,34 @@ describe('checkVoidflowConfig', () => {
             }),
         ).toContain(
             'settings.disable: auto-merge is also in settings.skip; list it in one',
+        )
+    })
+
+    test('settings takes one key per setting, false only with an off state', () => {
+        const p = (settings: unknown) => problems({ kind: 'tool', settings })
+        expect(() =>
+            checkVoidflowConfig({
+                kind: 'tool',
+                settings: {
+                    enable: ['agentic'],
+                    codeql: true,
+                    pvr: false,
+                    'ai-scan': false,
+                    'auto-merge': false,
+                },
+            }),
+        ).not.toThrow()
+        expect(p({ pvrr: false })).toContain('settings.pvrr: unknown field')
+        expect(p({ pvr: 'off' })).toContain('settings.pvr: not true or false')
+        for (const name of ['codeql', 'actions-permissions', 'label-low-risk'])
+            expect(p({ [name]: false })).toContain(
+                `settings.${name}: cannot be false`,
+            )
+        expect(p({ skip: ['codeql'], codeql: true })).toContain(
+            'settings.codeql: also in settings.skip; list it in one',
+        )
+        expect(p({ disable: ['auto-merge'], 'auto-merge': false })).toContain(
+            'settings.auto-merge: also in settings.disable; list it in one',
         )
     })
 

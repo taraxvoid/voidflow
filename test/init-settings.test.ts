@@ -611,11 +611,9 @@ describe('manualReminders', () => {
         expect(tier).toEndWith('docs/config.md#agent-branches')
     })
     test("agentic: the flock's App, linked at the docs given", () => {
-        const [, , , app] = manualReminders(
-            'o/r',
-            new Set(['agentic']),
-            'https://example.test/d.md',
-        )
+        const [, , , app] = manualReminders('o/r', new Set(['agentic']), {
+            dispatchDocs: 'https://example.test/d.md',
+        })
         expect(app).toContain("flock's GitHub App")
         expect(app).toEndWith('https://example.test/d.md#the-flocks-github-app')
         expect(manualReminders('o/r', new Set(['agentic']))[3]).toContain(
