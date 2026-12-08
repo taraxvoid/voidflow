@@ -96,9 +96,9 @@ export function disableConflicts(
         const g = SETTING_GROUPS[n]
         return g !== 'baseline' && on.has(g)
     })
-    const stated = flags.filter(
-        (g) => (file as Record<string, unknown> | undefined)?.[g] === false,
-    )
+    const stated = Object.entries(file ?? {})
+        .filter(([n, v]) => v === false && (flags as string[]).includes(n))
+        .map(([n]) => n)
     return [...listed, ...stated]
 }
 

@@ -243,8 +243,7 @@ export const SETTINGS: Setting[] = [
             async read(gh, repo) {
                 const b = await aiScan(gh, repo)
                 return (
-                    b?.pr_scan === 'disabled' &&
-                    b?.repository_scan !== 'enabled'
+                    b?.pr_scan === 'disabled' && b.repository_scan !== 'enabled'
                 )
             },
             write: (gh, repo) => setAiScan(gh, repo, 'disabled'),
