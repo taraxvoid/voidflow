@@ -137,6 +137,48 @@ describe('voidflow settings', () => {
         expect((await run(off, 'check', { cfg })).code).toBe(0)
     })
 
+    test('a false key turns pvr and ai-scan off', async () => {
+        const state = (on: boolean): Record<string, GhResult> => ({
+            'GET repos/o/r/private-vulnerability-reporting': {
+                status: 200,
+                body: { enabled: on },
+            },
+            'GET repos/o/r/code-scanning/ai-scan': {
+                status: 200,
+                body: {
+                    pr_scan: 'disabled',
+                    repository_scan: on ? 'enabled' : 'disabled',
+                },
+            },
+        })
+        const cfg: VoidflowConfig = {
+            kind: 'tool',
+            settings: { enable: ['ai-scan'], pvr: false, 'ai-scan': false },
+        }
+        const gh = fake({ override: state(true) })
+        const r = await run(gh, 'apply', { cfg })
+        expect(gh.writes).toEqual([
+            'DELETE repos/o/r/private-vulnerability-reporting',
+            'PATCH repos/o/r/code-scanning/ai-scan',
+        ])
+        expect(r.lines.join('\n')).not.toContain('AI applications')
+        const off = fake({ override: state(false) })
+        expect((await run(off, 'check', { cfg })).code).toBe(0)
+    })
+
+    test('a true key checks one setting without its group', async () => {
+        const cfg: VoidflowConfig = {
+            kind: 'tool',
+            settings: { 'delete-branch-on-merge': true },
+        }
+        const r = await run(fake({}), 'check', { cfg })
+        expect(r.code).toBe(1)
+        expect(r.lines.join('\n')).toMatch(
+            /would-apply\s+delete-branch-on-merge/,
+        )
+        expect(r.lines.join('\n')).not.toContain('auto-merge')
+    })
+
     test('plan-gated skips warn and are not drift', async () => {
         const gh = fake({
             on: false,

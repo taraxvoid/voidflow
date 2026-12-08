@@ -39,7 +39,15 @@ export function mergeSettings(
     const flagSkip = new Set(
         skip.filter((n) => Object.hasOwn(SETTING_GROUPS, n)),
     )
+    // Settings stated on or off are kept as the file has them, and a --skip of
+    // one is for this run only: the file can't both state and skip it.
+    const stated = Object.fromEntries(
+        Object.entries(file ?? {}).filter(([n]) =>
+            Object.hasOwn(SETTING_GROUPS, n),
+        ),
+    )
     const skips = Object.keys(SETTING_GROUPS).filter((n) => {
+        if (Object.hasOwn(stated, n)) return false
         if (!fileSkip.has(n) && !flagSkip.has(n)) return false
         const g = SETTING_GROUPS[n]
         return g === 'baseline' || on.has(g)
@@ -55,32 +63,43 @@ export function mergeSettings(
             .filter((n) => !fileSkip.has(n))
             .map((n) => `settings.skip + ${n}`),
     ]
-    if (enable.length === 0 && skips.length === 0 && disables.length === 0)
+    if (
+        enable.length === 0 &&
+        skips.length === 0 &&
+        disables.length === 0 &&
+        Object.keys(stated).length === 0
+    )
         return { added }
     return {
         settings: {
             ...(enable.length > 0 ? { enable } : {}),
             ...(skips.length > 0 ? { skip: skips } : {}),
             ...(disables.length > 0 ? { disable: disables } : {}),
+            ...stated,
         },
         added,
     }
 }
 
 /**
- * The file's disabled settings that `flags` would turn on: init stops rather
- * than write a config where a setting is both enabled and disabled.
+ * The file's off settings that `flags` would turn on: init stops rather than
+ * contradict them. A `false` key overrides its group, so it conflicts only
+ * with the flag named after it (`pvr`, `ai-scan`).
  */
 export function disableConflicts(
     file: SettingsConfig | undefined,
     flags: readonly SettingsGroup[],
 ): string[] {
     const on = enabledGroups(flags)
-    return (file?.disable ?? []).filter((n) => {
+    const listed = (file?.disable ?? []).filter((n) => {
         if (!Object.hasOwn(SETTING_GROUPS, n)) return false
         const g = SETTING_GROUPS[n]
         return g !== 'baseline' && on.has(g)
     })
+    const stated = Object.entries(file ?? {})
+        .filter(([n, v]) => v === false && (flags as string[]).includes(n))
+        .map(([n]) => n)
+    return [...listed, ...stated]
 }
 
 /** The config with `settings` replaced, key order kept, `settings` last when new. */

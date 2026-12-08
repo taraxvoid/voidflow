@@ -2,7 +2,11 @@
  * GitHub repo settings for `voidflow init`: read current state, change only
  * what differs. The table is data so a drift check can reuse it.
  */
-import { SETTING_GROUPS, type SettingsGroup } from '../../config/settings.ts'
+import {
+    SETTING_GROUPS,
+    type SettingsGroup,
+    type statedSettings,
+} from '../../config/settings.ts'
 import { RELOCK_LABEL } from './actions-lock.ts'
 import type { Gh, GhResult } from './gh.ts'
 
@@ -35,7 +39,7 @@ type Setting = {
     read(gh: Gh, repo: string, info: RepoInfo): Promise<boolean>
     write(gh: Gh, repo: string, info: RepoInfo): Promise<void>
     /**
-     * The off state, for `settings.disable`: `read` is true when the setting
+     * The off state, for a setting stated off: `read` is true when the setting
      * is off. Only DISABLEABLE settings (config/settings.ts) have one.
      */
     off?: {
@@ -204,6 +208,21 @@ export const SETTINGS: Setting[] = [
         },
         write: (gh, repo) =>
             send(gh, 'PUT', `repos/${repo}/private-vulnerability-reporting`),
+        off: {
+            async read(gh, repo) {
+                const r = await get(
+                    gh,
+                    `repos/${repo}/private-vulnerability-reporting`,
+                )
+                return object(r.body)?.enabled === false
+            },
+            write: (gh, repo) =>
+                send(
+                    gh,
+                    'DELETE',
+                    `repos/${repo}/private-vulnerability-reporting`,
+                ),
+        },
     },
     {
         // AI Scan for pull requests and for the repository: one endpoint, the
@@ -219,20 +238,30 @@ export const SETTINGS: Setting[] = [
                     b?.repository_scan === 'enabled')
             )
         },
-        async write(gh, repo) {
-            const b = await aiScan(gh, repo)
-            await send(gh, 'PATCH', `repos/${repo}/code-scanning/ai-scan`, {
-                pr_scan: 'enabled',
-                ...(b && 'repository_scan' in b
-                    ? { repository_scan: 'enabled' }
-                    : {}),
-            })
+        write: (gh, repo) => setAiScan(gh, repo, 'enabled'),
+        off: {
+            async read(gh, repo) {
+                const b = await aiScan(gh, repo)
+                return (
+                    b?.pr_scan === 'disabled' && b.repository_scan !== 'enabled'
+                )
+            },
+            write: (gh, repo) => setAiScan(gh, repo, 'disabled'),
         },
     },
 ]
 
 async function aiScan(gh: Gh, repo: string) {
     return object((await get(gh, `repos/${repo}/code-scanning/ai-scan`)).body)
+}
+
+/** Sends `repository_scan` only to a repo whose GET has it. */
+async function setAiScan(gh: Gh, repo: string, state: 'enabled' | 'disabled') {
+    const b = await aiScan(gh, repo)
+    await send(gh, 'PATCH', `repos/${repo}/code-scanning/ai-scan`, {
+        pr_scan: state,
+        ...(b && 'repository_scan' in b ? { repository_scan: state } : {}),
+    })
 }
 
 /**
@@ -542,16 +571,18 @@ export async function runSettings(
     sel: {
         enabled: ReadonlySet<SettingsGroup>
         skip: ReadonlySet<string>
-        /** Settings to check are off (settings.disable). */
+        /** Settings to check are on, whatever their group (stated `true`). */
+        require?: ReadonlySet<string>
+        /** Settings to check are off (stated `false`, or settings.disable). */
         disable?: ReadonlySet<string>
         dryRun: boolean
     },
 ): Promise<SettingsRun> {
     const disable = sel.disable ?? new Set<string>()
     const names = new Set(selectSettings(sel.enabled, sel.skip))
-    for (const n of disable) names.add(n)
+    for (const n of [...(sel.require ?? []), ...disable]) names.add(n)
     // The off state stands in for the on one; a setting without one is never
-    // disabled (settingsProblems rejects it), so it is left out here too.
+    // stated off (settingsProblems rejects it), so it is left out here too.
     const chosen = SETTINGS.filter((s) => names.has(s.name))
         .map((s) =>
             disable.has(s.name)
@@ -605,7 +636,7 @@ export async function runSettings(
         return { results: [], notAdmin: info.viewerPermission ?? 'none' }
     const results: SettingResult[] = []
     for (const s of chosen) {
-        // A disabled setting's row says so, so `applied` reads as turned off.
+        // A setting stated off says so in its row, so `applied` reads as turned off.
         const off = disable.has(s.name) ? { detail: 'off' } : {}
         try {
             if (await s.read(gh, repo, info)) {
@@ -638,12 +669,12 @@ export async function oidcSubjectPrefix(
         .rest('GET', `repos/${repo}/actions/oidc/customization/sub`)
         .catch(() => null)
     if (r?.status !== 200) return null
-    const b = r.body as {
+    const b = (r.body ?? {}) as {
         use_default?: boolean
         use_immutable_subject?: boolean
         sub_claim_prefix?: string
     }
-    if (b?.use_default !== true) return null
+    if (b.use_default !== true) return null
     if (typeof b.sub_claim_prefix === 'string' && b.sub_claim_prefix)
         return b.sub_claim_prefix
     return b.use_immutable_subject ? null : `repo:${repo}`
@@ -662,10 +693,18 @@ export const ROOKERY_DISPATCH_DOCS =
 export function manualReminders(
     repo: string,
     enabled: ReadonlySet<SettingsGroup>,
-    /** rookery's agent dispatch docs, at the commit the caller pins. */
-    dispatchDocs = ROOKERY_DISPATCH_DOCS,
-    /** From oidcSubjectPrefix; null prints the generic wording. */
-    oidcPrefix: string | null = null,
+    {
+        dispatchDocs = ROOKERY_DISPATCH_DOCS,
+        stated,
+        oidcPrefix = null,
+    }: {
+        /** rookery's agent dispatch docs, at the commit the caller pins. */
+        dispatchDocs?: string
+        /** Settings the config states, which override their group. */
+        stated?: ReturnType<typeof statedSettings>
+        /** From oidcSubjectPrefix; null prints the generic wording. */
+        oidcPrefix?: string | null
+    } = {},
 ): string[] {
     const url = `https://github.com/${repo}/settings/security_analysis`
     const lines = [`Turn on Dependabot malware alerts (no API setting): ${url}`]
@@ -682,7 +721,10 @@ export function manualReminders(
             `Once the App is installed on ${repo}, limit agent/** branches to it: add 'agent' to rulesets.tiers and the App to rulesets.bypass.agent in voidflow.config.ts, then run voidflow apply rulesets. See https://github.com/taraxvoid/voidflow/blob/main/docs/config.md#agent-branches`,
         )
     }
-    if (enabled.has('ai-scan')) {
+    if (
+        stated?.on.has('ai-scan') ||
+        (enabled.has('ai-scan') && !stated?.off.has('ai-scan'))
+    ) {
         lines.push(
             `Turn on code scanning for AI applications (preview, no API setting): ${url}`,
         )

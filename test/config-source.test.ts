@@ -110,6 +110,20 @@ describe('mergeSettings', () => {
         ).toEqual({ enable: ['pvr'], disable: ['auto-merge'] })
     })
 
+    test("the file's keys are kept, and a --skip of one is not recorded", () => {
+        const file = { pvr: false, codeql: true } as const
+        expect(mergeSettings(file, ['agentic'], ['codeql']).settings).toEqual({
+            enable: ['agentic'],
+            pvr: false,
+            codeql: true,
+        })
+    })
+
+    test('a false key conflicts only with the flag named after it', () => {
+        const file = { pvr: false, 'auto-merge': false } as const
+        expect(disableConflicts(file, ['pvr', 'agentic'])).toEqual(['pvr'])
+    })
+
     test('flags that turn on a disabled setting conflict', () => {
         const file = { disable: ['auto-merge', 'update-branch'] }
         expect(disableConflicts(file, ['agentic'])).toEqual([
