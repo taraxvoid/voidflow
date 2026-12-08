@@ -22,6 +22,8 @@ const verb = (v: 'plan' | 'check' | 'apply' | 'try' | 'validate') => () =>
     import('./verbs.ts').then((m) => ({ main: m.verbMain(v) }))
 
 const printVersion = () => {
+    // The path is voidflow's own package.json, never caller input.
+    // eslint-disable-next-line security/detect-non-literal-fs-filename
     const pkg = readFileSync(join(packageRoot(), 'package.json'), 'utf8')
     console.log(JSON.parse(pkg).version as string)
 }
@@ -52,7 +54,11 @@ const COMMANDS: Record<
         about: 'write starter files and apply repo settings',
     },
     version: {
-        load: async () => ({ main: async () => printVersion() }),
+        load: async () => ({
+            main: async () => {
+                printVersion()
+            },
+        }),
         about: 'print the voidflow version',
     },
 }
