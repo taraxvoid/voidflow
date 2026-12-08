@@ -53,6 +53,7 @@ import {
 import { runRulesets } from './init/rulesets.ts'
 import {
     manualReminders,
+    oidcSubjectPrefix,
     runSettings,
     type SettingResult,
     settingNames,
@@ -712,6 +713,8 @@ export async function main(
 
     // Settings half.
     let settingResults: SettingResult[] = []
+    // deps-review's federation rule must match this repo's OIDC subject.
+    let oidcPrefix: string | null = null
     if (preset.settings) {
         out.push(dryRun ? 'settings (dry run):' : 'settings:')
         const gh = deps.gh ?? ghCli()
@@ -732,6 +735,8 @@ export async function main(
                 dryRun,
             })
             settingResults = run.results
+            if (enabled.has('agentic'))
+                oidcPrefix = await oidcSubjectPrefix(gh, repo)
             if (run.notAdmin !== undefined) {
                 out.push(
                     row(
@@ -825,7 +830,12 @@ export async function main(
 
     if (repo && preset.settings) {
         out.push('manual:')
-        for (const l of manualReminders(repo, enabled, dispatchDocs()))
+        for (const l of manualReminders(
+            repo,
+            enabled,
+            dispatchDocs(),
+            oidcPrefix,
+        ))
             out.push(`  ${l}`)
     }
     if (notes.length > 0) {

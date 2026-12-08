@@ -18,6 +18,7 @@ import {
 import { credentialSource, type Gh, ghAvailable, ghCli } from '../init/gh.ts'
 import {
     manualReminders,
+    oidcSubjectPrefix,
     runSettings,
     type SettingResult,
 } from '../init/settings.ts'
@@ -92,7 +93,11 @@ export async function settingsCommand(
         )
     if (opts.mode === 'apply' && failed === 0) {
         lines.push('manual:')
-        for (const l of manualReminders(repo, enabled)) lines.push(`  ${l}`)
+        const oidcPrefix = enabled.has('agentic')
+            ? await oidcSubjectPrefix(gh, repo)
+            : null
+        for (const l of manualReminders(repo, enabled, undefined, oidcPrefix))
+            lines.push(`  ${l}`)
     }
     const hint = opts.applyHint ?? 'run `voidflow apply settings`'
     if (failed > 0)

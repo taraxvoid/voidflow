@@ -35,7 +35,10 @@ concurrency:
 # Claude, keyless: Anthropic Workload Identity Federation. The ids are Actions
 # variables, never committed. The federation rule must match every subject
 # this runs under: the bots' pull_request runs and manual workflow_dispatch
-# runs (ref-based), not only refs/heads/main.
+# runs (ref-based), not only refs/heads/main. On GitHub's immutable subject
+# format the subject carries ids (repo:<owner>@<id>/<repo>@<id>:pull_request);
+# `voidflow apply settings` prints it. A rule that doesn't match fails the
+# agent with "Anthropic OIDC token unavailable; retry shortly" (503).
 engine:
   id: claude
   auth:

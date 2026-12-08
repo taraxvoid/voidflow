@@ -58,6 +58,14 @@ nothing on the repo) and exchanges it for a short-lived Anthropic one.
    for GitHub Actions. The rule must match every OIDC subject deps-review
    runs under: `pull_request` runs (the bots' PRs) and the refs you start
    manual `workflow_dispatch` runs from, not only `refs/heads/main`.
+   Write the subject the way your repo's tokens spell it. A repo on GitHub's
+   immutable subject format puts the owner and repo ids in it
+   (`repo:<owner>@<owner id>/<repo>@<repo id>:pull_request`), so a rule
+   written for `repo:<owner>/<repo>:pull_request` never matches, and the
+   agent fails with "Anthropic OIDC token unavailable; retry shortly" (503).
+   `voidflow init --enable-agentic` and `voidflow apply settings` print the
+   exact subjects; the repo's `actions/oidc/customization/sub` REST endpoint
+   reports the prefix as `sub_claim_prefix`.
 2. Add its ids as Actions **variables** (not secrets; they are identifiers):
    `ANTHROPIC_FEDERATION_RULE_ID`, `ANTHROPIC_ORGANIZATION_ID`,
    `ANTHROPIC_SERVICE_ACCOUNT_ID` and `ANTHROPIC_WORKSPACE_ID`.

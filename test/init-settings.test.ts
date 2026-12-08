@@ -14,6 +14,7 @@ import {
 } from '../scripts/init/gh.ts'
 import {
     manualReminders,
+    oidcSubjectPrefix,
     runSettings,
     type SettingResult,
     settingNames,
@@ -621,5 +622,49 @@ describe('manualReminders', () => {
         expect(manualReminders('o/r', new Set(['agentic']))[3]).toContain(
             'rookery/blob/main/docs/agent-dispatch.md#the-flocks-github-app',
         )
+    })
+})
+
+describe('oidcSubjectPrefix', () => {
+    const PATH = 'repos/o/r/actions/oidc/customization/sub'
+    const gh = (status: number, body: unknown): Gh => ({
+        available: async () => null,
+        graphql: async () => ({}),
+        rest: async (_m, path) =>
+            path === PATH ? { status, body } : { status: 404, body: null },
+    })
+    test('immutable subject: the prefix GitHub reports, with ids', async () => {
+        const body = {
+            use_default: true,
+            use_immutable_subject: true,
+            sub_claim_prefix: 'repo:o@1/r@2',
+        }
+        expect(await oidcSubjectPrefix(gh(200, body), 'o/r')).toBe(
+            'repo:o@1/r@2',
+        )
+    })
+    test('classic default subject without a reported prefix', async () => {
+        expect(
+            await oidcSubjectPrefix(gh(200, { use_default: true }), 'o/r'),
+        ).toBe('repo:o/r')
+    })
+    test('custom template, immutable without a prefix, or a failed read: null', async () => {
+        const custom = { use_default: false, include_claim_keys: ['repo'] }
+        expect(await oidcSubjectPrefix(gh(200, custom), 'o/r')).toBeNull()
+        const noPrefix = { use_default: true, use_immutable_subject: true }
+        expect(await oidcSubjectPrefix(gh(200, noPrefix), 'o/r')).toBeNull()
+        expect(await oidcSubjectPrefix(gh(403, {}), 'o/r')).toBeNull()
+    })
+    test('manualReminders names the subjects when it has the prefix', () => {
+        const [, anthropic] = manualReminders(
+            'o/r',
+            new Set(['agentic']),
+            undefined,
+            'repo:o@1/r@2',
+        )
+        expect(anthropic).toContain('repo:o@1/r@2:pull_request')
+        expect(anthropic).toContain('repo:o@1/r@2:ref:refs/heads/<branch>')
+        const [, generic] = manualReminders('o/r', new Set(['agentic']))
+        expect(generic).toContain("matches this repo's pull_request runs")
     })
 })
