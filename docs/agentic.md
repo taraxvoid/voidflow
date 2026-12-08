@@ -63,9 +63,12 @@ nothing on the repo) and exchanges it for a short-lived Anthropic one.
    (`repo:<owner>@<owner id>/<repo>@<repo id>:pull_request`), so a rule
    written for `repo:<owner>/<repo>:pull_request` never matches, and the
    agent fails with "Anthropic OIDC token unavailable; retry shortly" (503).
-   `voidflow init --enable-agentic` and `voidflow apply settings` print the
-   exact subjects; the repo's `actions/oidc/customization/sub` REST endpoint
-   reports the prefix as `sub_claim_prefix`.
+   `voidflow init --enable-agentic` prints the exact subjects, and so does a
+   successful `voidflow apply settings` with `settings.enable: ['agentic']` in
+   `voidflow.config.ts`. With a custom subject template, or when the lookup
+   fails, they print generic wording instead. The repo's
+   `actions/oidc/customization/sub` REST endpoint reports the prefix as
+   `sub_claim_prefix`.
 2. Add its ids as Actions **variables** (not secrets; they are identifiers):
    `ANTHROPIC_FEDERATION_RULE_ID`, `ANTHROPIC_ORGANIZATION_ID`,
    `ANTHROPIC_SERVICE_ACCOUNT_ID` and `ANTHROPIC_WORKSPACE_ID`.

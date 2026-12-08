@@ -37,7 +37,7 @@ concurrency:
 # this runs under: the bots' pull_request runs and manual workflow_dispatch
 # runs (ref-based), not only refs/heads/main. On GitHub's immutable subject
 # format the subject carries ids (repo:<owner>@<id>/<repo>@<id>:pull_request);
-# `voidflow apply settings` prints it. A rule that doesn't match fails the
+# docs/agentic.md (Credentials) says how to get yours. A rule that doesn't match fails the
 # agent with "Anthropic OIDC token unavailable; retry shortly" (503).
 engine:
   id: claude
