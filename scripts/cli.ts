@@ -7,7 +7,7 @@
  *   voidflow try tokens <env> -- <command...>
  *   voidflow validate
  *   voidflow init --kind tool|site [...]
- *   voidflow --version
+ *   voidflow version (or --version, -v)
  *
  * The verbs are scripts/verbs.ts; each lists its flags with --help.
  */
@@ -20,6 +20,13 @@ type Main = (argv: string[], prog: string) => Promise<void>
 
 const verb = (v: 'plan' | 'check' | 'apply' | 'try' | 'validate') => () =>
     import('./verbs.ts').then((m) => ({ main: m.verbMain(v) }))
+
+const printVersion = () => {
+    // The path is voidflow's own package.json, never caller input.
+    // eslint-disable-next-line security/detect-non-literal-fs-filename
+    const pkg = readFileSync(join(packageRoot(), 'package.json'), 'utf8')
+    console.log(JSON.parse(pkg).version as string)
+}
 
 const COMMANDS: Record<
     string,
@@ -46,6 +53,14 @@ const COMMANDS: Record<
         load: () => import('./init.ts'),
         about: 'write starter files and apply repo settings',
     },
+    version: {
+        load: async () => ({
+            main: async () => {
+                printVersion()
+            },
+        }),
+        about: 'print the voidflow version',
+    },
 }
 
 /** Commands from before the verbs took presets, and what replaced them. */
@@ -65,7 +80,7 @@ const usage = () =>
             ([name, c]) => `  ${name.padEnd(10)} ${c.about}`,
         ),
         '',
-        'Run `voidflow <command> --help` for its flags, or `voidflow --version`.',
+        'Run `voidflow <command> --help` for its flags.',
     ].join('\n')
 
 const [name, ...rest] = process.argv.slice(2)
@@ -74,10 +89,7 @@ if (name === undefined || name === '-h' || name === '--help') {
     process.exit(name === undefined ? 2 : 0)
 }
 if (name === '-v' || name === '--version') {
-    console.log(
-        JSON.parse(readFileSync(join(packageRoot(), 'package.json'), 'utf8'))
-            .version as string,
-    )
+    printVersion()
     process.exit(0)
 }
 if (name.startsWith('-')) {
