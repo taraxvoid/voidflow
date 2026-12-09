@@ -654,6 +654,39 @@ export async function runSettings(
     return { results }
 }
 
+/**
+ * The start of the `sub` claim in this repo's Actions OIDC tokens, up to the
+ * context (`:pull_request`, `:ref:...`). A repo on GitHub's immutable subject
+ * format gets `repo:<owner>@<owner id>/<repo>@<repo id>`, which a federation
+ * rule written for `repo:<owner>/<repo>` never matches. null when the repo uses
+ * a custom subject template or the read fails.
+ */
+export async function oidcSubjectPrefix(
+    gh: Gh,
+    repo: string,
+): Promise<string | null> {
+    const r = await gh
+        .rest('GET', `repos/${repo}/actions/oidc/customization/sub`)
+        .catch(() => null)
+    if (r?.status !== 200) return null
+    const b = (r.body ?? {}) as {
+        use_default?: boolean
+        use_immutable_subject?: boolean
+        sub_claim_prefix?: string
+    }
+    if (b.use_default !== true) return null
+    if (typeof b.sub_claim_prefix === 'string' && b.sub_claim_prefix)
+        return b.sub_claim_prefix
+    return b.use_immutable_subject ? null : `repo:${repo}`
+}
+
+/** The federation rule's subjects for deps-review, or the generic wording. */
+function federationSubjects(oidcPrefix: string | null): string {
+    return oidcPrefix
+        ? `a rule whose subject matches ${oidcPrefix}:pull_request (the bots' PRs) and ${oidcPrefix}:ref:refs/heads/BRANCH for manual runs (BRANCH: each branch you start them from)`
+        : "a rule that matches this repo's pull_request runs"
+}
+
 export const ROOKERY_DISPATCH_DOCS =
     'https://github.com/taraxvoid/rookery/blob/main/docs/agent-dispatch.md'
 
@@ -663,11 +696,14 @@ export function manualReminders(
     {
         dispatchDocs = ROOKERY_DISPATCH_DOCS,
         stated,
+        oidcPrefix = null,
     }: {
         /** rookery's agent dispatch docs, at the commit the caller pins. */
         dispatchDocs?: string
         /** Settings the config states, which override their group. */
         stated?: ReturnType<typeof statedSettings>
+        /** From oidcSubjectPrefix; null prints the generic wording. */
+        oidcPrefix?: string | null
     } = {},
 ): string[] {
     const url = `https://github.com/${repo}/settings/security_analysis`
@@ -679,7 +715,7 @@ export function manualReminders(
     }
     if (enabled.has('agentic')) {
         lines.push(
-            `deps-review runs Claude keyless: set up Anthropic Workload Identity Federation with a rule that matches this repo's pull_request runs, then add ANTHROPIC_FEDERATION_RULE_ID, ANTHROPIC_ORGANIZATION_ID, ANTHROPIC_SERVICE_ACCOUNT_ID and ANTHROPIC_WORKSPACE_ID as Actions variables (https://github.com/${repo}/settings/variables/actions). See https://github.com/taraxvoid/voidflow/blob/main/docs/agentic.md#deps-review`,
+            `deps-review runs Claude keyless: set up Anthropic Workload Identity Federation with ${federationSubjects(oidcPrefix)}, then add ANTHROPIC_FEDERATION_RULE_ID, ANTHROPIC_ORGANIZATION_ID, ANTHROPIC_SERVICE_ACCOUNT_ID and ANTHROPIC_WORKSPACE_ID as Actions variables (https://github.com/${repo}/settings/variables/actions). See https://github.com/taraxvoid/voidflow/blob/main/docs/agentic.md#deps-review`,
             `Add the COPILOT_GITHUB_TOKEN secret for the agent dispatch engine (cannot be created from nothing), as an Actions secret (https://github.com/${repo}/settings/secrets/actions)`,
             `Optional, for agent PRs that trigger CI and carry a bot identity: set up the flock's GitHub App and add its client ID as an Actions variable (https://github.com/${repo}/settings/variables/actions) and its private key as an Actions secret, named as in agent-dispatch.md's safe-outputs.github-app (until then, agent PRs are opened as github-actions[bot]): ${dispatchDocs}#the-flocks-github-app`,
             `Once the App is installed on ${repo}, limit agent/** branches to it: add 'agent' to rulesets.tiers and the App to rulesets.bypass.agent in voidflow.config.ts, then run voidflow apply rulesets. See https://github.com/taraxvoid/voidflow/blob/main/docs/config.md#agent-branches`,
