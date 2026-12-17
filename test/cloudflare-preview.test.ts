@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test'
 import {
     chmodSync,
     existsSync,
+    mkdirSync,
     mkdtempSync,
     readFileSync,
     statSync,
@@ -213,12 +214,14 @@ describe('cloudflare-preview delete step', () => {
     const del = (
         stderr: string,
         exit: number,
-        opts: { config?: boolean; worker?: string } = {},
+        opts: { config?: boolean; worker?: string; sub?: string } = {},
     ) => {
         const bin = mkdtempSync(join(tmpdir(), 'voidflow-npx-'))
-        const cwd = mkdtempSync(join(tmpdir(), 'voidflow-project-'))
+        const root = mkdtempSync(join(tmpdir(), 'voidflow-project-'))
         if (opts.config ?? true)
-            writeFileSync(join(cwd, 'wrangler.jsonc'), '{}')
+            writeFileSync(join(root, 'wrangler.jsonc'), '{}')
+        const cwd = opts.sub ? join(root, opts.sub) : root
+        mkdirSync(cwd, { recursive: true })
         const npx = join(bin, 'npx')
         writeFileSync(
             npx,
@@ -257,6 +260,12 @@ describe('cloudflare-preview delete step', () => {
         expect(r.err).toContain('No wrangler config')
         expect(r.err).toContain('worker: <name>-preview')
         expect(r.err).toContain('actions/checkout')
+    })
+
+    test('finds a wrangler config in a parent directory, as wrangler does', () => {
+        const r = del('', 0, { sub: 'packages/app' })
+        expect(r.code).toBe(0)
+        expect(r.args).not.toBeNull()
     })
 
     test('with worker, needs no wrangler config', () => {

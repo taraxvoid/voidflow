@@ -216,7 +216,18 @@ runs:
         # Without the worker input, wrangler reads the Worker name from the
         # config, and fails with only "Required Worker name missing" when the
         # job has not checked out the repo.
-        if [ -z "$WORKER" ] && ! [ -f wrangler.json ] && ! [ -f wrangler.jsonc ] && ! [ -f wrangler.toml ]; then
+        # wrangler also finds a config in a parent directory, so look there
+        # too before calling it missing.
+        found=""
+        dir="$PWD"
+        while [ -z "$WORKER" ] && [ -z "$found" ]; do
+          for f in wrangler.json wrangler.jsonc wrangler.toml; do
+            [ -f "$dir/$f" ] && found="$dir/$f"
+          done
+          [ "$dir" = / ] && break
+          dir=$(dirname "$dir")
+        done
+        if [ -z "$WORKER" ] && [ -z "$found" ]; then
           example="<name>"
           [ -n "$INPUT_ENV" ] && example="<name>-$INPUT_ENV"
           echo "::error::No wrangler config in $PWD to read the Worker name from, so the Preview cannot be deleted. Pass the worker input (worker: $example, the Worker that holds the Previews), or run actions/checkout in the delete job too." >&2
