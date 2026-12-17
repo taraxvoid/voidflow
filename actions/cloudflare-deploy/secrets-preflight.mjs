@@ -30,13 +30,13 @@ export function missingSecrets(required, present) {
     return required.filter((name) => !have.has(name))
 }
 
-const FLAGS = {
-    '--env': 'env',
-    '-e': 'env',
-    '--config': 'config',
-    '-c': 'config',
-    '--name': 'name',
-}
+const FLAGS = new Map([
+    ['--env', 'env'],
+    ['-e', 'env'],
+    ['--config', 'config'],
+    ['-c', 'config'],
+    ['--name', 'name'],
+])
 
 /**
  * The --env, --config and --name a wrangler command passes (each '' when
@@ -44,16 +44,25 @@ const FLAGS = {
  * whitespace: the action passes the command to wrangler the same way.
  */
 export function commandTarget(command) {
-    const target = { env: '', config: '', name: '' }
-    const words = command.trim().split(/\s+/)
-    for (let i = 0; i < words.length; i++) {
-        const [flag, ...rest] = words[i].split('=')
-        const key = FLAGS[flag]
+    const found = new Map()
+    let pending = null
+    for (const word of command.trim().split(/\s+/)) {
+        if (pending) {
+            found.set(pending, word)
+            pending = null
+            continue
+        }
+        const eq = word.indexOf('=')
+        const key = FLAGS.get(eq === -1 ? word : word.slice(0, eq))
         if (!key) continue
-        if (rest.length > 0) target[key] = rest.join('=')
-        else if (i + 1 < words.length) target[key] = words[++i]
+        if (eq === -1) pending = key
+        else found.set(key, word.slice(eq + 1))
     }
-    return target
+    return {
+        env: found.get('env') ?? '',
+        config: found.get('config') ?? '',
+        name: found.get('name') ?? '',
+    }
 }
 
 /** Loads the caller's wrangler from `dir`; null when it is not installed. */
