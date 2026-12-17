@@ -105,7 +105,7 @@ export async function preflight({
             .map((e) => `${e.code} ${e.message}`)
             .join('; ')
         fail(
-            `could not list the secrets of Worker ${worker} (GET ${path}: HTTP ${status}${errors ? `, ${errors}` : ''}).`,
+            `could not list the secrets of Worker ${worker} (GET /accounts/<account>/workers/scripts/${worker}/secrets: HTTP ${status}${errors ? `, ${errors}` : ''}).`,
         )
         return 1
     }
