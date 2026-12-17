@@ -17,10 +17,11 @@ const action: any = Bun.YAML.parse(
 )
 const step = (id: string) => action.runs.steps.find((s: any) => s.id === id)
 
-function run(script: string, env: Record<string, string>) {
+function run(script: string, env: Record<string, string>, cwd?: string) {
     const dir = mkdtempSync(join(tmpdir(), 'voidflow-preview-'))
     const out = join(dir, 'output')
     const proc = Bun.spawnSync(['bash', '-c', script], {
+        cwd,
         env: {
             PATH: process.env.PATH,
             GITHUB_OUTPUT: out,
@@ -47,6 +48,7 @@ const resolve = (env: Record<string, string>) =>
         INPUT_NAME: '',
         INPUT_DELETE: 'false',
         INPUT_ENV: '',
+        INPUT_WORKER: '',
         SECRETS: '',
         PR_NUMBER: '',
         REF_NAME: '',
@@ -97,6 +99,39 @@ describe('cloudflare-preview resolve step', () => {
                 INPUT_DELETE: 'true',
             }).outputs.cmd,
         ).toBe('preview delete --env preview --name pr-7 --skip-confirmation')
+    })
+
+    test('delete with worker names the Worker instead of reading the config', () => {
+        expect(
+            resolve({
+                PR_NUMBER: '7',
+                INPUT_ENV: 'preview',
+                INPUT_DELETE: 'true',
+                INPUT_WORKER: 'site-preview',
+            }).outputs.cmd,
+        ).toBe(
+            'preview delete --worker-name site-preview --name pr-7 --skip-confirmation',
+        )
+    })
+
+    test('worker does not change the deploy command', () => {
+        expect(
+            resolve({
+                PR_NUMBER: '7',
+                INPUT_ENV: 'preview',
+                INPUT_WORKER: 'site-preview',
+            }).outputs.cmd,
+        ).toBe('preview --env preview --name pr-7 --json')
+    })
+
+    test('rejects a worker that is not a plain name on delete', () => {
+        expect(
+            resolve({
+                PR_NUMBER: '7',
+                INPUT_DELETE: 'true',
+                INPUT_WORKER: 'site --config x',
+            }).code,
+        ).toBe(1)
     })
 
     test('rejects an env that is not a plain name', () => {
@@ -175,8 +210,15 @@ describe('cloudflare-preview failure hints', () => {
 describe('cloudflare-preview delete step', () => {
     // A fake npx that records its arguments, prints FAKE_STDERR to stderr
     // and exits with the given code.
-    const del = (stderr: string, exit: number) => {
+    const del = (
+        stderr: string,
+        exit: number,
+        opts: { config?: boolean; worker?: string } = {},
+    ) => {
         const bin = mkdtempSync(join(tmpdir(), 'voidflow-npx-'))
+        const cwd = mkdtempSync(join(tmpdir(), 'voidflow-project-'))
+        if (opts.config ?? true)
+            writeFileSync(join(cwd, 'wrangler.jsonc'), '{}')
         const npx = join(bin, 'npx')
         writeFileSync(
             npx,
@@ -189,14 +231,39 @@ describe('cloudflare-preview delete step', () => {
             ].join('\n'),
         )
         chmodSync(npx, 0o755)
-        const r = run(step('delete').run, {
-            PATH: `${bin}:${process.env.PATH}`,
-            CMD: 'preview delete --env preview --name pr-7 --skip-confirmation',
-            PREVIEW_NAME: 'pr-7',
-            FAKE_STDERR: stderr,
-        })
-        return { ...r, args: readFileSync(join(bin, 'args'), 'utf8').trim() }
+        const r = run(
+            step('delete').run,
+            {
+                PATH: `${bin}:${process.env.PATH}`,
+                CMD: 'preview delete --env preview --name pr-7 --skip-confirmation',
+                PREVIEW_NAME: 'pr-7',
+                WORKER: opts.worker ?? '',
+                INPUT_ENV: 'preview',
+                FAKE_STDERR: stderr,
+            },
+            cwd,
+        )
+        const args = join(bin, 'args')
+        return {
+            ...r,
+            args: existsSync(args) ? readFileSync(args, 'utf8').trim() : null,
+        }
     }
+
+    test('without worker or a wrangler config, fails before wrangler and says what to pass', () => {
+        const r = del('', 0, { config: false })
+        expect(r.code).toBe(1)
+        expect(r.args).toBeNull()
+        expect(r.err).toContain('No wrangler config')
+        expect(r.err).toContain('worker: <name>-preview')
+        expect(r.err).toContain('actions/checkout')
+    })
+
+    test('with worker, needs no wrangler config', () => {
+        const r = del('', 0, { config: false, worker: 'site-preview' })
+        expect(r.code).toBe(0)
+        expect(r.args).not.toBeNull()
+    })
 
     test('runs only on delete, and the Preview step only without it', () => {
         expect(step('delete').if).toBe("${{ inputs.delete == 'true' }}")

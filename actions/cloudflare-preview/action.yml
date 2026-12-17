@@ -46,8 +46,10 @@ inputs:
     description: >
       Name of the Worker that holds the Previews (with env, env.<env>.name,
       default <name>-<env>). When set, the token preflight reads that Worker
-      and fails the job if the token cannot. Empty only lists the account's
-      Workers and warns.
+      and fails the job if the token cannot, and delete passes it as
+      --worker-name, so a delete job that skips checkout (no wrangler config
+      to read the name from) still finds the Preview. Empty only lists the
+      account's Workers and warns, and delete needs the wrangler config.
     default: ''
   github-token:
     description: >
@@ -82,6 +84,7 @@ runs:
         INPUT_NAME: ${{ inputs.name }}
         INPUT_DELETE: ${{ inputs.delete }}
         INPUT_ENV: ${{ inputs.env }}
+        INPUT_WORKER: ${{ inputs.worker }}
         SECRETS: ${{ inputs.secrets }}
         # Only whether it is set: the token itself stays out of this step.
         TOKEN_SET: ${{ inputs.cloudflare-api-token != '' }}
@@ -120,7 +123,18 @@ runs:
         fi
 
         if [ "$INPUT_DELETE" == true ]; then
-          echo "cmd=preview delete$envflag --name $name --skip-confirmation" >> "$GITHUB_OUTPUT"
+          # A named Worker needs no wrangler config, so the delete also works
+          # in a close-event job that skips checkout. --env would then only
+          # warn that the (missing) config has no such environment.
+          if [ -n "$INPUT_WORKER" ]; then
+            if ! [[ "$INPUT_WORKER" =~ ^[A-Za-z0-9_-]+$ ]]; then
+              echo "::error::worker must be a Worker name ([A-Za-z0-9_-])." >&2
+              exit 1
+            fi
+            echo "cmd=preview delete --worker-name $INPUT_WORKER --name $name --skip-confirmation" >> "$GITHUB_OUTPUT"
+          else
+            echo "cmd=preview delete$envflag --name $name --skip-confirmation" >> "$GITHUB_OUTPUT"
+          fi
           exit 0
         fi
         cmd="preview$envflag --name $name --json"
@@ -196,7 +210,18 @@ runs:
         CLOUDFLARE_ACCOUNT_ID: ${{ inputs.cloudflare-account-id }}
         CMD: ${{ steps.resolve.outputs.cmd }}
         PREVIEW_NAME: ${{ steps.resolve.outputs.name }}
+        WORKER: ${{ inputs.worker }}
+        INPUT_ENV: ${{ inputs.env }}
       run: |
+        # Without the worker input, wrangler reads the Worker name from the
+        # config, and fails with only "Required Worker name missing" when the
+        # job has not checked out the repo.
+        if [ -z "$WORKER" ] && ! [ -f wrangler.json ] && ! [ -f wrangler.jsonc ] && ! [ -f wrangler.toml ]; then
+          example="<name>"
+          [ -n "$INPUT_ENV" ] && example="<name>-$INPUT_ENV"
+          echo "::error::No wrangler config in $PWD to read the Worker name from, so the Preview cannot be deleted. Pass the worker input (worker: $example, the Worker that holds the Previews), or run actions/checkout in the delete job too." >&2
+          exit 1
+        fi
         log="$RUNNER_TEMP/voidflow-preview-delete.log"
         # CMD comes from the resolve step: a sanitized name and env, no
         # secrets file, so splitting it into words is safe.
