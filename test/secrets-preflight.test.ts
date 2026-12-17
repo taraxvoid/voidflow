@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import {
+    commandTarget,
     missingSecrets,
     preflight,
 } from '../actions/cloudflare-deploy/secrets-preflight.mjs'
@@ -19,7 +20,7 @@ function harness({
     } as unknown,
     accountId = ACCOUNT,
     token = 'tok',
-    env = 'prod',
+    command = 'deploy --env prod',
     throws = false,
 } = {}) {
     const logs: string[] = []
@@ -33,12 +34,12 @@ function harness({
         if (throws) throw new Error('offline')
         return new Response(JSON.stringify(body), { status })
     }) as unknown as typeof fetch
-    const envs: unknown[] = []
+    const reads: unknown[] = []
     const run = () =>
         preflight({
-            env,
-            readConfig: (args: { env?: string }) => {
-                envs.push(args.env)
+            command,
+            readConfig: (args, options) => {
+                reads.push({ ...args, ...options })
                 return config
             },
             token,
@@ -47,7 +48,7 @@ function harness({
             log: (m: string) => logs.push(m),
             fail: (m: string) => errors.push(m),
         })
-    return { run, logs, errors, calls, envs }
+    return { run, logs, errors, calls, reads }
 }
 
 describe('missingSecrets', () => {
@@ -61,7 +62,9 @@ describe('secrets preflight', () => {
         const h = harness()
         expect(await h.run()).toBe(0)
         expect(h.errors).toEqual([])
-        expect(h.envs).toEqual(['prod'])
+        expect(h.reads).toEqual([
+            { env: 'prod', config: undefined, useRedirectIfAvailable: true },
+        ])
         expect(h.calls).toEqual([
             {
                 url: `https://api.cloudflare.com/client/v4/accounts/${ACCOUNT}/workers/scripts/site-prod/secrets`,
@@ -142,13 +145,54 @@ describe('secrets preflight', () => {
 
     test('omits --env in the fix for a top-level deploy', async () => {
         const h = harness({
-            env: '',
+            command: 'deploy',
             body: { success: true, result: [] },
             config: { name: 'w', secrets: { required: ['A'] } },
         })
         expect(await h.run()).toBe(1)
-        expect(h.envs).toEqual([undefined])
+        expect(h.reads).toEqual([
+            { env: undefined, config: undefined, useRedirectIfAvailable: true },
+        ])
         expect(h.errors[0]).toMatch(/wrangler secret put A$/)
+    })
+
+    test('checks the Worker the command deploys, not a fixed env', async () => {
+        const h = harness({
+            command:
+                'deploy --config=wrangler.prod.jsonc -e staging --name site-x',
+            body: { success: true, result: [] },
+            config: { name: 'w', secrets: { required: ['A'] } },
+        })
+        expect(await h.run()).toBe(1)
+        expect(h.reads).toEqual([
+            {
+                env: 'staging',
+                config: 'wrangler.prod.jsonc',
+                useRedirectIfAvailable: true,
+            },
+        ])
+        expect(h.calls[0].url).toContain('/workers/scripts/site-x/secrets')
+        expect(h.errors[0]).toContain(
+            'wrangler secret put A --env staging --config wrangler.prod.jsonc --name site-x',
+        )
+    })
+})
+
+describe('commandTarget', () => {
+    test('reads --env, --config and --name in both forms', () => {
+        expect(commandTarget('deploy --env prod')).toEqual({
+            env: 'prod',
+            config: '',
+            name: '',
+        })
+        expect(
+            commandTarget(' deploy  --env=preview -c w.jsonc --name=a=b '),
+        ).toEqual({ env: 'preview', config: 'w.jsonc', name: 'a=b' })
+        expect(commandTarget('deploy')).toEqual({
+            env: '',
+            config: '',
+            name: '',
+        })
     })
 })
 
@@ -164,14 +208,18 @@ describe('cloudflare-deploy action', () => {
         expect(action.inputs['require-secrets'].default).toBe('false')
     })
 
-    test('the check runs before the deploy, only when asked', () => {
+    test('the check runs on the resolved command before the deploy, only when asked', () => {
         const steps = action.runs.steps
         const check = steps.findIndex(
             (s: any) => s.name === 'Check required Worker secrets',
         )
+        const resolve = steps.findIndex((s: any) => s.id === 'resolve-command')
         const deploy = steps.findIndex((s: any) => s.id === 'deploy')
-        expect(check).toBeGreaterThan(-1)
+        expect(check).toBeGreaterThan(resolve)
         expect(check).toBeLessThan(deploy)
         expect(steps[check].if).toContain("inputs.require-secrets == 'true'")
+        expect(steps[check].env.COMMAND).toBe(
+            '${{ steps.resolve-command.outputs.cmd }}',
+        )
     })
 })

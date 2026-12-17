@@ -324,8 +324,10 @@ Worker; see [Token checks in three tiers](config.md#token-checks-in-three-tiers)
 **Required secrets:** wrangler's `secrets.required` (per env in the wrangler
 config) lists the secrets a Worker needs, but wrangler only checks it in local
 dev, so a deploy can ship a Worker missing one. With `require-secrets: true`,
-`cloudflare-deploy` reads that list for its `env` with the repo's own wrangler
-(install dependencies first), lists the Worker's secrets with the job's token,
+`cloudflare-deploy` reads that list for the Worker its deploy command targets
+(the command's `--env`, `--config` and `--name`, and a build-generated
+`.wrangler/deploy/config.json` redirect, as `wrangler deploy` reads them) with
+the repo's own wrangler (install dependencies first), lists the Worker's secrets with the job's token,
 and fails before deploying when one is missing, printing the
 `wrangler secret put` command that sets it. Off by default; it turns on by
 default in the next major.

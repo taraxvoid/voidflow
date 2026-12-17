@@ -5,14 +5,17 @@
 // local dev, so without this a Worker can ship without, say, its API key and
 // fail at request time.
 //
-//   1. Read the wrangler config for ENV_NAME with the caller's own wrangler
-//      (unstable_readConfig), from WORKING_DIRECTORY. That resolves the env's
-//      Worker name, secrets.required and account_id the way deploy does.
+//   1. Read the wrangler config the deploy command (COMMAND, the resolved
+//      wrangler subcommand) targets, with the caller's own wrangler
+//      (unstable_readConfig) from WORKING_DIRECTORY: the command's --env,
+//      --config and --name, and the build-generated redirect at
+//      .wrangler/deploy/config.json, the way deploy reads them. That gives the
+//      Worker name, secrets.required and account_id.
 //   2. GET /accounts/<account>/workers/scripts/<name>/secrets with the job's
 //      token (the deploy token can read its own Worker) and compare names.
 //
 // Env: CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID (optional: falls back to
-// the config's account_id), ENV_NAME, WORKING_DIRECTORY.
+// the config's account_id), COMMAND, WORKING_DIRECTORY.
 
 import { createRequire } from 'node:module'
 import { resolve } from 'node:path'
@@ -27,22 +30,52 @@ export function missingSecrets(required, present) {
     return required.filter((name) => !have.has(name))
 }
 
-/** Loads the caller's wrangler from `dir`; null when it is not installed. */
-export async function loadWrangler(dir) {
-    try {
-        const req = createRequire(resolve(dir, 'package.json'))
-        return await import(pathToFileURL(req.resolve('wrangler')).href)
-    } catch {
-        return null
-    }
+const FLAGS = {
+    '--env': 'env',
+    '-e': 'env',
+    '--config': 'config',
+    '-c': 'config',
+    '--name': 'name',
 }
 
 /**
- * Returns the exit code. `readConfig` is wrangler's unstable_readConfig;
- * `log` and `fail` print a line (fail as a workflow error).
+ * The --env, --config and --name a wrangler command passes (each '' when
+ * absent), in the `--flag value` and `--flag=value` forms. Split on
+ * whitespace: the action passes the command to wrangler the same way.
+ */
+export function commandTarget(command) {
+    const target = { env: '', config: '', name: '' }
+    const words = command.trim().split(/\s+/)
+    for (let i = 0; i < words.length; i++) {
+        const [flag, ...rest] = words[i].split('=')
+        const key = FLAGS[flag]
+        if (!key) continue
+        if (rest.length > 0) target[key] = rest.join('=')
+        else if (i + 1 < words.length) target[key] = words[++i]
+    }
+    return target
+}
+
+/** Loads the caller's wrangler from `dir`; null when it is not installed. */
+export function loadWrangler(dir) {
+    let url
+    try {
+        const req = createRequire(resolve(dir, 'package.json'))
+        url = pathToFileURL(req.resolve('wrangler')).href
+    } catch {
+        return Promise.resolve(null)
+    }
+    // eslint-disable-next-line no-unsanitized/method -- node resolved this from the repo's own node_modules
+    return import(url).catch(() => null)
+}
+
+/**
+ * Returns the exit code. `command` is the wrangler subcommand the deploy
+ * runs; `readConfig` is wrangler's unstable_readConfig; `log` and `fail`
+ * print a line (fail as a workflow error).
  */
 export async function preflight({
-    env,
+    command,
     readConfig,
     token,
     accountId,
@@ -54,9 +87,15 @@ export async function preflight({
         fail('cloudflare-api-token is empty.')
         return 1
     }
+    const { env, config: configPath, name } = commandTarget(command)
     let config
     try {
-        config = readConfig({ env: env || undefined })
+        // deploy follows the build-generated .wrangler/deploy/config.json
+        // redirect unless --config is given; readConfig does only when asked.
+        config = readConfig(
+            { env: env || undefined, config: configPath || undefined },
+            { useRedirectIfAvailable: true },
+        )
     } catch (err) {
         fail(`could not read the wrangler config: ${err?.message ?? err}`)
         return 1
@@ -76,7 +115,7 @@ export async function preflight({
         )
         return 1
     }
-    const worker = config.name
+    const worker = name || config.name
     if (!worker) {
         fail(`the wrangler config gives no Worker name for ${where}.`)
         return 1
@@ -114,7 +153,11 @@ export async function preflight({
         required,
         body.result.map((s) => s.name),
     )
-    const flag = env ? ` --env ${env}` : ''
+    const flag = [
+        env && ` --env ${env}`,
+        configPath && ` --config ${configPath}`,
+        name && ` --name ${name}`,
+    ].join('')
     for (const name of missing) {
         fail(
             `Worker ${worker} has no secret ${name}, which the wrangler config requires. Set it with: wrangler secret put ${name}${flag}`,
@@ -136,7 +179,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
     }
     process.chdir(dir)
     process.exitCode = await preflight({
-        env: process.env.ENV_NAME ?? '',
+        command: process.env.COMMAND ?? '',
         readConfig: wrangler.unstable_readConfig,
         token: process.env.CLOUDFLARE_API_TOKEN ?? '',
         accountId: process.env.CLOUDFLARE_ACCOUNT_ID ?? '',
