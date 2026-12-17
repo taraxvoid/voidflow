@@ -31,7 +31,12 @@ export type FileItem = {
     templates: string[]
     kinds: Kind[]
     merge?: 'package' | 'gitignore'
-    optIn?: 'pvr' | 'agentic' | 'actions-lock' | 'actions-relock'
+    optIn?:
+        | 'pvr'
+        | 'agentic'
+        | 'actions-lock'
+        | 'actions-relock'
+        | 'aube-relock'
     /** Existing files that already fill this item's role; the item is left alone when one is present. */
     altTargets?: string[]
     /** The repo owns this file: no marker, and an existing one is kept unless forced. */
@@ -241,6 +246,13 @@ export const FILE_ITEMS: FileItem[] = [
         kinds: BOTH,
         optIn: 'actions-relock',
     },
+    {
+        name: 'aube-relock',
+        target: '.github/workflows/relock-aube.yml',
+        templates: ['common/relock-aube.yml'],
+        kinds: BOTH,
+        optIn: 'aube-relock',
+    },
 ]
 
 /** Renovate preset that automerges low-risk updates once deps-review is required. */
@@ -303,6 +315,7 @@ type Selection = {
     /** Implied by enableActionsRelock. */
     enableActionsLock?: boolean
     enableActionsRelock?: boolean
+    enableAubeRelock?: boolean
     /** Workflows the lockfile workflows are limited to; null or unset runs on the whole directory. */
     lockPaths?: string[] | null
     /** What merging settings changes in an existing voidflow.config.ts; unset when nothing. */
@@ -333,6 +346,8 @@ export function selectedItems(sel: Selection): FileItem[] {
                 )
             case 'actions-relock':
                 return sel.enableActionsRelock === true
+            case 'aube-relock':
+                return sel.enableAubeRelock === true
             default:
                 return true
         }

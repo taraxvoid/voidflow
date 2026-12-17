@@ -102,6 +102,7 @@ const OPTIONS = {
     'agentic-stage': { type: 'string', default: 'shadow' },
     'enable-actions-lock': { type: 'boolean', default: false },
     'enable-actions-relock': { type: 'boolean', default: false },
+    'enable-aube-relock': { type: 'boolean', default: false },
     'pin-sha': { type: 'boolean', default: false },
     repo: { type: 'string' },
     owner: { type: 'string' },
@@ -111,19 +112,35 @@ const OPTIONS = {
     apply: { type: 'boolean', default: false },
 } as const
 
+/** Whether package.json's `packageManager` names aube. */
+function usesAube(dir: string): boolean {
+    try {
+        // The repo init is setting up, which the person running it chose.
+        // eslint-disable-next-line security/detect-non-literal-fs-filename
+        const pkg = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8'))
+        return (
+            typeof pkg?.packageManager === 'string' &&
+            pkg.packageManager.startsWith('aube@')
+        )
+    } catch {
+        return false
+    }
+}
+
 const usage = (prog: string) => `usage: ${prog} --kind tool|site [flags] [dir]
 
   --kind tool|site        required, except with --preset settings (it writes no files)
   --preset <name>         ${Object.keys(PRESETS).join('|')}(default full)
   --skip <name>           leave this file or setting out (repeatable, names below)
   --only <name>           do just this file or setting, skipping the rest (repeatable, names below; not with --skip);
-                          an opt-in's name (pvr, ai-scan, agentic, actions-lock, actions-relock) also turns it on, with all its files and settings
+                          an opt-in's name (pvr, ai-scan, agentic, actions-lock, actions-relock, aube-relock) also turns it on, with all its files and settings
   --enable-pvr            opt in: private vulnerability reporting and SECURITY.md
   --enable-ai-scan        opt in: AI Scan for pull requests and the repository
   --enable-agentic        opt in (experimental): deps-review, its caller workflow, rookery's label sync, agent dispatch, PR template and agent-task issue form, and the repo settings and labels it relies on
   --agentic-stage <s>     with --enable-agentic: shadow (default; nothing merges) or gate (adds the gate job and Renovate automerge)
   --enable-actions-lock   opt in: verify-lockfile.yml, then run gh actions-lock once to write .github/workflows/actions.lock
   --enable-actions-relock opt in (implies --enable-actions-lock): relock-actions.yml, which relocks and pushes actions.lock on Renovate PRs and PRs labelled relock-actions; needs a GitHub App
+  --enable-aube-relock    opt in: relock-aube.yml, which relocks the lockfile with aube and pushes it on Renovate PRs (Renovate cannot run aube); needs a GitHub App
   --pin-sha               pin voidflow's workflows to the release commit SHA (default: the immutable vX.Y.Z tag)
   --repo owner/name       the GitHub repo (default: the origin remote)
   --owner @handle         CODEOWNERS owner: @user or @org/team (default: the repo owner when it is a user)
@@ -406,6 +423,7 @@ export async function main(
     const enableAiScan = values['enable-ai-scan']
     const enableAgentic = values['enable-agentic']
     const enableActionsRelock = values['enable-actions-relock']
+    const enableAubeRelock = values['enable-aube-relock']
     // Relock without verify is half a feature: relock implies lock.
     const enableActionsLock =
         values['enable-actions-lock'] || enableActionsRelock
@@ -416,6 +434,7 @@ export async function main(
             [enableAgentic, 'agentic'],
             [enableActionsLock, 'actions-lock'],
             [enableActionsRelock, 'actions-relock'],
+            [enableAubeRelock, 'aube-relock'],
         ] as const
     )
         .filter(([on]) => on)
@@ -565,6 +584,7 @@ export async function main(
             enableAgentic: values['enable-agentic'],
             enableActionsLock,
             enableActionsRelock,
+            enableAubeRelock,
             configChange:
                 existingConfig && merged.added.length > 0
                     ? merged.added.join(', ')
@@ -706,14 +726,54 @@ export async function main(
             notes.push(
                 'relock-actions.yml was not written (the files half did not include actions-relock)',
             )
-        else if (enableActionsRelock) {
+        // Both relock workflows push with the same App: check it once.
+        let creds: Awaited<ReturnType<typeof relockCredentials>> | undefined
+        const appCredentials = async () => {
+            if (creds) return creds
             const gh = deps.gh ?? ghCli()
             const unavailable = repoError ?? (await ghAvailable(gh))
-            const creds =
+            creds =
                 repo && unavailable === null
                     ? await relockCredentials(gh, repo)
                     : { variable: null, secret: null }
-            notes.push(...credentialNotes(repo ?? 'OWNER/REPO', creds))
+            return creds
+        }
+        if (
+            enableActionsRelock &&
+            !fileActions.some((a) => a.name === 'actions-relock')
+        )
+            notes.push(
+                'relock-actions.yml was not written (the files half did not include actions-relock)',
+            )
+        else if (enableActionsRelock)
+            notes.push(
+                ...credentialNotes(
+                    repo ?? 'OWNER/REPO',
+                    await appCredentials(),
+                ),
+            )
+        if (
+            enableAubeRelock &&
+            !fileActions.some((a) => a.name === 'aube-relock')
+        )
+            notes.push(
+                'relock-aube.yml was not written (the files half did not include aube-relock)',
+            )
+        else if (enableAubeRelock) {
+            notes.push(
+                ...credentialNotes(
+                    repo ?? 'OWNER/REPO',
+                    await appCredentials(),
+                    'relock-aube',
+                ),
+            )
+            if (!usesAube(dir))
+                notes.push(
+                    "package.json's packageManager does not name aube; relock-aube relocks with aube, so it fits only an aube repo (with aube pinned in mise.toml)",
+                )
+            notes.push(
+                "relock-aube relocks Renovate's PRs, but Renovate's lockFileMaintenance still runs pnpm and fails in an aube repo; turn it off in renovate.json (lockFileMaintenance.enabled: false) and run `aube update` by hand instead",
+            )
         }
     }
 
@@ -876,6 +936,7 @@ export async function main(
                 'enable-agentic',
                 'enable-actions-lock',
                 'enable-actions-relock',
+                'enable-aube-relock',
                 'pin-sha',
             ] as const
         )

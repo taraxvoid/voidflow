@@ -22,13 +22,14 @@ Every preset, flag, skip name, file and setting `init` handles, and how to try a
 |---|---|
 | `--kind tool\|site` | which starter files to write; required except with `--preset settings`, or `--preset rulesets` in a repo with a `voidflow.config.ts` |
 | `--skip <name>` | leave one file or setting out (repeatable, [names below](#skip-names)) |
-| `--only <name>` | do just this file or setting and skip the rest (repeatable, same [names](#skip-names)). An opt-in's name (`pvr`, `ai-scan`, `agentic`, `actions-lock`, `actions-relock`) also turns it on with all its files and settings, plus the base files it changes (`zizmor` and `jactionlint` for `actions-lock`, `renovate` for `agentic` at the gate stage): `--only pvr` is `--enable-pvr` with just the `pvr` setting and `SECURITY.md`. A `--preset` still limits the halves that run, so `--only pvr --preset files` writes `SECURITY.md` but leaves the setting. Cannot be combined with `--skip`. The selection itself is not recorded in `voidflow.config.ts`; an opt-in it turns on is, when the file exists |
+| `--only <name>` | do just this file or setting and skip the rest (repeatable, same [names](#skip-names)). An opt-in's name (`pvr`, `ai-scan`, `agentic`, `actions-lock`, `actions-relock`, `aube-relock`) also turns it on with all its files and settings, plus the base files it changes (`zizmor` and `jactionlint` for `actions-lock`, `renovate` for `agentic` at the gate stage): `--only pvr` is `--enable-pvr` with just the `pvr` setting and `SECURITY.md`. A `--preset` still limits the halves that run, so `--only pvr --preset files` writes `SECURITY.md` but leaves the setting. Cannot be combined with `--skip`. The selection itself is not recorded in `voidflow.config.ts`; an opt-in it turns on is, when the file exists |
 | `--enable-pvr` | opt in: private vulnerability reporting, and a `SECURITY.md` pointing at it |
 | `--enable-ai-scan` | opt in: AI Scan for pull requests and for the repository (`repository_scan`, preview) |
 | `--enable-agentic` | opt in, experimental: [deps-review](agentic.md#deps-review), rookery's [agent dispatch](#files) and the repo settings and labels they rely on. deps-review's Anthropic [credentials](agentic.md#credentials) (four Actions variables) and agent dispatch's `COPILOT_GITHUB_TOKEN` Actions secret are manual steps |
 | `--agentic-stage shadow\|gate` | with `--enable-agentic`: `shadow` (default, nothing merges) or `gate` (adds the gate job and Renovate automerge). Automerge is only safe once `deps-review` is a required status check, which init does not set: add it to `rulesets.checks` in the repo's `voidflow.config.ts` |
 | `--enable-actions-lock` | opt in: [actions.lock](#actionslock) for the repo's own workflows. Writes `verify-lockfile.yml`, then runs `gh actions-lock` once |
 | `--enable-actions-relock` | opt in, implies `--enable-actions-lock`: also writes [`relock-actions.yml`](#relock-actions), which relocks and pushes `actions.lock` on Renovate PRs and PRs labelled `relock-actions`. Needs a GitHub App |
+| `--enable-aube-relock` | opt in, for aube repos: writes [`relock-aube.yml`](#relock-aube), which relocks the lockfile with aube and pushes it on Renovate PRs. Needs a GitHub App |
 | `--pin-sha` | pin voidflow's reusable workflows to the release commit SHA (`@<sha> # vX.Y.Z`) instead of the immutable `@vX.Y.Z` tag. Not recorded: pass it on every run, or a re-run moves the pins back to tags. If the SHA can't be resolved (offline), init writes the tag and says so in a note |
 | `--repo owner/name` | the GitHub repo, if not the `origin` remote |
 | `--owner @handle` | who owns the paths in `.github/CODEOWNERS`: `@user` or `@org/team` (default: the repo's owner when it is a user; an organization cannot be a code owner, so for org repos, or with no repo to read, a full run skips CODEOWNERS with a note and `--preset codeowners` fails until you pass `--owner`) |
@@ -45,7 +46,8 @@ Every preset, flag, skip name, file and setting `init` handles, and how to try a
   `sync-labels`, `agent-dispatch`, `pr-template` and `agent-task` (with
   `--enable-agentic`),
   `actions-lock` and `actions-relock` (with
-  `--enable-actions-lock` / `--enable-actions-relock`)
+  `--enable-actions-lock` / `--enable-actions-relock`), `aube-relock` (with
+  `--enable-aube-relock`)
 - **Settings:** `pr-policy`, `issue-policy`, `dependabot-alerts`,
   `dependabot-security-updates`, `secret-scanning`, `codeql`, `pvr`, `ai-scan`,
   and with `--enable-agentic`: `auto-merge`, `update-branch`,
@@ -241,6 +243,46 @@ branch. Same-repo pull requests only.
   rewrites SHA pins to tags, and gh-aw's compiled locks must stay as gh-aw
   wrote them. Add a workflow you create later to both lists by hand. Without
   gh-aw workflows nothing is listed and every run covers the whole directory.
+
+### relock-aube
+
+The hosted Renovate app updates `pnpm-lock.yaml` with pnpm, and pnpm refuses
+a project whose `packageManager` is aube (`ERR_PNPM_OTHER_PM_EXPECTED`). Its
+PRs then change `package.json` alone, and `aube ci` fails on the stale
+lockfile. Renovate has no aube support yet.
+
+`--enable-aube-relock` writes `.github/workflows/relock-aube.yml`: on a
+same-repo pull request opened by `renovate[bot]` that touches a
+`package.json` (or `pnpm-workspace.yaml`, `aube-workspace.yaml`), it runs
+`aube install --lockfile-only --ignore-scripts --ignore-pnpmfile` and pushes
+the lockfile (`pnpm-lock.yaml` or `aube-lock.yaml`) to the PR branch.
+
+- **Two jobs.** `relock` checks out the PR and runs mise (for the aube pinned
+  in `mise.toml`) and aube, with a read-only token, no secrets and no cache.
+  `push` holds the App token and runs nothing from the PR: it checks the PR
+  out again, takes only the lockfile from `relock`'s artifact, commits it
+  and pushes.
+- **Nothing from the PR or its dependencies runs in aube.** `--lockfile-only`
+  fetches metadata, not tarballs, and links no `node_modules`;
+  `--ignore-scripts` skips lifecycle scripts; `--ignore-pnpmfile` skips
+  `.pnpmfile.cjs`, `.pnpmfile.mjs` and a `pnpmfilePath` or `global-pnpmfile`
+  set in `pnpm-workspace.yaml` or `.npmrc`.
+- **A repo with a pnpmfile is refused.** Its hooks can change resolution, so
+  a lockfile resolved without them would be wrong. The job fails with a
+  message to relock by hand.
+- **`pull_request`, not `pull_request_target`.** Unlike relock-actions, it has
+  no lockfile of its own to fix, so it runs as the PR has it, and its caches
+  and tokens stay scoped to the PR.
+- **GitHub App.** The same App as relock-actions, with Contents read and
+  write (`RELEASE_BOT_CLIENT_ID` variable, `RELEASE_BOT_APP_PRIVATE_KEY`
+  secret). `init` checks for both.
+- **Renovate.** voidflow's preset lists the relock commits' author in
+  `gitIgnoredAuthors`, so Renovate still rebases its branch; each rebase
+  relocks again. `lockFileMaintenance` still runs pnpm and fails in an aube
+  repo: turn it off in the repo's `renovate.json` and run `aube update` by
+  hand.
+- **Private registries.** aube reads the repo's `.npmrc`, but the job passes
+  it no registry credentials.
 
 ## Settings
 
