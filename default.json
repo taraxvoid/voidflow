@@ -16,6 +16,9 @@
     "internalChecksFilter": "strict",
     "prConcurrentLimit": 3,
     "rebaseWhen": "conflicted",
+    "gitIgnoredAuthors": [
+        "41898282+github-actions[bot]@users.noreply.github.com"
+    ],
     "lockFileMaintenance": {
         "enabled": true,
         "schedule": ["before 9am on the first day of the month"]
