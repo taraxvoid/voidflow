@@ -15,7 +15,6 @@ describe('fnoxDecl', () => {
     test('reads the key and proxy rule from the site template', () => {
         expect(fnoxDecl(site, 'CF_TOKEN_ADMIN')).toEqual({
             kind: 'declared',
-            key: 'voidflow-cf-token-admin:o/r',
             proxied: true,
         })
     })
@@ -33,7 +32,6 @@ describe('fnoxDecl', () => {
             '[secrets]\nCF_TOKEN_ADMIN = { provider = "p", value = "k" }\n'
         expect(fnoxDecl(text, 'CF_TOKEN_ADMIN')).toEqual({
             kind: 'declared',
-            key: 'k',
             proxied: false,
         })
     })
@@ -64,9 +62,7 @@ describe('missingAdminMessage', () => {
         expect(m).toContain(
             '  fnox proxy run -- bun run voidflow apply tokens --rotate',
         )
-        expect(m).toContain(
-            '  fnox set -k voidflow-cf-token-admin:o/r CF_TOKEN_ADMIN',
-        )
+        expect(m).toContain('  fnox set CF_TOKEN_ADMIN')
         expect(m).not.toContain('--recorded')
         expect(m).not.toContain('CONTRIBUTING')
     })
@@ -91,7 +87,6 @@ describe('missingAdminMessage', () => {
         expect(
             msg(['plan', 'tokens'], {
                 kind: 'declared',
-                key: 'k',
                 proxied: false,
             }),
         ).toContain('no [[proxy.rules]] entry')

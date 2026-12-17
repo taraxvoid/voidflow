@@ -910,7 +910,7 @@ export async function main(
         fileActions.some((a) => a.name === 'ci') &&
         !existingConfig?.cloudflare
     ) {
-        out.push(...deploySteps(readRootWrangler(dir), repo))
+        out.push(...deploySteps(readRootWrangler(dir)))
     }
     if (dryRun) out.push('plan only: re-run with --apply to make these changes')
     console.log([...refusal, ...out].join('\n'))

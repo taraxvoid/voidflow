@@ -335,7 +335,7 @@ machine and never goes into CI. [fnox](https://github.com/jdx/fnox) can
 supply it: voidflow's own [`fnox.toml`](fnox.toml) shows the shape, declaring
 the secret with no value and a `cf-admin` provider backed by the macOS
 Keychain. Store the value once with
-`fnox set -k voidflow-cf-token-admin CF_TOKEN_ADMIN` (it prompts with hidden
+`fnox set CF_TOKEN_ADMIN` (it prompts with hidden
 input); to use another fnox provider (age, 1Password, `pass`...), redefine
 `[providers.cf-admin]` in a gitignored `fnox.local.toml`. Run the verbs
 behind `fnox proxy run`: voidflow sees a placeholder, and fnox puts the real
