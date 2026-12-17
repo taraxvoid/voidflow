@@ -115,6 +115,8 @@ const OPTIONS = {
 /** Whether package.json's `packageManager` names aube. */
 function usesAube(dir: string): boolean {
     try {
+        // The repo init is setting up, which the person running it chose.
+        // eslint-disable-next-line security/detect-non-literal-fs-filename
         const pkg = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8'))
         return (
             typeof pkg?.packageManager === 'string' &&
