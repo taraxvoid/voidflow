@@ -16,7 +16,7 @@ export type FnoxDecl =
     | { kind: 'absent' }
     | { kind: 'invalid' }
     | { kind: 'undeclared' }
-    | { kind: 'declared'; key?: string; proxied: boolean }
+    | { kind: 'declared'; proxied: boolean }
 
 type Table = Record<string, unknown>
 const table = (v: unknown): Table | undefined =>
@@ -43,7 +43,6 @@ export function fnoxDecl(text: string | undefined, adminVar: string): FnoxDecl {
         Array.isArray(rules) && rules.some((r) => table(r)?.secret === adminVar)
     return {
         kind: 'declared',
-        key: typeof secret.value === 'string' ? secret.value : undefined,
         proxied,
     }
 }
@@ -92,7 +91,7 @@ export function missingAdminMessage(m: MissingAdmin): string {
                 "fnox.toml declares it: run the command behind fnox's proxy, which supplies it only on Cloudflare API calls:",
                 `  fnox proxy run -- ${voidflow.join(' ')}`,
                 'If fnox has no value for it yet, store it once first (hidden input):',
-                `  fnox set ${fnox.key ? `-k ${shellQuote(fnox.key)} ` : ''}${adminVar}`,
+                `  fnox set ${adminVar}`,
             )
             break
         case 'undeclared':

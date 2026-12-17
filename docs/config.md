@@ -206,7 +206,7 @@ token once, then run the token verbs behind `fnox proxy run`, with the
 voidflow your `package.json` pins (`bun run` never downloads one):
 
 ```sh
-fnox set -k "voidflow-cf-token-admin:<owner/name>" CF_TOKEN_ADMIN  # hidden input
+fnox set CF_TOKEN_ADMIN  # hidden input
 fnox proxy run -- bun run voidflow plan tokens
 fnox proxy run -- bun run voidflow apply tokens
 ```
