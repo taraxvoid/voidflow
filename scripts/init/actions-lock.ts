@@ -249,10 +249,17 @@ export async function relockCredentials(
     return { variable, secret }
 }
 
+/** What each workflow that pushes with the App needs it to grant. */
+const APP_GRANTS = {
+    'relock-actions': 'Contents and Workflows',
+    'relock-aube': 'Contents',
+} as const
+
 /** Setup steps for whatever of the App's credentials is missing or unknown. */
 export function credentialNotes(
     repo: string,
     c: { variable: boolean | null; secret: boolean | null },
+    workflow: keyof typeof APP_GRANTS = 'relock-actions',
 ): string[] {
     const missing: string[] = []
     if (c.variable !== true) missing.push(`the ${APP_VARIABLE} variable`)
@@ -260,6 +267,6 @@ export function credentialNotes(
     if (missing.length === 0) return []
     const unknown = c.variable === null || c.secret === null
     return [
-        `relock-actions needs a GitHub App with Contents and Workflows read and write on ${repo}, ${unknown ? 'and could not confirm' : 'but is missing'} ${missing.join(' and ')}; until both are set the relock job fails at its token step. Install the App on the repo, then set them at https://github.com/${repo}/settings/variables/actions and https://github.com/${repo}/settings/secrets/actions`,
+        `${workflow} needs a GitHub App with ${APP_GRANTS[workflow]} read and write on ${repo}, ${unknown ? 'and could not confirm' : 'but is missing'} ${missing.join(' and ')}; until both are set ${workflow === 'relock-aube' ? 'the push' : 'the relock'} job fails at its token step. Install the App on the repo, then set them at https://github.com/${repo}/settings/variables/actions and https://github.com/${repo}/settings/secrets/actions`,
     ]
 }
