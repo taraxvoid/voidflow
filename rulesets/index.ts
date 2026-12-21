@@ -49,12 +49,7 @@ export const app = (id: number): BypassActor => ({
 })
 
 export type Tier =
-    | 'main'
-    | 'next'
-    | 'live'
-    | 'prerelease'
-    | 'maintenance'
-    | 'agent'
+    'main' | 'next' | 'live' | 'prerelease' | 'maintenance' | 'agent'
 
 export type RepoConfig = {
     /** Tiers to manage; a tier not listed gets no ruleset. */
