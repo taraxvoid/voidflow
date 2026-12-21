@@ -69,98 +69,151 @@ support. Check the gh-aw reference before relying on any gh-aw-native option.
 
 ## 1. Decision ledger and Detect loop
 
-The point: show that agent verdicts were right, with numbers, and set the bar
-for letting a workflow do more (AES: "escaped defects stay flat as agent use
-grows").
+The point: show with numbers whether agent decisions were right, compare
+engines and models, and set the bar for letting a persona do more (AES:
+"escaped defects stay flat as agent use grows").
+
+The first subject is rookery's crow dispatch, not `deps-review`. deps-review
+is being retired (#602), so there is nothing to backfill from, and the
+rookery dispatch trial (taraxvoid/rookery#53: claude versus pi on OpenRouter,
+10 issues per route, ending by 2027-01-31) needs exactly these metrics.
+Copilot credits refresh on 2027-01-01 and the subscription ends 2027-01-17,
+so stopgap dispatch runs in that window are the trial's baseline.
+
+The research ledger in taraxvoid/voidlife feeds it too: its act, done,
+expired and reject statuses give a precision number with no new plumbing.
 
 ### Ledger record
 
-One record per decision. Serialization contract: the gate job writes the record
-as a single JSON object in the check run's `output.text` field (machine-read);
-`output.title` and `output.summary` stay human-readable. Readers ignore unknown
-fields and treat `null` as "not recorded":
+One record per agent decision, written by a deterministic job, never by the
+model.
+
+| Kind | Subject | Written when |
+|---|---|---|
+| `dispatch` | the triggering issue and, if one is opened, its draft PR | crow's run finishes |
+| `review` | a PR and its head SHA | jackdaw posts a review, or the collector reads a cubic review for comparison |
+| `triage` | a PR and its head SHA | `pr-triage` applies a `queue:*` label (section 2) |
+
+Serialization contract: the record is a neutral check run named
+`agent-ledger` on the record's SHA, with the record as a single JSON object
+in `output.text` (machine-read); `output.title` and `output.summary` stay
+human-readable. For a dispatch with no PR it goes on the commit the run
+started from. Readers ignore unknown fields and treat `null` as "not
+recorded":
 
 ```json
 {
-  "schema": 1,
-  "workflow": "deps-review",
+  "schema": 2,
+  "kind": "dispatch",
   "repo": "owner/name",
-  "pr": 123,
+  "issue": 123,
+  "pr": 456,
   "head_sha": "...",
-  "verdict": "low-risk",
-  "gate": "success",
-  "signals": { "clean": true, "flags": [] },
-  "prompt_version": "1.0.0-next.3",
+  "verdict": "pr-opened",
+  "persona": "crow",
   "engine": "copilot",
-  "at": "2026-11-03T12:00:00Z"
+  "model": "claude-sonnet-5.5",
+  "route": null,
+  "ai_credits": 140,
+  "run_id": 47227238595,
+  "prompt_ref": "taraxvoid/rookery/.github/workflows/shared/agent-dispatch.md@<sha>",
+  "jobs": { "agent": "success", "safe_outputs": "success" },
+  "at": "2026-12-20T12:00:00Z"
 }
 ```
 
-`prompt_version` is the voidflow release that shipped the prompt, so a change
-in agreement rate can be tied to a prompt edit.
+- `verdict` for dispatch is `pr-opened`, `needs-you`, or `none` (neither,
+  such as a failed run). For review it is `approve-equivalent` or `blocking`.
+- `prompt_ref` is the pinned rookery import, replacing `prompt_version`: the
+  prompt now lives in rookery's shared component, not in a voidflow release.
+- `ai_credits` is the run's AWF AI Credits (`aic`; 1 AIC is $0.01), which
+  `max-ai-credits` already meters. For a model AWF cannot price (an
+  OpenRouter route with `model-catalog: false`), the record also needs token
+  counts.
+- The dispatch writer is rookery's shared `ledger` job (taraxvoid/rookery#59).
+  It finds crow's PR by branch (`agent/crow/<issue>-*`), not from gh-aw's
+  `created_pr_number` output, which gh-aw documents as internal. gh-aw gates
+  custom jobs on threat detection, so a run stopped by detection leaves no
+  record.
 
-Legacy `deps-review` check runs have only `output.title` and a free-text
-`output.summary`, so they are not ledger records as they stand. Backfill builds
-a partial record from them: `verdict` from the title ("Low risk" or "Needs
-you"), `gate` from the conclusion, `head_sha` and `at` from the check run,
-`signals` from the summary's flag lines when they parse and `null` otherwise,
-and `prompt_version` and `engine` as `null`. Partial records appear in reports
-but do not count toward the promotion rule; only records with `schema` and
-`prompt_version` set do. The `deps-review` gate must start emitting
-`output.text` before the promotion rule can be met.
+Why a check run: it needs no new storage, works in private repos, and is
+readable with a read-only token. A JSON block in a comment is editable by
+anyone who can comment, and a ledger file in a repo is a write path the agent
+side could reach. The cost is that check runs are queryable per SHA only, so
+the collector lists dispatch PRs (`agent-authored`, `agent/crow/*`) and
+issues first, then reads their checks.
 
 ### Outcome collector
 
-A scheduled, deterministic job (in the infra repo, using `fleet-reader`).
-It assigns outcomes **per record, so per `head_sha`**, not from the PR's
-terminal state alone. A PR can have several records (one per pushed head); each
-gets exactly one outcome once the PR is closed:
+A scheduled, deterministic job in taraxvoid/voidlife, which is private, so
+results about private repos stay private. It reads with the flock App's read
+token. It assigns one outcome per record once the record's subject is closed.
+
+Dispatch, `pr-opened`:
 
 | Outcome | Meaning |
 |---|---|
-| `merged-unchanged` | this head was the one merged, with the verdict standing |
-| `superseded` | a later head replaced this one. Where the later push was by a human, see below |
-| `corrected-after-low-risk` | verdict was low-risk and a human pushed changes before merging |
-| `closed-after-low-risk` | verdict was low-risk and a human closed the PR unmerged (not counted if a newer PR from the same bot for the same dependency exists) |
-| `overridden-down` | verdict was needs-you and a human merged the head with no changes |
+| `merged-unchanged` | merged with only crow's commits (bot rebases do not count) |
+| `merged-reworked` | merged after a human pushed commits |
+| `closed-unmerged` | PR closed without merging |
 | `reverted` | a revert of the merge landed within 14 days |
-| `broke-main` | default-branch CI went red within 24 hours of the merge and the PR is the first suspect commit |
+| `broke-main` | default-branch CI went red within 24 hours and this merge is the first suspect |
 
-Earlier records on a PR that a human later pushed to: a low-risk record becomes
-`corrected-after-low-risk`; a needs-you record becomes `superseded` (the human
-did what the verdict asked for, so it counts as a correct needs-you). A bot
-rebase is `superseded` for either verdict and never counts against it.
+Dispatch, `needs-you`:
 
-**False low-risk** is any low-risk record with outcome `reverted`, `broke-main`
-or `corrected-after-low-risk`. `closed-after-low-risk` is reported separately
-and reviewed by hand, since closing is not always a verdict error.
+| Outcome | Meaning |
+|---|---|
+| `needs-you-correct` | a human edited the issue, split it, or did the work before any re-dispatch succeeded |
+| `needs-you-wasted` | re-dispatched with no change to the issue body, and the next run opened a PR that merged unchanged |
+
+Review (jackdaw, and cubic for comparison): `blocking-confirmed` means a
+human pushed changes touching the cited lines before merge;
+`blocking-ignored` means it merged with them unchanged; `missed` means a
+clean review on a merge that was later `reverted` or `broke-main`. #588
+compares jackdaw with cubic over 10 PRs, so the collector records cubic's
+reviews from the PR (kind `review`, persona `cubic`, engine `null`).
 
 ### Report: `voidflow detect`
 
-New CLI command, same `--config` fleet map as the other fleet tools.
+New CLI command, same `--config` fleet map as the other fleet tools. Grouped
+by kind, persona, engine, model and `prompt_ref`:
 
-- **False low-risk count.** The number that matters. Target zero. Broken down
-  by outcome (`reverted`, `broke-main`, `corrected-after-low-risk`), with
-  `closed-after-low-risk` listed beside it, not folded in.
-- **Needs-you precision.** Share of needs-you PRs that were not
-  `overridden-down`. A low value means the agent is wasting attention.
-- **Time to decision.** Median and p90 from PR open to merge or close, split by
-  verdict.
-- Grouped by `prompt_version` and workflow.
+- **Merged without rework**: `merged-unchanged` / all `pr-opened` with an
+  outcome. The trial's main number.
+- **Escapes**: `reverted` + `broke-main`. Target zero.
+- **needs-you correctness**: `needs-you-correct` / all `needs-you` with an
+  outcome.
+- **Cost per issue closed**: `ai_credits` summed over every run on an issue,
+  re-dispatches included, over issues closed as completed.
+- **Time to decision**: label to PR opened, and PR opened to merge or close;
+  median and p90.
+- **Research precision** (from voidlife's `research/ledger.md`, no check
+  runs): done / (done + expired + reject-after-act) over a rolling 60 days.
 
-### Promotion rule
+### Decisions it drives
 
-A workflow moves from shadow to gate (the existing `deps-review` stage 1 to 2)
-only when, for the workflow and its current `prompt_version` line:
+- **Route choice (taraxvoid/rookery#53)**: after 10 dispatched issues per
+  route, or on 2027-01-31, the route with the higher merged-without-rework
+  wins; cost per issue closed breaks ties; any escape disqualifies a route.
+  Research issues are filed by a bot and dispatch skips bot authors, so the
+  trial needs about 20 human-filed issues; with fewer, the decision says how
+  many it rests on.
+- **Promotion**: a persona earns more power (non-draft PRs, a larger patch
+  cap, later auto-merge) only after 30 recorded outcomes on its current
+  `prompt_ref` line, zero escapes, and merged-without-rework at or above a bar
+  set from the trial data. Add this rule to `STABILITY.md` when it ships;
+  each promotion is a new write power, so a major.
+- **Demotion**: any escape drops the persona back to draft-only until 10
+  clean outcomes follow.
 
-- at least 30 decisions with outcomes, and
-- zero false low-risk, and
-- needs-you precision reported (no threshold at first; the report sets one
-  after real data exists).
+### Build order
 
-Add the rule to `STABILITY.md` when this ships. Start with `deps-review`: it
-already produces decisions, so the ledger can be backfilled from its check
-runs.
+1. `agent-ledger` in rookery's shared dispatch component
+   (taraxvoid/rookery#59), released and pinned by callers before 2027-01-01.
+2. The collector and `voidflow detect`, run from voidlife.
+3. jackdaw and cubic review records, when #588's review workflow ships.
+4. Research precision, once voidlife's expiry and comment feedback have run
+   for 30 days.
 
 ## 2. `pr-triage` and the fleet queue
 
@@ -314,11 +367,16 @@ Per `STABILITY.md`:
 
 ## Open questions
 
-- Does gh-aw support scheduled runs, custom jobs and cross-repo reads the way
-  this spec assumes? The `docs.github.com` pages do not cover it; check the
-  gh-aw reference.
-- Does `copilot-requests: write` work for the personal and org setups here, or
-  does it need a Copilot plan the account does not have?
+- Does gh-aw support scheduled runs and cross-repo reads the way this spec
+  assumes? Custom jobs after `safe_outputs` do compile on gh-aw v1.2.2
+  (taraxvoid/rookery#59); cross-repo reads are still unchecked.
+- Does the `claude` engine work through OpenRouter (`ANTHROPIC_BASE_URL`, and
+  does it take `ANTHROPIC_AUTH_TOKEN`)? taraxvoid/voidlife#93 Step B answers
+  it; if not, trial route (a) needs a custom engine or drops out.
+- Does AWF price OpenRouter models? If not, records carry token counts and
+  `detect` prices them from OpenRouter's per-model rates.
+- The 30-day act expiry and the 60-day research-precision window are guesses.
+  Revisit after two months of data.
 - Revert and "broke main" attribution is heuristic. Is the first-suspect-commit
   rule good enough, or is a manual `detect --mark` correction needed?
 - Effort buckets are guesses until time-to-decision data exists.
