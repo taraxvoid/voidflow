@@ -29,11 +29,9 @@ export function deployCtx(dir: string): { deployCommand: string } {
 /** Steps for `wrangler`, the repo's root wrangler config (null when none). */
 export function deploySteps(
     wrangler: Record<string, unknown> | null,
-    repo: string | null = null,
 ): string[] {
     const prodAccount = prodWorker(wrangler)?.account
     const account = isAccountId(prodAccount) ? prodAccount : '<account id>'
-    const key = `voidflow-cf-token-admin:${repo ?? '<owner/name>'}`
     return [
         '  deploys (the deploy job in ci.yml is skipped until these are done):',
         ...(wrangler === null
@@ -50,7 +48,7 @@ export function deploySteps(
               ]
             : []),
         '    store the Cloudflare admin token once (fnox.toml declares it; permissions in the docs below):',
-        `      fnox set -k "${key}" CF_TOKEN_ADMIN`,
+        `      fnox set CF_TOKEN_ADMIN`,
         '    mint the deploy token; this sets the CLOUDFLARE_API_TOKEN secret (environment prod)',
         '    and the repo CLOUDFLARE_ACCOUNT_ID variable the deploy job reads:',
         '      fnox proxy run -- bun run voidflow plan tokens',

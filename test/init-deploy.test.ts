@@ -133,21 +133,16 @@ describe('readRootWrangler and bindsD1', () => {
 })
 
 describe('deploySteps', () => {
-    test('fills the account and D1 from the wrangler config, and the repo', () => {
-        const text = deploySteps(
-            {
-                account_id: 'c'.repeat(32),
-                d1_databases: [{ binding: 'DB' }],
-            },
-            'o/r',
-        ).join('\n')
+    test('fills the account and D1 from the wrangler config', () => {
+        const text = deploySteps({
+            account_id: 'c'.repeat(32),
+            d1_databases: [{ binding: 'DB' }],
+        }).join('\n')
         expect(text).toContain(
             `cloudflare: { account: '${'c'.repeat(32)}', envs: [{ env: 'prod' }] },`,
         )
         expect(text).toContain("pin each D1 binding's database_id")
-        expect(text).toContain(
-            'fnox set -k "voidflow-cf-token-admin:o/r" CF_TOKEN_ADMIN',
-        )
+        expect(text).toContain('fnox set CF_TOKEN_ADMIN')
         expect(text).toContain('voidflow apply tokens')
         expect(text).toContain('docs/init.md#deploys')
         expect(text).not.toContain('add a wrangler.jsonc')
@@ -171,7 +166,6 @@ describe('deploySteps', () => {
         expect(text).toContain(
             "account: '<account id>', envs: [{ env: 'prod' }]",
         )
-        expect(text).toContain('voidflow-cf-token-admin:<owner/name>')
         expect(text).toContain('add a wrangler.jsonc')
     })
 })
