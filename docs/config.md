@@ -268,7 +268,7 @@ export default {
 
 - `enable` names opt-in groups by their `init` flag: `--enable-agentic` is
   `agentic`. `actions-relock` implies `actions-lock`, which has no settings of
-  its own (it adds files only).
+  its own (it adds files only), and neither has `aube-relock`.
 - `skip` names settings to leave alone. A skipped setting must be in the
   baseline or an enabled group.
 - A setting's own name as a key states that one setting, whatever its group:
@@ -305,6 +305,7 @@ export default {
 | agentic | `auto-merge`, `update-branch`, `delete-branch-on-merge`, `actions-permissions`, `fork-pr-approval`, `label-low-risk`, `label-needs-you` |
 | actions-lock | none (files only) |
 | actions-relock | `label-relock-actions` |
+| aube-relock | none (files only) |
 <!-- settings:end -->
 
 Taking a group out of `enable`, or skipping a setting, stops checking it

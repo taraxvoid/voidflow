@@ -11,6 +11,7 @@ export const GROUPS = [
     'agentic',
     'actions-lock',
     'actions-relock',
+    'aube-relock',
 ] as const
 export type SettingsGroup = (typeof GROUPS)[number]
 

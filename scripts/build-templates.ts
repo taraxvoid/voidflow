@@ -682,6 +682,187 @@ jobs:
           git push "https://x-access-token:\${TOKEN}@github.com/\${REPO}.git" "HEAD:refs/heads/\${HEAD_REF}"
 `
 
+type AubePins = {
+    checkout: string
+    mise: string
+    upload: string
+    download: string
+    appToken: string
+}
+
+/*
+ * Pins by commit, as site/ci.yml's: the repo may not use actions.lock, and a
+ * caller's zizmor policy then wants a hash on anything that isn't voidflow's.
+ */
+const relockAube = (
+    p: AubePins,
+) => `# Keeps the lockfile in step with package.json on Renovate PRs in an aube
+# repo. The hosted Renovate app updates pnpm-lock.yaml with pnpm, which
+# refuses a project whose packageManager is aube (ERR_PNPM_OTHER_PM_EXPECTED),
+# so its PRs change package.json alone and \`aube ci\` fails on the stale
+# lockfile. This relocks with aube and pushes the lockfile to the PR branch.
+#
+# Two jobs, so the token that can push never shares a runner with anything
+# the pull request controls. relock checks out the PR and runs mise and aube
+# with a read-only token and no secrets; push checks out the PR again, takes
+# only the lockfile from relock's artifact, and commits it.
+#
+# aube runs with --lockfile-only (no node_modules, no tarballs),
+# --ignore-scripts and --ignore-pnpmfile, so nothing from the PR or its
+# dependencies runs. A repo with a pnpmfile is refused instead: its hooks can
+# change resolution, and a lockfile resolved without them would be wrong.
+# Relock it by hand.
+#
+# The push uses a GitHub App token so the new commit triggers CI; commits
+# pushed with GITHUB_TOKEN would not. The app needs Contents read and write on
+# this repo; set its client ID as the RELEASE_BOT_CLIENT_ID variable and its
+# private key as the RELEASE_BOT_APP_PRIVATE_KEY secret. voidflow's Renovate
+# preset ignores the commit's author (gitIgnoredAuthors), so Renovate still
+# rebases the branch; each rebase relocks again.
+
+name: relock-aube
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+    paths:
+      - '**/package.json'
+      - 'pnpm-workspace.yaml'
+      - 'aube-workspace.yaml'
+
+permissions: {}
+
+concurrency:
+  group: relock-aube-\${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  relock:
+    if: >-
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.user.login == 'renovate[bot]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    outputs:
+      changed: \${{ steps.relock.outputs.changed }}
+      lockfile: \${{ steps.relock.outputs.lockfile }}
+    steps:
+      - uses: ${p.checkout}
+        with:
+          ref: \${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+
+      # aube's version comes from mise.toml, as in site-ci and tool-ci.
+      - uses: ${p.mise}
+        with:
+          install_args: aube
+          cache: false
+
+      - name: Relock
+        id: relock
+        run: |
+          set -euo pipefail
+          if [ -f pnpm-lock.yaml ] && [ -f aube-lock.yaml ]; then
+            echo "::error::both pnpm-lock.yaml and aube-lock.yaml exist; keep one"
+            exit 1
+          elif [ -f pnpm-lock.yaml ]; then
+            lockfile=pnpm-lock.yaml
+          elif [ -f aube-lock.yaml ]; then
+            lockfile=aube-lock.yaml
+          else
+            echo "::error::no pnpm-lock.yaml or aube-lock.yaml at the repo root"
+            exit 1
+          fi
+          if [ -e .pnpmfile.cjs ] || [ -e .pnpmfile.mjs ] ||
+            grep -q '^pnpmfileChecksum:' "$lockfile"; then
+            echo "::error::this repo has a pnpmfile, which relock-aube will not run; relock this PR by hand"
+            exit 1
+          fi
+          aube install --lockfile-only --ignore-scripts --ignore-pnpmfile
+          echo "lockfile=$lockfile" >> "$GITHUB_OUTPUT"
+          if git diff --quiet -- "$lockfile"; then
+            echo "Lockfile already in step."
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - if: steps.relock.outputs.changed == 'true'
+        uses: ${p.upload}
+        with:
+          name: lockfile
+          path: \${{ steps.relock.outputs.lockfile }}
+          if-no-files-found: error
+          retention-days: 1
+
+  push:
+    needs: relock
+    # Never for a PR whose head is the default branch (opened against some
+    # other base): the push below would land on it with the App token.
+    if: >-
+      needs.relock.outputs.changed == 'true' &&
+      github.event.pull_request.head.ref != github.event.repository.default_branch
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    env:
+      HEAD_REF: \${{ github.event.pull_request.head.ref }}
+      REPO: \${{ github.repository }}
+      LOCKFILE: \${{ needs.relock.outputs.lockfile }}
+    steps:
+      - uses: ${p.checkout}
+        with:
+          ref: \${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+
+      - uses: ${p.download}
+        with:
+          name: lockfile
+          path: \${{ runner.temp }}/relock
+
+      # relock ran what the PR controls, so its outputs are data: take only a
+      # lockfile, by one of its two names, as a regular file.
+      - name: Take the lockfile
+        run: |
+          set -euo pipefail
+          case "$LOCKFILE" in
+            pnpm-lock.yaml | aube-lock.yaml) ;;
+            *) echo "::error::unexpected lockfile name"; exit 1 ;;
+          esac
+          src="$RUNNER_TEMP/relock/$LOCKFILE"
+          if [ ! -f "$src" ] || [ -L "$src" ]; then
+            echo "::error::the relock artifact has no $LOCKFILE"
+            exit 1
+          fi
+          cp "$src" "$LOCKFILE"
+
+      - name: Generate App token
+        id: app-token
+        uses: ${p.appToken}
+        with:
+          client-id: \${{ vars.RELEASE_BOT_CLIENT_ID }}
+          private-key: \${{ secrets.RELEASE_BOT_APP_PRIVATE_KEY }}
+          permission-contents: write
+
+      - name: Commit and push
+        env:
+          TOKEN: \${{ steps.app-token.outputs.token }}
+        run: |
+          set -euo pipefail
+          if git diff --quiet -- "$LOCKFILE"; then
+            echo "Lockfile already in step."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -- "$LOCKFILE"
+          git commit -m "chore(deps): relock $LOCKFILE with aube"
+          git push "https://x-access-token:\${TOKEN}@github.com/\${REPO}.git" "HEAD:refs/heads/\${HEAD_REF}"
+`
+
 const PREPARE =
     "lefthook install || echo 'lefthook not installed (run mise install); git hooks skipped'"
 
@@ -874,6 +1055,16 @@ rules:
         siteCi({
             checkout: lockedPin(lock, 'actions/checkout'),
             mise: lockedPin(lock, 'jdx/mise-action'),
+        }),
+    )
+    t.set(
+        'common/relock-aube.yml',
+        relockAube({
+            checkout: lockedPin(lock, 'actions/checkout'),
+            mise: lockedPin(lock, 'jdx/mise-action'),
+            upload: lockedPin(lock, 'actions/upload-artifact'),
+            download: lockedPin(lock, 'actions/download-artifact'),
+            appToken: lockedPin(lock, 'actions/create-github-app-token'),
         }),
     )
     t.set(
