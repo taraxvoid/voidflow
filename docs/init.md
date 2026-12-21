@@ -161,7 +161,7 @@ at runtime (see [D1](../CONTRIBUTING.md#d1)). `init` prints these steps under
    and store it once with fnox (the `fnox.toml` init writes declares it):
 
    ```sh
-   fnox set -k "voidflow-cf-token-admin:<owner/name>" CF_TOKEN_ADMIN
+   fnox set CF_TOKEN_ADMIN
    ```
 
    It mints deploy tokens, so it stays on your machine and never goes into

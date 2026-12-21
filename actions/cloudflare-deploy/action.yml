@@ -38,6 +38,14 @@ inputs:
       job if the token cannot, which catches a token scoped to another Worker
       before the deploy. Empty only lists the account's Workers and warns.
     default: ''
+  require-secrets:
+    description: >
+      'true' fails the job before the deploy when the Worker lacks a secret
+      listed in the wrangler config's secrets.required for the Worker the
+      command deploys (wrangler itself checks that list only in local dev). Reads the config with the
+      repo's own wrangler, so install dependencies first. Off by default;
+      on by default in the next major.
+    default: 'false'
   token-fallback:
     description: >
       Pass vars.CF_TOKEN_FALLBACK. Set by 'voidflow apply tokens' when the
@@ -89,6 +97,18 @@ runs:
           echo "::warning::command passes --config, but $INPUT_WD/.wrangler/deploy/config.json exists (build-generated redirect). --config bypasses it and can deploy the wrong config (e.g. an assets-only Worker). Drop --config unless intended."
         fi
         echo "cmd=$cmd" >> "$GITHUB_OUTPUT"
+
+    # Reads the Worker and config the resolved command deploys (its --env,
+    # --config and --name), not inputs.env. See secrets-preflight.mjs.
+    - name: Check required Worker secrets
+      if: ${{ inputs.require-secrets == 'true' }}
+      shell: bash
+      env:
+        CLOUDFLARE_API_TOKEN: ${{ inputs.cloudflare-api-token }}
+        CLOUDFLARE_ACCOUNT_ID: ${{ inputs.cloudflare-account-id }}
+        COMMAND: ${{ steps.resolve-command.outputs.cmd }}
+        WORKING_DIRECTORY: ${{ inputs.working-directory }}
+      run: node "$GITHUB_ACTION_PATH/secrets-preflight.mjs"
 
     - name: Deploy
       id: deploy

@@ -131,7 +131,7 @@ const usage = (prog: string) => `usage: ${prog} --kind tool|site [flags] [dir]
 
   --kind tool|site        required, except with --preset settings (it writes no files)
   --preset <name>         ${Object.keys(PRESETS).join('|')}(default full)
-  --skip <name>           leave this file or setting out (repeatable, names below)
+  --skip <name>           leave this file or setting out (comma-separated or repeated, names below)
   --only <name>           do just this file or setting, skipping the rest (repeatable, names below; not with --skip);
                           an opt-in's name (pvr, ai-scan, agentic, actions-lock, actions-relock, aube-relock) also turns it on, with all its files and settings
   --enable-pvr            opt in: private vulnerability reporting and SECURITY.md
@@ -321,6 +321,10 @@ const addedTo = (path: string, added: string[]) =>
         return p === path && v ? [v] : []
     })
 
+/** Repeated list flags with comma-separated parts, flattened and trimmed. */
+const splitList = (values: string[]) =>
+    values.flatMap((v) => v.split(',').map((s) => s.trim()))
+
 /** `prog` names the command in the --help usage; `deps` are for tests. */
 export async function main(
     argv: string[],
@@ -332,6 +336,11 @@ export async function main(
         { options: OPTIONS, allowPositionals: true },
         usage(prog),
     )
+    // `--only a,b` is `--only a --only b`. No file or setting name has a
+    // comma, and space-separated values can't work (the next word is [dir]).
+    // An empty part (`a,,b`) stays, so validation names it.
+    values.skip = splitList(values.skip)
+    values.only = splitList(values.only)
     const preset = PRESETS[values.preset]
     if (!Object.hasOwn(PRESETS, values.preset) || !preset) {
         fail(
@@ -971,7 +980,7 @@ export async function main(
         fileActions.some((a) => a.name === 'ci') &&
         !existingConfig?.cloudflare
     ) {
-        out.push(...deploySteps(readRootWrangler(dir), repo))
+        out.push(...deploySteps(readRootWrangler(dir)))
     }
     if (dryRun) out.push('plan only: re-run with --apply to make these changes')
     console.log([...refusal, ...out].join('\n'))

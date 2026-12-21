@@ -318,8 +318,23 @@ Worker; see [Token checks in three tiers](config.md#token-checks-in-three-tiers)
 
 | Action | Inputs |
 |---|---|
-| `actions/cloudflare-deploy` | `env`, `cloudflare-api-token`, `cloudflare-account-id`, `working-directory`, `command`, `token-fallback` ([details](../CONTRIBUTING.md)), `worker` (token preflight probe) |
-| `actions/cloudflare-preview` | `cloudflare-api-token`, `cloudflare-account-id`, `working-directory`, `env` (wrangler environment for `--env`), `name` (default `pr-<number>`), `secrets` (dotenv lines), `github-token`, `status-context`, `delete`, `worker` (token preflight probe) |
+| `actions/cloudflare-deploy` | `env`, `cloudflare-api-token`, `cloudflare-account-id`, `working-directory`, `command`, `token-fallback` ([details](../CONTRIBUTING.md)), `worker` (token preflight probe), `require-secrets` (secrets preflight, below) |
+| `actions/cloudflare-preview` | `cloudflare-api-token`, `cloudflare-account-id`, `working-directory`, `env` (wrangler environment for `--env`), `name` (default `pr-<number>`), `secrets` (dotenv lines), `github-token`, `status-context`, `delete`, `worker` (token preflight probe, and the Worker delete targets) |
+
+**Required secrets:** wrangler's `secrets.required` (per env in the wrangler
+config) lists the secrets a Worker needs, but wrangler only checks it in local
+dev, so a deploy can ship a Worker missing one. With `require-secrets: true`,
+`cloudflare-deploy` reads that list for the Worker its deploy command targets
+(the command's `--env`, `--config` and `--name`, and a build-generated
+`.wrangler/deploy/config.json` redirect, as `wrangler deploy` reads them) with
+the repo's own wrangler (install dependencies first), lists the Worker's secrets with the job's token,
+and fails before deploying when one is missing, printing the
+`wrangler secret put` command that sets it. Off by default; it turns on by
+default in the next major.
+
+```jsonc
+"env": { "prod": { "secrets": { "required": ["API_KEY"] } } }
+```
 
 **Worker Previews:** `cloudflare-preview` runs `wrangler preview` per pull
 request and outputs `preview-url` and `deployment-url`. With `github-token`
@@ -331,7 +346,10 @@ sets a commit status on the PR head (pending, then success with the URL as
 `target_url`, or error), for tools that read statuses instead of comments, such
 as Decap CMS (`preview_context`). Add `closed` to `on.pull_request.types` so the cleanup runs, and
 skip forks, which get no secrets. The cleanup passes when the Preview is
-already gone (a PR closed before its first Preview finished, say). Give the job `environment: preview` so it
+already gone (a PR closed before its first Preview finished, say). It reads
+the Worker's name from the wrangler config, so a cleanup job that skips
+`actions/checkout` must pass `worker` (`<name>-preview` with `env: preview`)
+or it fails before calling wrangler. Give the job `environment: preview` so it
 reads the `preview` environment's token, not a repository secret every job can
 read. A job with an environment still falls back to a repository secret of the
 same name, so once the environment has its own token, delete the repo-wide
@@ -367,6 +385,7 @@ scoped to that Worker only; both Workers can live in one account (see
           cloudflare-api-token: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           cloudflare-account-id: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
           env: preview # Previews under <name>-preview, not the prod Worker
+          worker: <name>-preview # token preflight; delete needs no config
           github-token: ${{ github.token }}
           delete: ${{ github.event.action == 'closed' }}
 ```

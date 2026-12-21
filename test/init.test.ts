@@ -712,6 +712,43 @@ describe('voidflow init', () => {
         expect(f.writes.some((w) => w.includes('default-setup'))).toBe(false)
     })
 
+    test('--skip takes comma-separated names, mixed with repeats', async () => {
+        const dir = repo()
+        const f = fakeGh()
+        const r = await run(
+            ['--kind', 'tool', '--skip', 'ci, codeql', '--skip', 'mise', dir],
+            f.gh,
+        )
+        expect(r.code).toBe(0)
+        expect(existsSync(join(dir, '.github/workflows/ci.yml'))).toBe(false)
+        expect(existsSync(join(dir, 'mise.toml'))).toBe(false)
+        expect(f.writes.some((w) => w.includes('default-setup'))).toBe(false)
+    })
+
+    test('--only takes comma-separated names', async () => {
+        const dir = repo()
+        const r = await run(['--kind', 'tool', '--only', 'mise,lefthook', dir])
+        expect(r.code).toBe(0)
+        expect(existsSync(join(dir, 'mise.toml'))).toBe(true)
+        expect(existsSync(join(dir, 'lefthook.yml'))).toBe(true)
+        expect(existsSync(join(dir, '.github/workflows/ci.yml'))).toBe(false)
+    })
+
+    test('each unknown or empty part of a comma list is reported', async () => {
+        const r = await run(['--kind', 'tool', '--only', 'mise,nope', repo()])
+        expect(r.code).toBe(2)
+        expect(r.err).toContain('unknown --only "nope"')
+        const empty = await run([
+            '--kind',
+            'tool',
+            '--skip',
+            'ci,,mise',
+            repo(),
+        ])
+        expect(empty.code).toBe(2)
+        expect(empty.err).toContain('unknown --skip ""')
+    })
+
     test('a dir that is not a git work tree exits 2', async () => {
         const dir = mkdtempSync(join(tmpdir(), 'voidflow-init-'))
         roots.push(dir)

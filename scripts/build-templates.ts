@@ -72,7 +72,7 @@ function siteFnox(root: string): string {
 # fnox: https://fnox.jdx.dev (\`mise use fnox\`). Nothing here is secret.
 #
 # Store the token once (hidden input), then run the verbs behind fnox's proxy:
-#   fnox set -k "voidflow-cf-token-admin:{{repo}}" CF_TOKEN_ADMIN
+#   fnox set CF_TOKEN_ADMIN
 #   fnox proxy run -- bun run voidflow plan tokens
 # voidflow sees a placeholder; fnox puts the real token into the Authorization
 # header only on Cloudflare API calls, and refuses other hosts but GitHub's
