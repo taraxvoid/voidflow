@@ -319,7 +319,7 @@ Worker; see [Token checks in three tiers](config.md#token-checks-in-three-tiers)
 | Action | Inputs |
 |---|---|
 | `actions/cloudflare-deploy` | `env`, `cloudflare-api-token`, `cloudflare-account-id`, `working-directory`, `command`, `token-fallback` ([details](../CONTRIBUTING.md)), `worker` (token preflight probe), `require-secrets` (secrets preflight, below) |
-| `actions/cloudflare-preview` | `cloudflare-api-token`, `cloudflare-account-id`, `working-directory`, `env` (wrangler environment for `--env`), `name` (default `pr-<number>`), `secrets` (dotenv lines), `github-token`, `status-context`, `delete`, `worker` (token preflight probe) |
+| `actions/cloudflare-preview` | `cloudflare-api-token`, `cloudflare-account-id`, `working-directory`, `env` (wrangler environment for `--env`), `name` (default `pr-<number>`), `secrets` (dotenv lines), `github-token`, `status-context`, `delete`, `worker` (token preflight probe, and the Worker delete targets) |
 
 **Required secrets:** wrangler's `secrets.required` (per env in the wrangler
 config) lists the secrets a Worker needs, but wrangler only checks it in local
@@ -346,7 +346,10 @@ sets a commit status on the PR head (pending, then success with the URL as
 `target_url`, or error), for tools that read statuses instead of comments, such
 as Decap CMS (`preview_context`). Add `closed` to `on.pull_request.types` so the cleanup runs, and
 skip forks, which get no secrets. The cleanup passes when the Preview is
-already gone (a PR closed before its first Preview finished, say). Give the job `environment: preview` so it
+already gone (a PR closed before its first Preview finished, say). It reads
+the Worker's name from the wrangler config, so a cleanup job that skips
+`actions/checkout` must pass `worker` (`<name>-preview` with `env: preview`)
+or it fails before calling wrangler. Give the job `environment: preview` so it
 reads the `preview` environment's token, not a repository secret every job can
 read. A job with an environment still falls back to a repository secret of the
 same name, so once the environment has its own token, delete the repo-wide
@@ -382,6 +385,7 @@ scoped to that Worker only; both Workers can live in one account (see
           cloudflare-api-token: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           cloudflare-account-id: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
           env: preview # Previews under <name>-preview, not the prod Worker
+          worker: <name>-preview # token preflight; delete needs no config
           github-token: ${{ github.token }}
           delete: ${{ github.event.action == 'closed' }}
 ```
