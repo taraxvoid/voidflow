@@ -48,6 +48,12 @@ const wf = Bun.YAML.parse(text) as {
 const relock = wf.jobs.relock as Job
 const push = wf.jobs.push as Job
 
+class Exit extends Error {
+    constructor(readonly code: number) {
+        super(`exit ${code}`)
+    }
+}
+
 let dir: string
 beforeEach(() => {
     dir = mkdtempSync(join(tmpdir(), 'relock-aube-'))
@@ -305,6 +311,13 @@ describe('init --enable-aube-relock', () => {
             (...a) => void out.push(a.join(' ')),
         )
         const error = spyOn(console, 'error').mockImplementation(() => {})
+        // main ends in process.exit: unmocked, it ends the whole bun test run
+        // with code 0, and every test after this one silently never runs.
+        const exit = spyOn(process, 'exit').mockImplementation(((
+            c?: number,
+        ) => {
+            throw new Exit(c ?? 0)
+        }) as never)
         const gh: Gh = {
             available: async () => null,
             rest: async (method, path) =>
@@ -319,9 +332,12 @@ describe('init --enable-aube-relock', () => {
                 gh,
                 resolveSha: async () => 'deadbeef',
             })
+        } catch (e) {
+            if (!(e instanceof Exit)) throw e
         } finally {
             log.mockRestore()
             error.mockRestore()
+            exit.mockRestore()
         }
         return out.join('\n')
     }
