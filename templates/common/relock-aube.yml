@@ -139,6 +139,9 @@ jobs:
             echo "::error::the relock artifact has no $LOCKFILE"
             exit 1
           fi
+          # The PR could commit the lockfile as a symlink (to .git/config, say),
+          # and cp would write through it: replace it instead.
+          rm -f -- "$LOCKFILE"
           cp "$src" "$LOCKFILE"
 
       - name: Generate App token

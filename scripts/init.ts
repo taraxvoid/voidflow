@@ -728,13 +728,6 @@ export async function main(
             out.push(row(r.status, r.name, r.detail))
             if (r.status === 'failed' && !dryRun) exitCode = 1
         }
-        if (
-            enableActionsRelock &&
-            !fileActions.some((a) => a.name === 'actions-relock')
-        )
-            notes.push(
-                'relock-actions.yml was not written (the files half did not include actions-relock)',
-            )
         // Both relock workflows push with the same App: check it once.
         let creds: Awaited<ReturnType<typeof relockCredentials>> | undefined
         const appCredentials = async () => {

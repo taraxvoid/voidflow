@@ -2,10 +2,12 @@ import { afterEach, beforeEach, describe, expect, spyOn, test } from 'bun:test'
 import {
     chmodSync,
     existsSync,
+    lstatSync,
     mkdirSync,
     mkdtempSync,
     readFileSync,
     rmSync,
+    symlinkSync,
     writeFileSync,
 } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -218,6 +220,32 @@ describe('relock-aube.yml Relock step', () => {
     })
 })
 
+describe('relock-aube.yml Take the lockfile step', () => {
+    test('replaces a lockfile committed as a symlink, never writing through it', () => {
+        const tmp = join(dir, 'tmp')
+        const repo = join(dir, 'repo')
+        mkdirSync(join(tmp, 'relock'), { recursive: true })
+        mkdirSync(repo)
+        writeFileSync(join(tmp, 'relock/pnpm-lock.yaml'), 'relocked\n')
+        writeFileSync(join(repo, 'target'), 'untouched\n')
+        symlinkSync('target', join(repo, 'pnpm-lock.yaml'))
+        const take = push.steps.find((s) => s.name === 'Take the lockfile')
+        const r = Bun.spawnSync(['bash', '-c', take?.run ?? 'exit 1'], {
+            cwd: repo,
+            env: {
+                PATH: process.env.PATH,
+                RUNNER_TEMP: tmp,
+                LOCKFILE: 'pnpm-lock.yaml',
+            },
+        })
+        expect(r.exitCode).toBe(0)
+        expect(readFileSync(join(repo, 'target'), 'utf8')).toBe('untouched\n')
+        const lock = join(repo, 'pnpm-lock.yaml')
+        expect(lstatSync(lock).isSymbolicLink()).toBe(false)
+        expect(readFileSync(lock, 'utf8')).toBe('relocked\n')
+    })
+})
+
 describe('init --enable-aube-relock', () => {
     const ctx: RenderCtx = {
         version: '1.2.3',
@@ -313,6 +341,19 @@ describe('init --enable-aube-relock', () => {
         expect(existsSync(join(dir, '.github/workflows/relock-aube.yml'))).toBe(
             false,
         )
+    })
+
+    test('a skipped actions-relock is noted once', async () => {
+        const out = await run([
+            '--kind',
+            'site',
+            '--preset',
+            'files',
+            '--enable-actions-relock',
+            '--skip',
+            'actions-relock',
+        ])
+        expect(out.split('relock-actions.yml was not written')).toHaveLength(2)
     })
 
     test('an aube repo with the App set gets no setup notes', async () => {
