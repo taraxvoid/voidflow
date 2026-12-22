@@ -292,11 +292,7 @@ function withAutomerge(text: string): string {
 }
 
 export type FileStatus =
-    | 'create'
-    | 'overwrite'
-    | 'merge'
-    | 'unchanged'
-    | 'conflict'
+    'create' | 'overwrite' | 'merge' | 'unchanged' | 'conflict'
 
 export type FileAction = {
     name: string
