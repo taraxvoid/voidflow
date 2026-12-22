@@ -214,7 +214,8 @@ Verify only fails the PR. `--enable-actions-relock` also writes
 `.github/workflows/relock-actions.yml`, which fixes it: on a pull request that
 touches `.github/workflows/` and is opened by `renovate[bot]` or labelled
 `relock-actions`, it runs `gh actions-lock` and pushes the result to the PR
-branch. Same-repo pull requests only.
+branch. Same-repo pull requests only. A pull request whose lockfile is already
+in step passes without the App token.
 
 - **GitHub App.** The push uses an App token, since a push with
   `GITHUB_TOKEN` would not re-trigger CI. The App needs Contents and Workflows

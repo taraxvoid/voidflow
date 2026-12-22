@@ -54,15 +54,6 @@ jobs:
       HEAD_REF: ${{ github.event.pull_request.head.ref }}
       REPO: ${{ github.repository }}
     steps:
-      - name: Generate App token
-        id: app-token
-        uses: actions/create-github-app-token@v3.2.0
-        with:
-          client-id: ${{ vars.RELEASE_BOT_CLIENT_ID }}
-          private-key: ${{ secrets.RELEASE_BOT_APP_PRIVATE_KEY }}
-          permission-contents: write
-          permission-workflows: write
-
       - uses: actions/checkout@v7.0.1
         with:
           ref: ${{ github.event.pull_request.head.sha }}
@@ -92,15 +83,32 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: gh actions-lock
 
+      - name: Check for changes
+        id: relock
+        run: |
+          # --porcelain also lists an untracked actions.lock (a first lock).
+          status=$(git status --porcelain -- .github/workflows)
+          if [ -z "$status" ]; then
+            echo "Lockfile already in step."
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Generate App token
+        id: app-token
+        if: steps.relock.outputs.changed == 'true'
+        uses: actions/create-github-app-token@v3.2.0
+        with:
+          client-id: ${{ vars.RELEASE_BOT_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_BOT_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-workflows: write
+
       - name: Commit and push
+        if: steps.relock.outputs.changed == 'true'
         env:
           TOKEN: ${{ steps.app-token.outputs.token }}
         run: |
-          # --porcelain also lists an untracked actions.lock (a first lock).
-          if [ -z "$(git status --porcelain -- .github/workflows)" ]; then
-            echo "Lockfile already in step."
-            exit 0
-          fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add .github/workflows

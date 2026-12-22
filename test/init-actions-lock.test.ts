@@ -219,6 +219,19 @@ describe('templates', () => {
         expect(t).not.toContain('git diff --quiet')
     })
 
+    test('relock asks for the App token only when there is something to push', () => {
+        const job = parse(template('relock-actions.yml')).jobs.relock as {
+            steps: { id?: string; name?: string; if?: string }[]
+        }
+        const at = (key: string) =>
+            job.steps.findIndex((s) => s.id === key || s.name === key)
+        expect(at('app-token')).toBeGreaterThan(at('relock'))
+        for (const key of ['app-token', 'Commit and push'])
+            expect(job.steps[at(key)]?.if).toBe(
+                "steps.relock.outputs.changed == 'true'",
+            )
+    })
+
     test('verify runs on the default branch only, not next', () => {
         expect(template('verify-lockfile.yml')).toContain('branches: [main]')
     })
