@@ -254,8 +254,9 @@ lockfile. Renovate has no aube support yet.
 `--enable-aube-relock` writes `.github/workflows/relock-aube.yml`: on a
 same-repo pull request opened by `renovate[bot]` that touches a
 `package.json` (or `pnpm-workspace.yaml`, `aube-workspace.yaml`), it runs
-`aube install --lockfile-only --ignore-scripts --ignore-pnpmfile` and pushes
-the lockfile (`pnpm-lock.yaml` or `aube-lock.yaml`) to the PR branch.
+`aube install --lockfile-only --fix-lockfile --ignore-scripts --ignore-pnpmfile`
+and pushes the lockfile (`pnpm-lock.yaml` or `aube-lock.yaml`) to the PR
+branch. `--fix-lockfile` keeps every locked version the PR did not change.
 
 - **Two jobs.** `relock` checks out the PR and runs mise (for the aube pinned
   in `mise.toml`) and aube, with a read-only token, no secrets and no cache.

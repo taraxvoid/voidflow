@@ -83,7 +83,7 @@ describe('relock-aube.yml', () => {
     test('aube runs lockfile-only, without scripts or pnpmfile, and mise without a cache', () => {
         const run = relock.steps.find((s) => s.id === 'relock')?.run ?? ''
         expect(run).toContain(
-            'aube install --lockfile-only --ignore-scripts --ignore-pnpmfile',
+            'aube install --lockfile-only --fix-lockfile --ignore-scripts --ignore-pnpmfile',
         )
         const mise = relock.steps.find((s) => s.uses?.startsWith('jdx/'))
         expect(mise?.with).toEqual({ install_args: 'aube', cache: false })
