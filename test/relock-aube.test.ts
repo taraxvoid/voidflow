@@ -327,6 +327,7 @@ describe('init --enable-aube-relock', () => {
                 },
             graphql: async () => ({}),
         }
+        let code = -1
         try {
             await main([...argv, dir], 'voidflow init', {
                 gh,
@@ -334,22 +335,24 @@ describe('init --enable-aube-relock', () => {
             })
         } catch (e) {
             if (!(e instanceof Exit)) throw e
+            code = e.code
         } finally {
             log.mockRestore()
             error.mockRestore()
             exit.mockRestore()
         }
-        return out.join('\n')
+        return { code, out: out.join('\n') }
     }
 
     test('dry run plans the workflow and notes the App, packageManager and lockFileMaintenance', async () => {
-        const out = await run([
+        const { code, out } = await run([
             '--kind',
             'site',
             '--preset',
             'files',
             '--enable-aube-relock',
         ])
+        expect(code).toBe(0)
         expect(out).toMatch(/would create\s+aube-relock/)
         expect(out).toContain('relock-aube needs a GitHub App with Contents')
         expect(out).toContain('packageManager does not name aube')
@@ -360,7 +363,7 @@ describe('init --enable-aube-relock', () => {
     })
 
     test('a skipped actions-relock is noted once', async () => {
-        const out = await run([
+        const { code, out } = await run([
             '--kind',
             'site',
             '--preset',
@@ -369,6 +372,7 @@ describe('init --enable-aube-relock', () => {
             '--skip',
             'actions-relock',
         ])
+        expect(code).toBe(0)
         expect(out.split('relock-actions.yml was not written')).toHaveLength(2)
     })
 
@@ -377,7 +381,7 @@ describe('init --enable-aube-relock', () => {
             join(dir, 'package.json'),
             '{"name":"x","packageManager":"aube@2.11.3"}\n',
         )
-        const out = await run(
+        const { code, out } = await run(
             ['--kind', 'site', '--preset', 'files', '--only', 'aube-relock'],
             {
                 'GET repos/o/r/actions/variables/RELEASE_BOT_CLIENT_ID': {
@@ -390,6 +394,7 @@ describe('init --enable-aube-relock', () => {
                 },
             },
         )
+        expect(code).toBe(0)
         expect(out).toMatch(/would create\s+aube-relock/)
         expect(out).not.toContain('needs a GitHub App')
         expect(out).not.toContain('does not name aube')
