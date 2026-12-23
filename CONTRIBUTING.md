@@ -25,6 +25,14 @@ bun install    # prepare script runs `lefthook install`
 scripts named like a voidflow caller's (`lint` is Biome, `check` is the
 typecheck), and the recipes wrap them.
 
+`just bench` (`bun run bench`) runs the benchmarks in `bench/` under Node, as
+`npx` runs the CLI: the CPU-bound steps of `check-licenses`, `deps-signals`,
+`validate`/`plan` and `init`. `codspeed.yml` runs them under CodSpeed's CPU
+simulation on pull requests and `main`, and CodSpeed reports any change on
+the pull request ([dashboard](https://app.codspeed.io/taraxvoid/voidflow)).
+Inputs come from this repo's own workflows and templates, so a change to
+those can move the numbers too.
+
 lefthook runs Biome (fixing staged files), the typecheck and the workflow and
 action linters on `pre-commit`, and zizmor and the tests on `pre-push`.
 

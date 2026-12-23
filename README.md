@@ -1,5 +1,7 @@
 # voidflow
 
+[![CodSpeed](https://img.shields.io/endpoint?url=https://codspeed.io/badge.json)](https://app.codspeed.io/taraxvoid/voidflow?utm_source=badge)
+
 Secure-by-default CI/CD, GitHub repo settings and git hooks for TypeScript
 repos, set up with one command. Built for Astro sites, bun tools and
 Cloudflare deploys; works with `bun`, `pnpm`, `aube` and `npm`.

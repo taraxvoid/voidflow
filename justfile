@@ -34,6 +34,10 @@ check:
 test:
     bun run test
 
+# Benchmarks in bench/, under Node (CodSpeed runs them in CI: codspeed.yml)
+bench:
+    bun run bench
+
 # Scan the git history for secrets
 gitleaks:
     gitleaks detect --source . --redact -v --no-banner
