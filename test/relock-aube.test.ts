@@ -2,10 +2,12 @@ import { afterEach, beforeEach, describe, expect, spyOn, test } from 'bun:test'
 import {
     chmodSync,
     existsSync,
+    lstatSync,
     mkdirSync,
     mkdtempSync,
     readFileSync,
     rmSync,
+    symlinkSync,
     writeFileSync,
 } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -46,6 +48,12 @@ const wf = Bun.YAML.parse(text) as {
 const relock = wf.jobs.relock as Job
 const push = wf.jobs.push as Job
 
+class Exit extends Error {
+    constructor(readonly code: number) {
+        super(`exit ${code}`)
+    }
+}
+
 let dir: string
 beforeEach(() => {
     dir = mkdtempSync(join(tmpdir(), 'relock-aube-'))
@@ -75,7 +83,7 @@ describe('relock-aube.yml', () => {
     test('aube runs lockfile-only, without scripts or pnpmfile, and mise without a cache', () => {
         const run = relock.steps.find((s) => s.id === 'relock')?.run ?? ''
         expect(run).toContain(
-            'aube install --lockfile-only --ignore-scripts --ignore-pnpmfile',
+            'aube install --lockfile-only --fix-lockfile --ignore-scripts --ignore-pnpmfile',
         )
         const mise = relock.steps.find((s) => s.uses?.startsWith('jdx/'))
         expect(mise?.with).toEqual({ install_args: 'aube', cache: false })
@@ -218,6 +226,32 @@ describe('relock-aube.yml Relock step', () => {
     })
 })
 
+describe('relock-aube.yml Take the lockfile step', () => {
+    test('replaces a lockfile committed as a symlink, never writing through it', () => {
+        const tmp = join(dir, 'tmp')
+        const repo = join(dir, 'repo')
+        mkdirSync(join(tmp, 'relock'), { recursive: true })
+        mkdirSync(repo)
+        writeFileSync(join(tmp, 'relock/pnpm-lock.yaml'), 'relocked\n')
+        writeFileSync(join(repo, 'target'), 'untouched\n')
+        symlinkSync('target', join(repo, 'pnpm-lock.yaml'))
+        const take = push.steps.find((s) => s.name === 'Take the lockfile')
+        const r = Bun.spawnSync(['bash', '-c', take?.run ?? 'exit 1'], {
+            cwd: repo,
+            env: {
+                PATH: process.env.PATH,
+                RUNNER_TEMP: tmp,
+                LOCKFILE: 'pnpm-lock.yaml',
+            },
+        })
+        expect(r.exitCode).toBe(0)
+        expect(readFileSync(join(repo, 'target'), 'utf8')).toBe('untouched\n')
+        const lock = join(repo, 'pnpm-lock.yaml')
+        expect(lstatSync(lock).isSymbolicLink()).toBe(false)
+        expect(readFileSync(lock, 'utf8')).toBe('relocked\n')
+    })
+})
+
 describe('init --enable-aube-relock', () => {
     const ctx: RenderCtx = {
         version: '1.2.3',
@@ -277,6 +311,13 @@ describe('init --enable-aube-relock', () => {
             (...a) => void out.push(a.join(' ')),
         )
         const error = spyOn(console, 'error').mockImplementation(() => {})
+        // main ends in process.exit: unmocked, it ends the whole bun test run
+        // with code 0, and every test after this one silently never runs.
+        const exit = spyOn(process, 'exit').mockImplementation(((
+            c?: number,
+        ) => {
+            throw new Exit(c ?? 0)
+        }) as never)
         const gh: Gh = {
             available: async () => null,
             rest: async (method, path) =>
@@ -286,26 +327,32 @@ describe('init --enable-aube-relock', () => {
                 },
             graphql: async () => ({}),
         }
+        let code = -1
         try {
             await main([...argv, dir], 'voidflow init', {
                 gh,
                 resolveSha: async () => 'deadbeef',
             })
+        } catch (e) {
+            if (!(e instanceof Exit)) throw e
+            code = e.code
         } finally {
             log.mockRestore()
             error.mockRestore()
+            exit.mockRestore()
         }
-        return out.join('\n')
+        return { code, out: out.join('\n') }
     }
 
     test('dry run plans the workflow and notes the App, packageManager and lockFileMaintenance', async () => {
-        const out = await run([
+        const { code, out } = await run([
             '--kind',
             'site',
             '--preset',
             'files',
             '--enable-aube-relock',
         ])
+        expect(code).toBe(0)
         expect(out).toMatch(/would create\s+aube-relock/)
         expect(out).toContain('relock-aube needs a GitHub App with Contents')
         expect(out).toContain('packageManager does not name aube')
@@ -315,12 +362,26 @@ describe('init --enable-aube-relock', () => {
         )
     })
 
+    test('a skipped actions-relock is noted once', async () => {
+        const { code, out } = await run([
+            '--kind',
+            'site',
+            '--preset',
+            'files',
+            '--enable-actions-relock',
+            '--skip',
+            'actions-relock',
+        ])
+        expect(code).toBe(0)
+        expect(out.split('relock-actions.yml was not written')).toHaveLength(2)
+    })
+
     test('an aube repo with the App set gets no setup notes', async () => {
         writeFileSync(
             join(dir, 'package.json'),
             '{"name":"x","packageManager":"aube@2.11.3"}\n',
         )
-        const out = await run(
+        const { code, out } = await run(
             ['--kind', 'site', '--preset', 'files', '--only', 'aube-relock'],
             {
                 'GET repos/o/r/actions/variables/RELEASE_BOT_CLIENT_ID': {
@@ -333,6 +394,7 @@ describe('init --enable-aube-relock', () => {
                 },
             },
         )
+        expect(code).toBe(0)
         expect(out).toMatch(/would create\s+aube-relock/)
         expect(out).not.toContain('needs a GitHub App')
         expect(out).not.toContain('does not name aube')

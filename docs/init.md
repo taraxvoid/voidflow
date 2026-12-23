@@ -254,8 +254,9 @@ lockfile. Renovate has no aube support yet.
 `--enable-aube-relock` writes `.github/workflows/relock-aube.yml`: on a
 same-repo pull request opened by `renovate[bot]` that touches a
 `package.json` (or `pnpm-workspace.yaml`, `aube-workspace.yaml`), it runs
-`aube install --lockfile-only --ignore-scripts --ignore-pnpmfile` and pushes
-the lockfile (`pnpm-lock.yaml` or `aube-lock.yaml`) to the PR branch.
+`aube install --lockfile-only --fix-lockfile --ignore-scripts --ignore-pnpmfile`
+and pushes the lockfile (`pnpm-lock.yaml` or `aube-lock.yaml`) to the PR
+branch. `--fix-lockfile` keeps every locked version the PR did not change.
 
 - **Two jobs.** `relock` checks out the PR and runs mise (for the aube pinned
   in `mise.toml`) and aube, with a read-only token, no secrets and no cache.
@@ -278,7 +279,10 @@ the lockfile (`pnpm-lock.yaml` or `aube-lock.yaml`) to the PR branch.
   secret). `init` checks for both.
 - **Renovate.** voidflow's preset lists the relock commits' author in
   `gitIgnoredAuthors`, so Renovate still rebases its branch; each rebase
-  relocks again. `lockFileMaintenance` still runs pnpm and fails in an aube
+  relocks again. That author is `github-actions[bot]`, so this covers every
+  commit made as it, in every repo on the preset: if another workflow
+  (autofix, codegen) pushes to Renovate branches as that bot, a rebase
+  discards its commits unless the workflow runs again. `lockFileMaintenance` still runs pnpm and fails in an aube
   repo: turn it off in the repo's `renovate.json` and run `aube update` by
   hand.
 - **Private registries.** aube reads the repo's `.npmrc`, but the job passes

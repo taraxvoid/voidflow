@@ -707,6 +707,9 @@ const relockAube = (
 # with a read-only token and no secrets; push checks out the PR again, takes
 # only the lockfile from relock's artifact, and commits it.
 #
+# --fix-lockfile keeps every locked version the PR did not change; without it
+# aube resolves the whole graph again and upgrades unrelated packages.
+#
 # aube runs with --lockfile-only (no node_modules, no tarballs),
 # --ignore-scripts and --ignore-pnpmfile, so nothing from the PR or its
 # dependencies runs. A repo with a pnpmfile is refused instead: its hooks can
@@ -780,7 +783,7 @@ jobs:
             echo "::error::this repo has a pnpmfile, which relock-aube will not run; relock this PR by hand"
             exit 1
           fi
-          aube install --lockfile-only --ignore-scripts --ignore-pnpmfile
+          aube install --lockfile-only --fix-lockfile --ignore-scripts --ignore-pnpmfile
           echo "lockfile=$lockfile" >> "$GITHUB_OUTPUT"
           if git diff --quiet -- "$lockfile"; then
             echo "Lockfile already in step."
@@ -837,6 +840,9 @@ jobs:
             echo "::error::the relock artifact has no $LOCKFILE"
             exit 1
           fi
+          # The PR could commit the lockfile as a symlink (to .git/config, say),
+          # and cp would write through it: replace it instead.
+          rm -f -- "$LOCKFILE"
           cp "$src" "$LOCKFILE"
 
       - name: Generate App token
