@@ -130,6 +130,26 @@ describe('planFiles', () => {
             expect(a?.content).toContain('lefthook = "2.2.2"')
             expect(a?.detail).toContain('jactionlint 2.7.2 to arbitre 3.')
         })
+        test('only the [tools] table counts', () => {
+            const path = join(dir, 'mise.toml')
+            const plan = () =>
+                planFiles(dir, only(['arbitre']), ctx).find(
+                    (x) => x.name === 'mise',
+                )
+            const env =
+                '[env]\narbitre = "1"\njactionlint = "2.7.2"\n\n[tools]\n'
+            writeFileSync(path, `${env}jactionlint = "2.7.2"\n`)
+            expect(plan()?.content).toStartWith(`${env}arbitre = "3.`)
+            writeFileSync(path, env)
+            expect(plan()).toBeUndefined()
+            for (const pin of [
+                '"arbitre" = "3.0.0"\n',
+                '[tools.arbitre]\nversion = "3.0.0"\n',
+            ]) {
+                mise('2.7.2', pin)
+                expect(plan()).toBeUndefined()
+            }
+        })
         test('becomes arbitre when it is too old to read a new lock', () => {
             mise('2.2.9')
             expect(plansMise(['actions-lock'], lock)).toBe(true)

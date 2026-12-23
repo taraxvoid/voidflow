@@ -199,10 +199,14 @@ for itself. It does so only when this run writes `verify-lockfile.yml` or
 workflows called at `jobs.<id>.uses`, and that policy no longer flags a tag
 on one, so pin a third-party reusable workflow by SHA yourself.
 arbitre (jactionlint before v3) reads `actions.lock` itself, so its config keeps
-hash pins for anything the lock doesn't cover. When this run writes the lock
-workflows or the arbitre config but leaves `mise.toml` alone (`--only`,
-`--skip mise`), an older `arbitre` pin in `mise.toml` is raised to the
-template's. Without the
+hash pins for anything the lock doesn't cover. When this run writes the
+arbitre config but leaves `mise.toml` alone (`--only`, `--skip mise`), a
+`jactionlint = "X.Y.Z"` pin there becomes the template's `arbitre` pin, since
+jactionlint doesn't read `.github/arbitre.yaml`. Writing only the lock
+workflows does the same to a pin older than 2.3.0, which can't read the lock.
+An `arbitre` pin is never changed. CI reads `.github/arbitre.yaml` only when
+`ci.yml` pins a voidflow release that runs arbitre, so bump an older pin in
+the same PR. Without the
 [gh-actions-lock](https://github.com/github/gh-actions-lock) extension the run
 is a `manual` row with the command to run; any other failure exits 1. `init`
 prints the Require lockfile policy as a manual step: turn it on once the lock

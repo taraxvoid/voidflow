@@ -691,7 +691,18 @@ function older(a: string, b: string): boolean {
 }
 
 const ARBITRE_PIN = /^(\s*)arbitre(\s*=\s*")(\d+\.\d+\.\d+)(")/m
-const JACTIONLINT_PIN = /^(\s*)jactionlint(\s*=\s*")(\d+\.\d+\.\d+)(")/m
+const JACTIONLINT_PIN =
+    /^(\s*["']?)jactionlint(["']?\s*=\s*")(\d+\.\d+\.\d+)(")/m
+
+/** Splits a mise.toml around the body of its [tools] table, or null without one. */
+function splitTools(text: string): [string, string, string] | null {
+    const header = /^[ \t]*\[[ \t]*tools[ \t]*\].*$/m.exec(text)
+    if (!header) return null
+    const start = header.index + header[0].length
+    const next = text.slice(start).search(/^[ \t]*\[/m)
+    const end = next < 0 ? text.length : start + next
+    return [text.slice(0, start), text.slice(start, end), text.slice(end)]
+}
 
 /**
  * When this run leaves mise.toml alone (`--only`, `--skip mise`, a preset),
@@ -715,8 +726,15 @@ function planArbitrePin(
     const path = join(dir, 'mise.toml')
     if (!existsSync(path)) return null
     const existing = readFileSync(path, 'utf8')
-    if (/^\s*arbitre\s*=/m.test(existing)) return null
-    const have = JACTIONLINT_PIN.exec(existing)?.[3]
+    const split = splitTools(existing)
+    if (!split) return null
+    const [before, tools, after] = split
+    if (
+        /^\s*["']?arbitre["']?\s*=/m.test(tools) ||
+        /^\s*\[\s*tools\s*\.\s*["']?arbitre["']?\s*\]/m.test(existing)
+    )
+        return null
+    const have = JACTIONLINT_PIN.exec(tools)?.[3]
     if (!have || (!config && !older(have, JACTIONLINT_LOCK_MIN))) return null
     const mise = FILE_ITEMS.find((i) => i.name === 'mise')
     const want = mise
@@ -727,7 +745,10 @@ function planArbitrePin(
         name: 'mise',
         target: 'mise.toml',
         status: 'merge',
-        content: existing.replace(JACTIONLINT_PIN, `$1arbitre$2${want}$4`),
+        content:
+            before +
+            tools.replace(JACTIONLINT_PIN, `$1arbitre$2${want}$4`) +
+            after,
         detail: `jactionlint ${have} to arbitre ${want} (its new name; change scripts that run \`jactionlint\`)`,
     }
 }

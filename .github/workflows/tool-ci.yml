@@ -181,7 +181,12 @@ jobs:
           gh attestation verify -R jdx/arbitre "$RUNNER_TEMP/$tarball"
           tar xf "$RUNNER_TEMP/$tarball" -C "$RUNNER_TEMP" arbitre
           args=(--color)
-          if ! grep -qs '^profile:' .github/arbitre.yaml .github/arbitre.yml .github/jactionlint.yaml .github/jactionlint.yml .github/actionlint.yaml .github/actionlint.yml 2>/dev/null; then
+          # arbitre reads only the first of these that exists.
+          config=
+          for f in .github/{arbitre,jactionlint,actionlint}.{yaml,yml}; do
+            if [ -f "$f" ]; then config=$f; break; fi
+          done
+          if [ -z "$config" ] || ! grep -q '^profile:' "$config"; then
             args+=(--profile correctness)
           fi
           "$RUNNER_TEMP/arbitre" "${args[@]}"
