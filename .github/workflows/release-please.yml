@@ -327,7 +327,7 @@ jobs:
           # renovate: datasource=npm depName=npm
           NPM_VERSION: 12.2.3
         # The npm CLI itself at the Renovate-pinned version, not a dependency.
-        # jactionlint ignore=adhoc-packages
+        # arbitre ignore=adhoc-packages
         run: |
           set -euo pipefail
           npm install -g "npm@${NPM_VERSION}"
@@ -434,7 +434,7 @@ jobs:
           DRY_RUN: ${{ inputs.dry-run }}
         # jsr publish type-checks the playwright export, which imports
         # @playwright/test; installed with --ignore-scripts and never run.
-        # jactionlint ignore=adhoc-packages
+        # arbitre ignore=adhoc-packages
         run: |
           set -euo pipefail
           flags=()

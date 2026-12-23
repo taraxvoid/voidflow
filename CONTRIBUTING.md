@@ -13,7 +13,7 @@ bun install    # prepare script runs `lefthook install`
 
 - `just lint`: every linter below, plus gitleaks
   - `just lint-ts`: Biome lint and format check (`bun run lint`)
-  - `just lint-workflows`: jactionlint, including shellcheck on workflow `run:` steps
+  - `just lint-workflows`: arbitre, including shellcheck on workflow `run:` steps
   - `just lint-actions`: check-jsonschema on workflows and `actions/**/action.yml`
   - `just lint-shell`: shellcheck on `run:` steps in composite actions
     (`scripts/shellcheck-actions.ts`)

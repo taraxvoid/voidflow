@@ -13,35 +13,35 @@ const workflows = readdirSync(new URL('../.github/workflows', import.meta.url))
     .map((f) => [f, read(`.github/workflows/${f}`)] as const)
 
 describe('tool pins match the justfile', () => {
-    test('jactionlint: every workflow pin is annotated for Renovate and matches', () => {
-        const want = pin('jactionlint')
+    test('arbitre: every workflow pin is annotated for Renovate and matches', () => {
+        const want = pin('arbitre')
         let seen = 0
         for (const [f, text] of workflows) {
-            if (!text.includes('jactionlint_')) continue
+            if (!text.includes('arbitre_')) continue
             const pins = [
                 ...text.matchAll(
-                    /VERSION: (\S+) # renovate: datasource=github-releases depName=jdx\/jactionlint/g,
+                    /VERSION: (\S+) # renovate: datasource=github-releases depName=jdx\/arbitre/g,
                 ),
             ]
             expect(pins.length, f).toBeGreaterThan(0)
             for (const [, v] of pins) expect(v, f).toBe(want)
-            expect(text, `${f} hardcodes a jactionlint version`).not.toMatch(
-                /jactionlint_\d/,
+            expect(text, `${f} hardcodes an arbitre version`).not.toMatch(
+                /arbitre_\d/,
             )
             seen += pins.length
         }
         expect(seen).toBeGreaterThanOrEqual(3)
     })
 
-    test('jactionlint: mise.toml matches', () => {
+    test('arbitre: mise.toml matches', () => {
         expect(
             (
                 (Bun.TOML.parse(read('mise.toml')) as any).tools as Record<
                     string,
                     string
                 >
-            ).jactionlint,
-        ).toBe(pin('jactionlint'))
+            ).arbitre,
+        ).toBe(pin('arbitre'))
     })
 
     test('zizmor: every pin matches', () => {

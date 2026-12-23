@@ -1,0 +1,4 @@
+# actionlint's checks plus arbitre's policy rules (pinning, timeouts,
+# concurrency, permissions), the same profile init ships to callers in
+# templates/common/arbitre.yaml.
+profile: default

@@ -73,7 +73,7 @@ describe('mise.toml', () => {
         for (const t of [
             'just',
             'lefthook',
-            'jactionlint',
+            'arbitre',
             'shellcheck',
             'bun',
             'act',

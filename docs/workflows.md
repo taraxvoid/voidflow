@@ -36,7 +36,7 @@ Scripts it runs, if defined:
 | `test:e2e:all` (or `test:e2e:full` if there's no `:all`) | code outside `e2e-ignore-paths` changed; always on `merge_group`, `schedule` and `workflow_dispatch` |
 | `test:e2e:a11y`, `test:e2e:lighthouse` | `schedule` and `workflow_dispatch` only |
 
-When workflows change it also runs jactionlint and
+When workflows change it also runs arbitre and
 [zizmor](https://github.com/zizmorcore/zizmor) (`--min-severity medium`).
 Draft PRs skip the job.
 
@@ -108,7 +108,7 @@ the composite action:
 ## Tool CI
 
 For bun CLIs, TUIs and libraries: gitleaks, `lint`, `check`, `build`, `test`,
-`check:licenses`, and jactionlint + [zizmor](https://github.com/zizmorcore/zizmor)
+`check:licenses`, and arbitre + [zizmor](https://github.com/zizmorcore/zizmor)
 when workflows change. Reads tools from `mise.toml` and bun from
 `.bun-version`. Inputs: `runner`, `socket-scanner`.
 

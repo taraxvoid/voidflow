@@ -12,7 +12,7 @@ npx @taraxvoid/voidflow init --kind tool --apply    # a bun CLI, TUI or library
 ## What you get
 
 - **CI** running your `lint`, `check`, `build` and test scripts on every PR,
-  plus gitleaks, jactionlint and [zizmor](https://github.com/zizmorcore/zizmor)
+  plus gitleaks, [arbitre](https://arbitre.jdx.dev) and [zizmor](https://github.com/zizmorcore/zizmor)
   when workflows change
 - **Cloudflare Workers deploys** from `main`, with a Worker Preview per PR
 - **Locked-down GitHub settings**: PRs and issues from collaborators only,
