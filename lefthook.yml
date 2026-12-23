@@ -16,7 +16,7 @@ pre-commit:
     typecheck:
       glob: "{*.{ts,mts},tsconfig.json,package.json}"
       run: just check
-    jactionlint:
+    arbitre:
       glob: ".github/workflows/*.{yml,yaml}"
       run: just lint-workflows
     schema-validation:

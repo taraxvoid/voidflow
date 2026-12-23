@@ -105,11 +105,12 @@ const sarifJob = `# Uncomment to upload gitleaks results to code scanning (publi
 `
 
 /**
- * The caller's .github/jactionlint.yaml. Without one jactionlint runs its
+ * The caller's .github/arbitre.yaml (arbitre was jactionlint before v3).
+ * Without one arbitre runs its
  * default profile locally while site-ci/tool-ci fall back to correctness, and
  * neither knows voidflow's tag-pinned refs are fine.
  */
-const jactionlintYaml = `# jactionlint's default profile: actionlint's checks plus the policy rules
+const arbitreYaml = `# arbitre's default profile: actionlint's checks plus the policy rules
 # (pinning, timeouts, concurrency, permissions). site-ci/tool-ci and a local
 # run both read this file, so they agree.
 profile: default
@@ -119,7 +120,7 @@ rules:
     # voidflow releases are immutable (a vX.Y.Z tag cannot be moved), so its
     # reusable workflows and actions are referenced by version tag. Every other
     # action needs a commit SHA, or a tag that .github/workflows/actions.lock
-    # pins to one (actions-lock, on by default; jactionlint 2.3.0 or later).
+    # pins to one (actions-lock, on by default).
     policies:
       taraxvoid/voidflow: ref-pin
 
@@ -888,7 +889,7 @@ export function buildTemplates(root: string): Map<string, string> {
         'devDependencies["@socketsecurity/bun-security-scanner"]',
     )
     const tools = miseVersions(root)
-    const mise = ['lefthook', 'gitleaks', 'jactionlint', 'bun']
+    const mise = ['lefthook', 'gitleaks', 'arbitre', 'bun']
         .map((n) => `${n} = "${need(tools[n], `mise.toml tool ${n}`)}"`)
         .join('\n')
 
@@ -1013,10 +1014,10 @@ rules:
 `,
     )
 
-    // jactionlint (lefthook's lint-actions, site-ci/tool-ci's workflow lint)
+    // arbitre (lefthook's lint-actions, site-ci/tool-ci's workflow lint)
     // reads its own config, not zizmor's. Same pin policy: voidflow by tag,
     // everything else by commit, where a tag the actions.lock pins counts.
-    t.set('common/jactionlint.yaml', jactionlintYaml)
+    t.set('common/arbitre.yaml', arbitreYaml)
 
     t.set('tool/ci.yml', toolCi)
     t.set(

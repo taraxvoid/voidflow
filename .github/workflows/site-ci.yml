@@ -387,29 +387,35 @@ jobs:
 
       - name: Lint CI workflows
         if: steps.decide.outputs.validate == 'true' && steps.changes.outputs.workflows == 'true'
-        # jactionlint's default profile adds rules actionlint never had, so a
+        # arbitre's default profile adds rules actionlint never had, so a
         # caller gets actionlint's checks (--profile correctness) unless its
-        # .github/jactionlint.yaml (or actionlint.yaml) opts in with `profile:`.
+        # .github/arbitre.yaml (or jactionlint.yaml, its name before v3, or
+        # actionlint.yaml) opts in with `profile:`.
         # The one `voidflow init` writes sets `profile: default`.
         run: |
           case "$RUNNER_ARCH" in
             X64) arch=amd64 ;;
             ARM64) arch=arm64 ;;
-            *) echo "::error::No jactionlint build for runner arch $RUNNER_ARCH"; exit 1 ;;
+            *) echo "::error::No arbitre build for runner arch $RUNNER_ARCH"; exit 1 ;;
           esac
-          tarball="jactionlint_${VERSION}_linux_${arch}.tar.gz"
-          gh release download --repo jdx/jactionlint --pattern "$tarball" "v$VERSION" --dir "$RUNNER_TEMP"
-          gh attestation verify -R jdx/jactionlint "$RUNNER_TEMP/$tarball"
-          tar xf "$RUNNER_TEMP/$tarball" -C "$RUNNER_TEMP" jactionlint
+          tarball="arbitre_${VERSION}_linux_${arch}.tar.gz"
+          gh release download --repo jdx/arbitre --pattern "$tarball" "v$VERSION" --dir "$RUNNER_TEMP"
+          gh attestation verify -R jdx/arbitre "$RUNNER_TEMP/$tarball"
+          tar xf "$RUNNER_TEMP/$tarball" -C "$RUNNER_TEMP" arbitre
           args=(--color)
-          if ! grep -qs '^profile:' .github/jactionlint.yaml .github/jactionlint.yml .github/actionlint.yaml .github/actionlint.yml 2>/dev/null; then
+          # arbitre reads only the first of these that exists.
+          config=
+          for f in .github/{arbitre,jactionlint,actionlint}.{yaml,yml}; do
+            if [ -f "$f" ]; then config=$f; break; fi
+          done
+          if [ -z "$config" ] || ! grep -q '^profile:' "$config"; then
             args+=(--profile correctness)
           fi
-          "$RUNNER_TEMP/jactionlint" "${args[@]}"
+          "$RUNNER_TEMP/arbitre" "${args[@]}"
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-          VERSION: 2.3.0 # renovate: datasource=github-releases depName=jdx/jactionlint
+          VERSION: 3.1.0 # renovate: datasource=github-releases depName=jdx/arbitre
 
       - name: Audit CI workflows
         if: steps.decide.outputs.validate == 'true' && steps.changes.outputs.workflows == 'true'

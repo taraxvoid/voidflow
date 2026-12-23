@@ -50,7 +50,7 @@ const TOOL_TARGETS = [
     'voidflow.config.ts',
     '.github/workflows/voidflow-drift.yml',
     '.github/zizmor.yml',
-    '.github/jactionlint.yaml',
+    '.github/arbitre.yaml',
     'tsconfig.json',
     'package.json',
 ]
@@ -76,24 +76,32 @@ describe('planFiles', () => {
         expect(pick(false)).not.toContain("'*': ref-pin")
         expect(pick(true)).toContain("'*': ref-pin")
     })
-    test('jactionlint config: default profile, voidflow by tag', () => {
+    test('arbitre config: default profile, voidflow by tag', () => {
         const text =
-            planFiles(dir, sel('tool'), ctx).find(
-                (a) => a.name === 'jactionlint',
-            )?.content ?? ''
+            planFiles(dir, sel('tool'), ctx).find((a) => a.name === 'arbitre')
+                ?.content ?? ''
         expect(text).toMatch(/^profile: default$/m)
         expect(text).toContain('taraxvoid/voidflow: ref-pin')
-        // The lock is read by jactionlint itself; no blanket ref-pin.
+        // The lock is read by arbitre itself; no blanket ref-pin.
         expect(text).not.toContain("'*': ref-pin")
     })
-    test('an existing actionlint config stands in for jactionlint.yaml', () => {
+    test('an existing actionlint config stands in for arbitre.yaml', () => {
         mkdirSync(join(dir, '.github'))
         writeFileSync(join(dir, '.github/actionlint.yaml'), 'profile: x\n')
         const a = planFiles(dir, sel('tool'), ctx).find(
-            (x) => x.name === 'jactionlint',
+            (x) => x.name === 'arbitre',
         )
         expect(a?.status).toBe('unchanged')
         expect(a?.target).toBe('.github/actionlint.yaml')
+    })
+    test('a jactionlint config, its name before v3, stands in too', () => {
+        mkdirSync(join(dir, '.github'))
+        writeFileSync(join(dir, '.github/jactionlint.yaml'), 'profile: x\n')
+        const a = planFiles(dir, sel('tool'), ctx).find(
+            (x) => x.name === 'arbitre',
+        )
+        expect(a?.status).toBe('unchanged')
+        expect(a?.target).toBe('.github/jactionlint.yaml')
     })
     describe('jactionlint pin in a mise.toml init leaves alone', () => {
         const only = (names: string[], extra: Record<string, unknown> = {}) =>
@@ -103,49 +111,58 @@ describe('planFiles', () => {
                 ),
                 ...extra,
             })
-        const mise = (pin: string) =>
+        const mise = (pin: string, extra = '') =>
             writeFileSync(
                 join(dir, 'mise.toml'),
-                `[tools]\nlefthook = "2.2.2"\njactionlint = "${pin}"\n`,
+                `[tools]\nlefthook = "2.2.2"\njactionlint = "${pin}"\n${extra}`,
             )
-        test('raised when the jactionlint config is written', () => {
-            mise('2.1.0')
-            const a = planFiles(dir, only(['jactionlint']), ctx).find(
+        const plansMise = (...args: Parameters<typeof only>) =>
+            planFiles(dir, only(...args), ctx).some((x) => x.name === 'mise')
+        const lock = { enableActionsLock: true }
+        test('becomes arbitre when arbitre.yaml is written', () => {
+            mise('2.7.2')
+            const a = planFiles(dir, only(['arbitre']), ctx).find(
                 (x) => x.name === 'mise',
             )
             expect(a?.status).toBe('merge')
-            expect(a?.content).toMatch(/^jactionlint = "2\.3\.\d+"$/m)
+            expect(a?.content).toMatch(/^arbitre = "3\.\d+\.\d+"$/m)
+            expect(a?.content).not.toContain('jactionlint')
             expect(a?.content).toContain('lefthook = "2.2.2"')
-            expect(a?.detail).toContain('jactionlint 2.1.0 to')
+            expect(a?.detail).toContain('jactionlint 2.7.2 to arbitre 3.')
         })
-        test('raised when the lock workflows are written', () => {
+        test('only the [tools] table counts', () => {
+            const path = join(dir, 'mise.toml')
+            const plan = () =>
+                planFiles(dir, only(['arbitre']), ctx).find(
+                    (x) => x.name === 'mise',
+                )
+            const env =
+                '[env]\narbitre = "1"\njactionlint = "2.7.2"\n\n[tools]\n'
+            writeFileSync(path, `${env}jactionlint = "2.7.2"\n`)
+            expect(plan()?.content).toStartWith(`${env}arbitre = "3.`)
+            writeFileSync(path, env)
+            expect(plan()).toBeUndefined()
+            for (const pin of [
+                '"arbitre" = "3.0.0"\n',
+                '[tools.arbitre]\nversion = "3.0.0"\n',
+            ]) {
+                mise('2.7.2', pin)
+                expect(plan()).toBeUndefined()
+            }
+        })
+        test('becomes arbitre when it is too old to read a new lock', () => {
             mise('2.2.9')
-            const a = planFiles(
-                dir,
-                only(['actions-lock'], { enableActionsLock: true }),
-                ctx,
-            ).find((x) => x.name === 'mise')
-            expect(a?.status).toBe('merge')
-        })
-        test('kept when new enough, not a plain version, or not needed', () => {
+            expect(plansMise(['actions-lock'], lock)).toBe(true)
             mise('2.3.0')
-            expect(
-                planFiles(dir, only(['jactionlint']), ctx).some(
-                    (x) => x.name === 'mise',
-                ),
-            ).toBe(false)
+            expect(plansMise(['actions-lock'], lock)).toBe(false)
+        })
+        test('kept when arbitre is listed, not a plain version, or not needed', () => {
+            mise('2.1.0', 'arbitre = "3.0.0"\n')
+            expect(plansMise(['arbitre'])).toBe(false)
             mise('latest')
-            expect(
-                planFiles(dir, only(['jactionlint']), ctx).some(
-                    (x) => x.name === 'mise',
-                ),
-            ).toBe(false)
+            expect(plansMise(['arbitre'])).toBe(false)
             mise('2.1.0')
-            expect(
-                planFiles(dir, only(['ci']), ctx).some(
-                    (x) => x.name === 'mise',
-                ),
-            ).toBe(false)
+            expect(plansMise(['ci'])).toBe(false)
         })
     })
     test('codeowners renders the owner into every rule', () => {

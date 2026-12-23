@@ -10,7 +10,7 @@ session.
 ## Checks
 
 ```sh
-just validate   # lint (Biome, jactionlint, schemas, shellcheck, gitleaks),
+just validate   # lint (Biome, arbitre, schemas, shellcheck, gitleaks),
                 # tsc, bun test, zizmor
 just format     # Biome fixes
 just doctor     # which local tools are missing

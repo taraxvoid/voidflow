@@ -26,18 +26,18 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: jactionlint
+      - name: arbitre
         run: |
-          tarball="jactionlint_${VERSION}_linux_amd64.tar.gz"
-          gh release download --repo jdx/jactionlint --pattern "$tarball" "v$VERSION" --dir "$RUNNER_TEMP"
-          gh attestation verify -R jdx/jactionlint "$RUNNER_TEMP/$tarball"
-          tar xf "$RUNNER_TEMP/$tarball" -C "$RUNNER_TEMP" jactionlint
-          "$RUNNER_TEMP/jactionlint" --color
+          tarball="arbitre_${VERSION}_linux_amd64.tar.gz"
+          gh release download --repo jdx/arbitre --pattern "$tarball" "v$VERSION" --dir "$RUNNER_TEMP"
+          gh attestation verify -R jdx/arbitre "$RUNNER_TEMP/$tarball"
+          tar xf "$RUNNER_TEMP/$tarball" -C "$RUNNER_TEMP" arbitre
+          "$RUNNER_TEMP/arbitre" --color
         env:
           GH_TOKEN: ${{ github.token }}
-          VERSION: 2.3.0 # renovate: datasource=github-releases depName=jdx/jactionlint
+          VERSION: 3.1.0 # renovate: datasource=github-releases depName=jdx/arbitre
 
-      # shellcheck ships on ubuntu-latest; jactionlint also picks it up from PATH
+      # shellcheck ships on ubuntu-latest; arbitre also picks it up from PATH
       - uses: oven-sh/setup-bun@v2.2.0
 
       - name: Shellcheck composite action scripts

@@ -166,12 +166,15 @@ export const FILE_ITEMS: FileItem[] = [
         kinds: BOTH,
     },
     {
-        name: 'jactionlint',
-        target: '.github/jactionlint.yaml',
-        templates: ['common/jactionlint.yaml'],
+        name: 'arbitre',
+        target: '.github/arbitre.yaml',
+        templates: ['common/arbitre.yaml'],
         kinds: BOTH,
-        // jactionlint reads the first of these it finds.
+        // arbitre reads the first of these it finds (jactionlint is its name
+        // before v3; it reads those files until v4).
         altTargets: [
+            '.github/arbitre.yml',
+            '.github/jactionlint.yaml',
             '.github/jactionlint.yml',
             '.github/actionlint.yaml',
             '.github/actionlint.yml',
@@ -665,16 +668,17 @@ export function planFiles(
               : 'conflict'
         actions.push({ ...base, status, content })
     }
-    const bump = planJactionlintPin(dir, actions, ctx)
+    const bump = planArbitrePin(dir, actions, ctx)
     if (bump) actions.push(bump)
     return actions
 }
 
 /**
- * The oldest jactionlint that reads actions.lock (the \`actions-lock\` option
- * of \`unpinned-uses\`): older ones fail every lock-pinned \`@vX.Y.Z\`.
+ * The oldest jactionlint (arbitre's name before v3) that reads actions.lock
+ * (the `actions-lock` option of `unpinned-uses`): older ones fail every
+ * lock-pinned `@vX.Y.Z`. Every arbitre reads it.
  */
-export const JACTIONLINT_MIN = '2.3.0'
+export const JACTIONLINT_LOCK_MIN = '2.3.0'
 
 const semver = (v: string) => v.split('.').map(Number)
 
@@ -686,44 +690,66 @@ function older(a: string, b: string): boolean {
     return false
 }
 
-const JACTIONLINT_PIN = /^(\s*jactionlint\s*=\s*")(\d+\.\d+\.\d+)(")/m
+const ARBITRE_PIN = /^(\s*)arbitre(\s*=\s*")(\d+\.\d+\.\d+)(")/m
+const JACTIONLINT_PIN =
+    /^(\s*["']?)jactionlint(["']?\s*=\s*")(\d+\.\d+\.\d+)(")/m
+
+/** Splits a mise.toml around the body of its [tools] table, or null without one. */
+function splitTools(text: string): [string, string, string] | null {
+    const header = /^[ \t]*\[[ \t]*tools[ \t]*\].*$/m.exec(text)
+    if (!header) return null
+    const start = header.index + header[0].length
+    const next = text.slice(start).search(/^[ \t]*\[/m)
+    const end = next < 0 ? text.length : start + next
+    return [text.slice(0, start), text.slice(start, end), text.slice(end)]
+}
 
 /**
- * When this run writes the jactionlint config or the actions-lock workflows
- * but leaves mise.toml alone (\`--only\`, \`--skip mise\`, a preset), an
- * existing \`jactionlint\` pin older than JACTIONLINT_MIN is raised to the
- * template's, so the new files don't fail the repo's own hook. Anything but a
- * plain X.Y.Z pin is left as it is.
+ * When this run leaves mise.toml alone (`--only`, `--skip mise`, a preset),
+ * an existing `jactionlint` pin becomes the template's `arbitre` pin if the
+ * new files need it: jactionlint never reads .github/arbitre.yaml, and before
+ * JACTIONLINT_LOCK_MIN it can't read actions.lock. Anything but a plain X.Y.Z
+ * pin is left as it is, and so is a mise.toml that already lists arbitre.
  */
-function planJactionlintPin(
+function planArbitrePin(
     dir: string,
     actions: FileAction[],
     ctx: RenderCtx,
 ): FileAction | null {
-    const writes = new Set(['create', 'overwrite', 'merge'])
-    const needs = actions.some(
-        (a) =>
-            ['jactionlint', 'actions-lock', 'actions-relock'].includes(
-                a.name,
-            ) && writes.has(a.status),
-    )
-    if (!needs || actions.some((a) => a.name === 'mise')) return null
+    if (actions.some((a) => a.name === 'mise')) return null
+    const statuses = new Set(['create', 'overwrite', 'merge'])
+    const writes = (name: string) =>
+        actions.some((a) => a.name === name && statuses.has(a.status))
+    const config = writes('arbitre')
+    if (!config && !writes('actions-lock') && !writes('actions-relock'))
+        return null
     const path = join(dir, 'mise.toml')
     if (!existsSync(path)) return null
     const existing = readFileSync(path, 'utf8')
-    const have = JACTIONLINT_PIN.exec(existing)?.[2]
-    if (!have || !older(have, JACTIONLINT_MIN)) return null
+    const split = splitTools(existing)
+    if (!split) return null
+    const [before, tools, after] = split
+    if (
+        /^\s*["']?arbitre["']?\s*=/m.test(tools) ||
+        /^\s*\[\s*tools\s*\.\s*["']?arbitre["']?\s*\]/m.test(existing)
+    )
+        return null
+    const have = JACTIONLINT_PIN.exec(tools)?.[3]
+    if (!have || (!config && !older(have, JACTIONLINT_LOCK_MIN))) return null
     const mise = FILE_ITEMS.find((i) => i.name === 'mise')
     const want = mise
-        ? JACTIONLINT_PIN.exec(templateTexts(mise, ctx)[0] ?? '')?.[2]
+        ? ARBITRE_PIN.exec(templateTexts(mise, ctx)[0] ?? '')?.[3]
         : undefined
     if (!want) return null
     return {
         name: 'mise',
         target: 'mise.toml',
         status: 'merge',
-        content: existing.replace(JACTIONLINT_PIN, `$1${want}$3`),
-        detail: `jactionlint ${have} to ${want} (actions.lock needs ${JACTIONLINT_MIN} or later)`,
+        content:
+            before +
+            tools.replace(JACTIONLINT_PIN, `$1arbitre$2${want}$4`) +
+            after,
+        detail: `jactionlint ${have} to arbitre ${want} (its new name; change scripts that run \`jactionlint\`)`,
     }
 }
 
