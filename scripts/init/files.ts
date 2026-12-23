@@ -690,10 +690,8 @@ function older(a: string, b: string): boolean {
     return false
 }
 
-const toolPin = (tool: string) =>
-    new RegExp(`^(\\s*)${tool}(\\s*=\\s*")(\\d+\\.\\d+\\.\\d+)(")`, 'm')
-const ARBITRE_PIN = toolPin('arbitre')
-const JACTIONLINT_PIN = toolPin('jactionlint')
+const ARBITRE_PIN = /^(\s*)arbitre(\s*=\s*")(\d+\.\d+\.\d+)(")/m
+const JACTIONLINT_PIN = /^(\s*)jactionlint(\s*=\s*")(\d+\.\d+\.\d+)(")/m
 
 /**
  * When this run leaves mise.toml alone (`--only`, `--skip mise`, a preset),
