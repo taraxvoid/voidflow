@@ -1,5 +1,6 @@
 ---
 description: >-
+  Deprecated, removed in the next voidflow major.
   Reviews Renovate and Dependabot PRs for risk beyond "CI passed": changelog
   breaks against actual usage, and npm supply-chain signals (publisher
   change, install scripts, dropped provenance, new transitive deps). A
@@ -129,6 +130,7 @@ safe-outputs:
             VOIDFLOW: "1.18.0" # x-release-please-version
           run: |
             set -euo pipefail
+            echo "::warning title=voidflow deprecation::deps-review is deprecated and will be removed in the next voidflow major. How to move off it: https://github.com/taraxvoid/voidflow/blob/main/docs/agentic.md#moving-off-deps-review"
             pr() { gh pr view "$PR" --repo "$REPO" --json "$1" --jq ".$1"; }
             head=${EVENT_HEAD:-$(pr headRefOid)}
             base_ref=$(pr baseRefName)

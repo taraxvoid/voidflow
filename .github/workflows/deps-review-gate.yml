@@ -1,5 +1,8 @@
 name: deps-review gate
 
+# Deprecated with deps-review and removed in the next major: see
+# docs/agentic.md, "Moving off deps-review".
+#
 # Reusable. Posts the `deps-review` check run on PRs that are not from
 # Renovate or Dependabot, so `deps-review` can be a required check: on
 # dependency PRs only the deps-review agent posts it, and on everyone else's
@@ -50,6 +53,7 @@ jobs:
           SHA: ${{ github.event.pull_request.head.sha }}
         run: |
           set -euo pipefail
+          echo "::warning title=voidflow deprecation::deps-review is deprecated and will be removed in the next voidflow major. How to move off it: https://github.com/taraxvoid/voidflow/blob/main/docs/agentic.md#moving-off-deps-review"
           # The lockfiles deps-signals knows (plus npm-shrinkwrap.json and
           # deno.lock), and the package.json fields that decide what gets
           # installed.

@@ -25,7 +25,7 @@ Every preset, flag, skip name, file and setting `init` handles, and how to try a
 | `--only <name>` | do just this file or setting and skip the rest (repeatable, same [names](#skip-names)). An opt-in's name (`pvr`, `ai-scan`, `agentic`, `actions-lock`, `actions-relock`, `aube-relock`) also turns it on with all its files and settings, plus the base files it changes (`zizmor` and `arbitre` for `actions-lock`, `renovate` for `agentic` at the gate stage): `--only pvr` is `--enable-pvr` with just the `pvr` setting and `SECURITY.md`. A `--preset` still limits the halves that run, so `--only pvr --preset files` writes `SECURITY.md` but leaves the setting. Cannot be combined with `--skip`. The selection itself is not recorded in `voidflow.config.ts`; an opt-in it turns on is, when the file exists |
 | `--enable-pvr` | opt in: private vulnerability reporting, and a `SECURITY.md` pointing at it |
 | `--enable-ai-scan` | opt in: AI Scan for pull requests and for the repository (`repository_scan`, preview) |
-| `--enable-agentic` | opt in, experimental: [deps-review](agentic.md#deps-review), rookery's [agent dispatch](#files) and the repo settings and labels they rely on. deps-review's Anthropic [credentials](agentic.md#credentials) (four Actions variables) and agent dispatch's `COPILOT_GITHUB_TOKEN` Actions secret are manual steps |
+| `--enable-agentic` | opt in, experimental: [deps-review](agentic.md#deps-review) (deprecated), rookery's [agent dispatch](#files) and the repo settings and labels they rely on. deps-review's Anthropic [credentials](agentic.md#credentials) (four Actions variables) and agent dispatch's `COPILOT_GITHUB_TOKEN` Actions secret are manual steps |
 | `--agentic-stage shadow\|gate` | with `--enable-agentic`: `shadow` (default, nothing merges) or `gate` (adds the gate job and Renovate automerge). Automerge is only safe once `deps-review` is a required status check, which init does not set: add it to `rulesets.checks` in the repo's `voidflow.config.ts` |
 | `--enable-actions-lock` | opt in: [actions.lock](#actionslock) for the repo's own workflows. Writes `verify-lockfile.yml`, then runs `gh actions-lock` once |
 | `--enable-actions-relock` | opt in, implies `--enable-actions-lock`: also writes [`relock-actions.yml`](#relock-actions), which relocks and pushes `actions.lock` on Renovate PRs and PRs labelled `relock-actions`. Needs a GitHub App |
@@ -103,7 +103,8 @@ pushes as. GitHub does not apply rulesets to a private repo on a plan without
 them (free personal accounts): `init` probes for that and prints a note when
 the file would not be enforced.
 
-With `--enable-agentic`, `init` also installs deps-review with `gh aw add`
+With `--enable-agentic`, `init` also installs deps-review
+([deprecated](agentic.md#moving-off-deps-review)) with `gh aw add`
 (pinned to this version, needs the gh-aw extension) and writes
 `.github/workflows/agentic.yml`. Moving from `shadow` to `gate` merges both
 files, no `--force` needed.

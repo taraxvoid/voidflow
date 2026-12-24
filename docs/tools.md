@@ -9,7 +9,8 @@ bun add -d @taraxvoid/voidflow   # or: pnpm add -D @taraxvoid/voidflow
 ```
 
 Also published as `voidflow`. Every bin (`voidflow`, `check-licenses`,
-`unlighthouse-runner`, `deps-signals`) runs under Bun or Node 24+, so `npx`
+`unlighthouse-runner`, and `deps-signals`, which is
+[deprecated](agentic.md#deps-review)) runs under Bun or Node 24+, so `npx`
 works as well as `bunx`. `unlighthouse-runner` fetches Unlighthouse with
 `bunx` when Bun is installed and with `npx` otherwise. Each npm tarball has a
 GitHub build attestation;

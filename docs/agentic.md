@@ -25,6 +25,36 @@ gh-aw and fails when a committed `.lock.yml` is stale or missing:
 
 ## deps-review
 
+> **Deprecated.** deps-review, its gate workflow, the `deps-signals` bin and the
+> `deps-review-automerge` Renovate preset keep working for the rest of 1.x and
+> are removed in the next major. Don't start using them.
+
+### Moving off deps-review
+
+voidflow ships no replacement check. The base Renovate preset still holds
+updates back for its release-age delay, and the
+[Socket scanner](workflows.md) can check installs; review and merge dependency
+PRs yourself, or put a third-party dependency review tool in the required
+checks.
+
+Go in this order, so nothing merges unreviewed and no PR waits for a check that
+never comes:
+
+1. Remove `github>taraxvoid/voidflow:deps-review-automerge` from `extends` in
+   your Renovate config, and turn off auto-merge on open dependency PRs that
+   already have it.
+2. Remove `deps-review` from the required checks: `rulesets.checks` in
+   `voidflow.config.ts`, then `voidflow apply rulesets`.
+3. Delete the `deps-review-gate` job, `.github/workflows/deps-review.md` and its
+   `.lock.yml`. Keep the `agentic-locks` job if you have other gh-aw workflows.
+4. Delete the `ANTHROPIC_*` Actions variables and the federation rule if nothing
+   else uses them.
+
+`init --enable-agentic` still installs deps-review; `--skip agentic` leaves it
+out, along with `agentic.yml`.
+
+### What it does
+
 Reviews Renovate and Dependabot PRs beyond "CI passed". Two parts, so a
 compromised package can't talk its way to a merge:
 

@@ -648,6 +648,7 @@ describe('init --enable-agentic', () => {
         )
         expect(ran).toBe(false)
         expect(r.out).toMatch(/would-apply\s+deps-review/)
+        expect(r.out).toContain('deps-review is deprecated')
         expect(existsSync(join(dir, '.github/workflows/agentic.yml'))).toBe(
             false,
         )

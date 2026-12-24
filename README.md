@@ -24,8 +24,6 @@ npx @taraxvoid/voidflow init --kind tool --apply    # a bun CLI, TUI or library
 - **A license check** that fails on copyleft and source-available dependencies
 - **lefthook git hooks** running the same checks before you push
 - **Biome, Playwright and Lighthouse budgets**, preconfigured
-- **deps-review** (experimental), an agentic workflow that judges dependency
-  PRs so low-risk ones can merge themselves
 
 ## Quick start
 
@@ -82,7 +80,7 @@ with `--apply --force` to overwrite the files that differ.
 | `--repo owner/name` | target repo, if not the `origin` remote |
 | `--enable-pvr` | private vulnerability reporting and a `SECURITY.md` |
 | `--enable-actions-lock` | lock this repo's own workflow actions with `actions.lock` |
-| `--enable-agentic` | install deps-review (experimental) |
+| `--enable-agentic` | rookery's agent dispatch and label sync, and deps-review ([deprecated](docs/agentic.md#deps-review)) (experimental) |
 | `-f`, `--force` | with `--apply`, overwrite files that differ |
 
 Everything else, including exactly what `init` writes and changes, is in
@@ -96,7 +94,7 @@ a minor ([`STABILITY.md`](STABILITY.md#experimental)).
 | Every `init` flag, file, setting and exit code; trying canaries | [docs/init.md](docs/init.md) |
 | Reusable CI, release and code-scanning workflows; deploy and preview actions | [docs/workflows.md](docs/workflows.md) |
 | npm package (license check, Lighthouse, Playwright, Biome), Renovate preset, git hooks | [docs/tools.md](docs/tools.md) |
-| deps-review and the other agentic workflows | [docs/agentic.md](docs/agentic.md) |
+| Agentic workflows (deps-review, deprecated) | [docs/agentic.md](docs/agentic.md) |
 | The per-repo `voidflow.config.ts` | [docs/config.md](docs/config.md) |
 | Releases, verifying tarballs, what versions may change | [`RELEASING.md`](RELEASING.md), [`STABILITY.md`](STABILITY.md) |
 

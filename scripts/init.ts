@@ -138,7 +138,7 @@ const usage = (prog: string) => `usage: ${prog} --kind tool|site [flags] [dir]
                           an opt-in's name (pvr, ai-scan, agentic, actions-lock, actions-relock, aube-relock) also turns it on, with all its files and settings
   --enable-pvr            opt in: private vulnerability reporting and SECURITY.md
   --enable-ai-scan        opt in: AI Scan for pull requests and the repository
-  --enable-agentic        opt in (experimental): deps-review, its caller workflow, rookery's label sync, agent dispatch, PR template and agent-task issue form, and the repo settings and labels it relies on
+  --enable-agentic        opt in (experimental): deps-review (deprecated), its caller workflow, rookery's label sync, agent dispatch, PR template and agent-task issue form, and the repo settings and labels it relies on
   --agentic-stage <s>     with --enable-agentic: shadow (default; nothing merges) or gate (adds the gate job and Renovate automerge)
   --enable-actions-lock   opt in: verify-lockfile.yml, then run gh actions-lock once to write .github/workflows/actions.lock
   --enable-actions-relock opt in (implies --enable-actions-lock): relock-actions.yml, which relocks and pushes actions.lock on Renovate PRs and PRs labelled relock-actions; needs a GitHub App
@@ -877,6 +877,9 @@ export async function main(
             out.push('agentic:')
             out.push(row(r.status, r.name, r.detail))
             if (r.status === 'failed' && !dryRun) exitCode = 1
+            notes.push(
+                'deps-review is deprecated and will be removed in the next voidflow major (--skip agentic leaves it out): https://github.com/taraxvoid/voidflow/blob/main/docs/agentic.md#moving-off-deps-review',
+            )
         }
         // Compiled whenever its Markdown is planned, also when --only or
         // --skip leaves deps-review out.
