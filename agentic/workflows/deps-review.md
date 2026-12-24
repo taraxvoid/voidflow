@@ -127,7 +127,7 @@ safe-outputs:
             PR: ${{ github.event.pull_request.number || inputs.pr }}
             # The commit the agent reviewed. Manual runs review the head at dispatch.
             EVENT_HEAD: ${{ github.event.pull_request.head.sha }}
-            VOIDFLOW: "1.19.0" # x-release-please-version
+            VOIDFLOW: "1.20.0" # x-release-please-version
           run: |
             set -euo pipefail
             echo "::warning title=voidflow deprecation::deps-review is deprecated and will be removed in the next voidflow major. How to move off it: https://github.com/taraxvoid/voidflow/blob/main/docs/agentic.md#moving-off-deps-review"
