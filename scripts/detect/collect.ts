@@ -210,13 +210,13 @@ function toIssue(n: IssueNode): Issue {
 
 /** Follow a connection to its end, or until `more` says a page was enough. */
 async function pages<T>(
-    fetch: (after: string | null) => Promise<Page<T>>,
+    load: (after: string | null) => Promise<Page<T>>,
     more: (last: T) => boolean = () => true,
 ): Promise<T[]> {
     const all: T[] = []
     let after: string | null = null
     for (;;) {
-        const p: Page<T> = await fetch(after)
+        const p: Page<T> = await load(after)
         all.push(...p.nodes)
         const last = p.nodes.at(-1)
         if (!p.pageInfo.hasNextPage || !last || !more(last)) return all
@@ -270,8 +270,8 @@ export async function collect(
     ): Promise<T> {
         const args = ['api', 'graphql', '-f', `query=${q}`]
         for (const [k, v] of Object.entries({ owner, name, ...vars }))
-            if (v !== null)
-                args.push(typeof v === 'number' ? '-F' : '-f', `${k}=${v}`)
+            if (typeof v === 'number') args.push('-F', `${k}=${v}`)
+            else if (typeof v === 'string') args.push('-f', `${k}=${v}`)
         const { data } = JSON.parse(await run(args)) as {
             data: { repository: T | null } | null
         }

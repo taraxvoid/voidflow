@@ -57,7 +57,8 @@ export function researchPrecision(
         const age = now.getTime() - Date.parse(date)
         if (age < 0 || age > days * DAY) continue
         if (word === 'reject') out.rejected++
-        else out[word]++
+        else if (word === 'done') out.done++
+        else out.expired++
     }
     return out
 }

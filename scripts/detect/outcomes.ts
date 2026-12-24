@@ -108,14 +108,15 @@ export function parseRecord(
     raw: string | null,
     found: { repo: string; sha: string },
 ): DispatchRecord | null {
-    let r: Record<string, unknown>
+    let parsed: unknown
     try {
-        r = JSON.parse(raw ?? '')
+        parsed = JSON.parse(raw ?? '')
     } catch {
         throw new Error('output.text is not JSON')
     }
-    if (r === null || typeof r !== 'object' || Array.isArray(r))
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed))
         throw new Error('output.text is not a JSON object')
+    const r = parsed as Record<string, unknown>
     if (r.schema !== 2)
         throw new Error(`schema ${JSON.stringify(r.schema)}, not 2`)
     if (r.kind !== 'dispatch') return null
@@ -173,7 +174,7 @@ export function revertsMerge(
     ))
         if (mergeSha?.startsWith(sha.toLowerCase())) return true
     for (const [, slug, n] of message.matchAll(
-        /\breverts (?:([\w.-]+\/[\w.-]+))?#(\d+)\b/gi,
+        /\breverts ([\w./-]*)#(\d+)\b/gi,
     ))
         if (
             Number(n) === number &&
