@@ -126,12 +126,11 @@ export function tryChildEnv(
     value: string,
     account: string,
 ): Record<string, string | undefined> {
-    const out = { ...env }
-    delete out.CF_TOKEN_ADMIN
-    delete out[adminVar]
-    for (const name of OTHER_CREDENTIALS) delete out[name]
+    const drop = new Set(['CF_TOKEN_ADMIN', adminVar, ...OTHER_CREDENTIALS])
     return {
-        ...out,
+        ...Object.fromEntries(
+            Object.entries(env).filter(([name]) => !drop.has(name)),
+        ),
         // The value is the throwaway --try token, created at run time and
         // deleted after the command; nothing is hard-coded here.
         // nosemgrep
