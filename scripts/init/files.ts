@@ -475,7 +475,9 @@ function planPackage(
             changed = true
         } else if (scripts[k] !== v) {
             conflicts.push(k)
-            if (sel.force) scripts[k] = v
+            // What --force writes; a conflict writes nothing, so this only
+            // feeds --diff.
+            scripts[k] = v
         }
     }
     for (const [k, v] of Object.entries(fragment.devDependencies ?? {})) {
@@ -758,7 +760,7 @@ function planArbitrePin(
  * directory above it), or null. Writing through one would land outside the
  * repo, and a dangling one reads as a file to create.
  */
-function symlinkOnPath(dir: string, target: string): string | null {
+export function symlinkOnPath(dir: string, target: string): string | null {
     let path = dir
     for (const part of target.split('/')) {
         path = join(path, part)

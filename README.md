@@ -56,10 +56,12 @@ them out.
 Leave off `--apply` to see the plan without changing anything. `init` is
 additive: it merges `.gitignore` and `package.json`, and if any other file it
 would write already exists with different content, it lists the conflicts and
-writes nothing.
+writes nothing. The refusal includes the command that leaves every conflicting
+file alone; `--diff` shows how each one differs from the template.
 
 ```sh
 npx @taraxvoid/voidflow init --kind site                           # plan only
+npx @taraxvoid/voidflow init --kind site --diff                    # plan, with a diff per conflict
 npx @taraxvoid/voidflow init --kind site --apply --skip renovate   # keep your own renovate.json
 ```
 
