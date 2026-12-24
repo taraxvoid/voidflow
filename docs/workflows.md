@@ -310,7 +310,8 @@ the 100 most recent and the one currently deployed
 ([changelog](https://developers.cloudflare.com/changelog/post/2026-11-19-workers-pages-version-retention/)).
 So a rollback by version id works only within 30 days or the last 100
 versions. For anything older, check out the commit you want and redeploy it
-(re-run that commit's deploy job, or revert on `main`).
+(re-run that commit's deploy job, or revert on `main`). With `skip-stale` a
+re-run of an old deploy job is skipped, so revert.
 
 Both actions verify their Cloudflare token before using it and fail fast
 when it is expired, disabled or deleted, or (with `worker`) cannot read that
@@ -318,7 +319,7 @@ Worker; see [Token checks in three tiers](config.md#token-checks-in-three-tiers)
 
 | Action | Inputs |
 |---|---|
-| `actions/cloudflare-deploy` | `env`, `cloudflare-api-token`, `cloudflare-account-id`, `working-directory`, `command`, `token-fallback` ([details](../CONTRIBUTING.md)), `worker` (token preflight probe), `require-secrets` (secrets preflight, below) |
+| `actions/cloudflare-deploy` | `env`, `cloudflare-api-token`, `cloudflare-account-id`, `working-directory`, `command`, `token-fallback` ([details](../CONTRIBUTING.md)), `worker` (token preflight probe), `require-secrets` (secrets preflight, below), `skip-stale` and `github-token` (stale deploys, below) |
 | `actions/cloudflare-preview` | `cloudflare-api-token`, `cloudflare-account-id`, `working-directory`, `env` (wrangler environment for `--env`), `name` (default `pr-<number>`), `secrets` (dotenv lines), `github-token`, `status-context`, `delete`, `worker` (token preflight probe, and the Worker delete targets) |
 
 **Required secrets:** wrangler's `secrets.required` (per env in the wrangler
@@ -335,6 +336,17 @@ default in the next major.
 ```jsonc
 "env": { "prod": { "secrets": { "required": ["API_KEY"] } } }
 ```
+
+**Stale deploys:** a deploy job in a concurrency group can wait on a review, or
+on a slow `validate`, while newer commits land. Approving it later, or its CI
+finishing last, would put the older commit back in production. With
+`skip-stale: true`, `cloudflare-deploy` compares the run's commit with its
+branch's current head and skips the deploy when they differ, with a notice and
+the output `skipped: true` (gate post-deploy steps on it). The job still
+succeeds, so GitHub records a successful deployment for the skipped commit. The
+check needs `contents: read`. It doesn't unblock the group: a deploy waiting on
+a review still has to be approved or rejected before the next one starts. Off
+by default.
 
 **Worker Previews:** `cloudflare-preview` runs `wrangler preview` per pull
 request and outputs `preview-url` and `deployment-url`. With `github-token`

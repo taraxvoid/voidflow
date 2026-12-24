@@ -46,6 +46,17 @@ inputs:
       repo's own wrangler, so install dependencies first. Off by default;
       on by default in the next major.
     default: 'false'
+  skip-stale:
+    description: >
+      'true' skips the deploy, with a notice, when the run's branch has moved
+      past the commit being deployed, so a run that waited on a review or a
+      slow job can't put an older commit back. Re-running an old deploy job is
+      skipped too; roll back with 'wrangler rollback' or a revert. Needs
+      contents: read. Tags and other non-branch refs always deploy.
+    default: 'false'
+  github-token:
+    description: Token that reads the branch's head for skip-stale. Defaults to the job's own.
+    default: ${{ github.token }}
   token-fallback:
     description: >
       Pass vars.CF_TOKEN_FALLBACK. Set by 'voidflow apply tokens' when the
@@ -57,12 +68,30 @@ outputs:
   deployment-url:
     description: The deployed URL, as reported by wrangler-action, sanitized to a bare URL.
     value: ${{ steps.sanitize-url.outputs.url }}
+  skipped:
+    description: >
+      'true' when skip-stale skipped the deploy, else 'false'. Gate
+      post-deploy steps on it.
+    value: ${{ steps.stale.outputs.stale || 'false' }}
 
 runs:
   using: composite
   steps:
+    # First, so a stale run touches nothing else. An unreadable head fails the
+    # job rather than guessing.
+    - name: Skip a stale deploy
+      id: stale
+      if: ${{ inputs.skip-stale == 'true' }}
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.github-token }}
+        REPO: ${{ github.repository }}
+        REF: ${{ github.ref }}
+        SHA: ${{ github.sha }}
+      run: '"$GITHUB_ACTION_PATH/stale-check.sh"'
+
     - name: Warn about a fallback token
-      if: ${{ inputs.token-fallback != '' }}
+      if: ${{ inputs.token-fallback != '' && steps.stale.outputs.stale != 'true' }}
       shell: bash
       env:
         FALLBACK: ${{ inputs.token-fallback }}
@@ -76,6 +105,7 @@ runs:
     # another Worker, before the deploy uses it. Uses only this
     # token; verify needs no permission. See token-preflight.sh.
     - name: Verify Cloudflare token
+      if: ${{ steps.stale.outputs.stale != 'true' }}
       shell: bash
       env:
         CLOUDFLARE_API_TOKEN: ${{ inputs.cloudflare-api-token }}
@@ -84,6 +114,7 @@ runs:
       run: '"$GITHUB_ACTION_PATH/token-preflight.sh"'
 
     - id: resolve-command
+      if: ${{ steps.stale.outputs.stale != 'true' }}
       shell: bash
       env:
         INPUT_COMMAND: ${{ inputs.command }}
@@ -101,7 +132,7 @@ runs:
     # Reads the Worker and config the resolved command deploys (its --env,
     # --config and --name), not inputs.env. See secrets-preflight.mjs.
     - name: Check required Worker secrets
-      if: ${{ inputs.require-secrets == 'true' }}
+      if: ${{ inputs.require-secrets == 'true' && steps.stale.outputs.stale != 'true' }}
       shell: bash
       env:
         CLOUDFLARE_API_TOKEN: ${{ inputs.cloudflare-api-token }}
@@ -112,6 +143,7 @@ runs:
 
     - name: Deploy
       id: deploy
+      if: ${{ steps.stale.outputs.stale != 'true' }}
       uses: cloudflare/wrangler-action@953926a2e2182532811c01a25e53647d93bf07c0 # v4.1.3
       with:
         apiToken: ${{ inputs.cloudflare-api-token }}
@@ -123,6 +155,7 @@ runs:
         command: ${{ steps.resolve-command.outputs.cmd }}
 
     - id: sanitize-url
+      if: ${{ steps.stale.outputs.stale != 'true' }}
       shell: bash
       env:
         RAW_URL: ${{ steps.deploy.outputs.deployment-url }}
