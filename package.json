@@ -1,6 +1,6 @@
 {
     "name": "@taraxvoid/voidflow",
-    "version": "1.17.0",
+    "version": "1.20.0",
     "description": "Reusable GitHub Actions CI/CD for TypeScript sites and tools: supply-chain and security gates, accessibility and performance budgets, Cloudflare Workers deploys.",
     "type": "module",
     "license": "MIT",
@@ -68,7 +68,7 @@
     ],
     "engines": {
         "bun": ">=1.4.0",
-        "node": ">=24"
+        "node": ">=24.24.0"
     },
     "scripts": {
         "build": "bun build ./scripts/cli.ts ./scripts/check-licenses.ts ./scripts/deps-signals.ts ./scripts/unlighthouse/run.ts ./cloudflare/tokens.ts ./rulesets/index.ts ./config/index.ts --outdir=dist --root=. --target=node --format=esm --splitting --packages=external && tsc -p tsconfig.build.json",

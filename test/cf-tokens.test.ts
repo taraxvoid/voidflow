@@ -612,7 +612,7 @@ describe('unpinned D1 bindings', () => {
         expect(bare).toContain('Authentication error 10000')
         expect(bare).toContain('Pin "database_id": "id1"')
         expect(unpinnedD1Message({ env: 'prod' }, 'w', u, undefined)).toContain(
-            'wrangler d1 create site',
+            'cf d1 create --name site',
         )
         expect(
             unpinnedD1Message({ env: 'prod' }, 'w', u, new Error('403')),
@@ -745,6 +745,30 @@ describe('tryChildEnv', () => {
             A: '1',
             CLOUDFLARE_API_TOKEN: 'tok',
             CLOUDFLARE_ACCOUNT_ID: acct,
+        })
+    })
+
+    test('drops every credential wrangler or cf could use instead', () => {
+        // Wrangler prefers a global API key and email to the token.
+        expect(
+            tryChildEnv(
+                {
+                    CLOUDFLARE_API_KEY: 'key',
+                    CLOUDFLARE_EMAIL: 'me@example.com',
+                    CF_API_KEY: 'key',
+                    CF_EMAIL: 'me@example.com',
+                    CF_API_TOKEN: 'wider',
+                    CLOUDFLARE_API_TOKEN: 'wider',
+                    CLOUDFLARE_AUTH_PROFILE: 'wider',
+                    CLOUDFLARE_ACCOUNT_ID: 'other',
+                },
+                'CF_TOKEN_ADMIN',
+                'tok',
+                'acct',
+            ),
+        ).toEqual({
+            CLOUDFLARE_API_TOKEN: 'tok',
+            CLOUDFLARE_ACCOUNT_ID: 'acct',
         })
     })
 })

@@ -302,12 +302,12 @@ export function unpinnedD1Message(
     if (typeof id === 'string')
         return `${where}, ${cost}. Pin "database_id": "${id}"`
     if (!u.name)
-        return `${where} or database_name, ${cost}. Create the database with your own login (wrangler d1 create <name>), then set both`
+        return `${where} or database_name, ${cost}. Create the database with your own login (cf d1 create --name <name>), then set both`
     const why =
         id instanceof Error
             ? `the D1 list failed (${id.message})`
             : `the account lists no database named ${u.name} to this token (it may lack D1 Read, or the database does not exist yet)`
-    return `${where}, ${cost}. Could not find its id: ${why}. Pin it from wrangler d1 info ${u.name}, or create it first with wrangler d1 create ${u.name}`
+    return `${where}, ${cost}. Could not find its id: ${why}. Pin it from cf d1 list, or create it first with cf d1 create --name ${u.name}`
 }
 
 /** `*.example.com/api/*` and `https://example.com:443/` to their hostname. */

@@ -108,6 +108,18 @@ export function withMarker(
     return content
 }
 
+const STEP_PIN =
+    /^(\s*(?:- )?uses: (?!\S*\/\.github\/workflows\/)[^\s@#]+@)[0-9a-f]{40} # (v\S+)$/gm
+
+/**
+ * Action pins as `gh actions-lock` leaves them: `@<sha> # vX.Y.Z` becomes
+ * `@vX.Y.Z`, with the SHA kept in actions.lock. It does not touch calls to
+ * reusable workflows, so neither does this.
+ */
+export function lockPins(text: string): string {
+    return text.replace(STEP_PIN, '$1$2')
+}
+
 const MARKER_VERSION = /Written by voidflow v\S+: /g
 
 /** True when `a` and `b` differ at most in the version inside the marker line. */

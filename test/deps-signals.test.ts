@@ -346,6 +346,8 @@ describe.each(binRuntimes('deps-signals'))('deps-signals bin: %s', (_, cmd) => {
             .trim()
         const r = run(['--base', head, '--head', head])
         expect(r.code).toBe(0)
+        // The deprecation notice must stay off stdout, which the gate parses.
+        expect(r.err).toContain('deps-signals is deprecated')
         expect(JSON.parse(r.out)).toEqual({
             clean: false,
             flags: [{ subject: 'PR', reason: 'no changes' }],

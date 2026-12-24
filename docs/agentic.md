@@ -23,7 +23,89 @@ gh-aw and fails when a committed `.lock.yml` is stale or missing:
     uses: taraxvoid/voidflow/.github/workflows/agentic-locks.yml@<sha> # vX.Y.Z
 ```
 
+## Did the agent get it right? `voidflow detect`
+
+[rookery's dispatch workflow](https://github.com/taraxvoid/rookery/blob/main/docs/agent-dispatch.md)
+leaves one `agent-ledger` check run per agent run, saying what the agent
+decided. `voidflow detect` reads those records, works out what became of each
+one, and prints a Markdown report grouped by persona, engine, model and prompt:
+
+```sh
+voidflow detect --repo owner/site --repo owner/tool
+voidflow detect --config fleet.json --since 2027-01-01 >> "$GITHUB_STEP_SUMMARY"
+```
+
+`fleet.json` is `{ "repos": ["owner/site", "owner/tool"] }`. `--json` prints
+the same data for scripts. The command only reads, through `gh`, and its token
+needs contents, pull requests, issues, checks and actions read on every repo.
+
+A run that opened a pull request ends as one of:
+
+| Outcome | Meaning |
+|---|---|
+| `merged-unchanged` | merged with no commits by a person after the run's |
+| `merged-reworked` | merged after a person pushed commits |
+| `closed-unmerged` | closed without merging |
+| `reverted` | a commit or merged pull request within 14 days says it reverts it |
+| `broke-main` | the default branch's push workflows went red within 24 hours, and this was the first merge after the last green one |
+
+A run that asked for help ends as one of:
+
+| Outcome | Meaning |
+|---|---|
+| `needs-you-correct` | a person then edited the issue, split it, or got it done without a run |
+| `needs-you-wasted` | the unchanged issue was dispatched again and that pull request merged unchanged |
+
+Until one of these fits, the run counts as not settled and stays out of the
+percentages. Limits to keep in mind:
+
+- `reverted` and `broke-main` are inferred. A revert that names neither the
+  commit nor the pull request is missed, and a flaky workflow can blame an
+  innocent merge.
+- Outcomes are worked out again on every run, so one can change: a merge
+  counts as provisional until its 14 days are up.
+- Work an agent did under your own account counts as yours.
+- A dispatch that left no record is listed under "Not counted", and so is an
+  issue or pull request whose history was too long to read in full.
+- The cost per issue counts only issues that one of the runs' pull requests
+  closed, and only when every dispatch of the issue left a priced record since
+  `--since`.
+
+`--research-ledger <file>` adds research precision from a ledger in
+voidlife's format: done / (done + expired + rejected after being filed), over
+the last 60 days.
+
 ## deps-review
+
+> **Deprecated.** deps-review, its gate workflow, the `deps-signals` bin and the
+> `deps-review-automerge` Renovate preset keep working for the rest of 1.x and
+> are removed in the next major. Don't start using them.
+
+### Moving off deps-review
+
+voidflow ships no replacement check. The base Renovate preset still holds
+updates back for its release-age delay, and the
+[Socket scanner](workflows.md) can check installs; review and merge dependency
+PRs yourself, or put a third-party dependency review tool in the required
+checks.
+
+Go in this order, so nothing merges unreviewed and no PR waits for a check that
+never comes:
+
+1. Remove `github>taraxvoid/voidflow:deps-review-automerge` from `extends` in
+   your Renovate config, and turn off auto-merge on open dependency PRs that
+   already have it.
+2. Remove `deps-review` from the required checks: `rulesets.checks` in
+   `voidflow.config.ts`, then `voidflow apply rulesets`.
+3. Delete the `deps-review-gate` job, `.github/workflows/deps-review.md` and its
+   `.lock.yml`. Keep the `agentic-locks` job if you have other gh-aw workflows.
+4. Delete the `ANTHROPIC_*` Actions variables and the federation rule if nothing
+   else uses them.
+
+`init --enable-agentic` still installs deps-review; `--skip agentic` leaves it
+out, along with `agentic.yml`.
+
+### What it does
 
 Reviews Renovate and Dependabot PRs beyond "CI passed". Two parts, so a
 compromised package can't talk its way to a merge:

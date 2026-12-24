@@ -35,10 +35,16 @@ job is skipped until you do.
 
 **Existing repo?** `init` merges `.gitignore` and `package.json`. If another
 file it would write already exists and differs, it lists the conflicts and
-writes no files. Keep yours with `--skip renovate,biome`, or overwrite with
-`--force`.
+writes no files. It also prints the command that skips all of them.
 
-**Updating?** Run the new version with `--apply --force`, then review the diff.
+```sh
+npx @taraxvoid/voidflow init --kind site --diff                    # show how each conflict differs
+npx @taraxvoid/voidflow init --kind site --apply --skip renovate   # keep your renovate.json
+npx @taraxvoid/voidflow init --kind site --apply --force           # overwrite with voidflow's
+```
+
+**Updating?** Run the new version with `--diff` to see what would change in
+your files, then with `--apply --force` to overwrite them.
 
 ## What it sets up
 
@@ -50,20 +56,21 @@ writes no files. Keep yours with `--skip renovate,biome`, or overwrite with
 | Rulesets | protected `main` (opt-in, step 4) |
 | Dependencies | Renovate with a release-age delay, a license check that fails on copyleft and source-available |
 | Local | lefthook hooks and Biome; Playwright and Lighthouse budgets for sites |
-| Agentic | [deps-review](docs/agentic.md) for dependency PRs (opt-in, experimental) |
+| Agentic | [rookery](https://github.com/taraxvoid/rookery)'s agent dispatch and label sync (opt-in, experimental) |
 
 ## `init` options
 
 | Option | Effect |
 |---|---|
 | `--apply` | make the changes (default: plan only) |
+| `--diff` | show how each conflicting file differs from voidflow's; not with `--apply` |
 | `--preset files\|settings\|ci\|rulesets` | do one part of the setup |
 | `--skip <names>` | leave out files or settings, like `--skip ci,codeql` |
 | `--only <names>` | do just these; not with `--skip` |
 | `--repo owner/name` | target repo (default: the `origin` remote) |
 | `--enable-pvr` | private vulnerability reporting and a `SECURITY.md` |
 | `--enable-actions-lock` | lock workflow actions with `actions.lock` |
-| `--enable-agentic` | install deps-review (experimental) |
+| `--enable-agentic` | rookery's agent dispatch and label sync, plus [deps-review](docs/agentic.md#deps-review) (deprecated); experimental |
 | `-f`, `--force` | with `--apply`, overwrite files that differ |
 
 All flags, files and exit codes: [docs/init.md](docs/init.md). `init` is
@@ -127,7 +134,7 @@ parts.
 - [Workflows](docs/workflows.md): reusable CI, release, code scanning, deploy and preview
 - [Tools](docs/tools.md): npm package, Renovate preset, git hooks
 - [Config](docs/config.md): `voidflow.config.ts`, drift checks, rulesets and tokens as code
-- [Agentic](docs/agentic.md): deps-review and agent workflows
+- [Agentic](docs/agentic.md): agent workflows, `voidflow detect`, deps-review (deprecated)
 - [Stability](STABILITY.md) and [Releasing](RELEASING.md): what versions may change, verifying releases
 
 ## Used by

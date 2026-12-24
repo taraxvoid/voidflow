@@ -100,8 +100,25 @@ export type TokensMode =
     | { kind: 'expiry' }
 
 /**
- * The environment for a --try command: `env` without CF_TOKEN_ADMIN or its
- * validated admin variable, with the throwaway token and its account.
+ * Variables that could point a deploy CLI at some other credential, under the
+ * names wrangler and cf read. Wrangler takes a global API key with its email
+ * over CLOUDFLARE_API_TOKEN, so leaving one set would hide a missing grant.
+ * The token does beat a cf profile and the old CF_API_TOKEN name; those go too,
+ * so the result does not rest on either CLI's precedence.
+ */
+const OTHER_CREDENTIALS = [
+    'CLOUDFLARE_API_KEY',
+    'CF_API_KEY',
+    'CLOUDFLARE_EMAIL',
+    'CF_EMAIL',
+    'CF_API_TOKEN',
+    'CLOUDFLARE_AUTH_PROFILE',
+]
+
+/**
+ * The environment for a --try command: `env` without CF_TOKEN_ADMIN, its
+ * validated admin variable or any other Cloudflare credential, with the
+ * throwaway token and its account.
  */
 export function tryChildEnv(
     env: Record<string, string | undefined>,
@@ -109,11 +126,11 @@ export function tryChildEnv(
     value: string,
     account: string,
 ): Record<string, string | undefined> {
-    const out = { ...env }
-    delete out.CF_TOKEN_ADMIN
-    delete out[adminVar]
+    const drop = new Set(['CF_TOKEN_ADMIN', adminVar, ...OTHER_CREDENTIALS])
     return {
-        ...out,
+        ...Object.fromEntries(
+            Object.entries(env).filter(([name]) => !drop.has(name)),
+        ),
         // The value is the throwaway --try token, created at run time and
         // deleted after the command; nothing is hard-coded here.
         // nosemgrep
@@ -1009,7 +1026,8 @@ export async function tokens(
      * env's policies, to prove they are enough before CI depends on them. The
      * real token's value only exists in GitHub, so a local deploy can't use it,
      * and a shell holding a wider token would hide a missing grant. The child gets
-     * the throwaway token as CLOUDFLARE_API_TOKEN, with the admin token removed,
+     * the throwaway token as CLOUDFLARE_API_TOKEN, with every other Cloudflare
+     * credential removed (the admin token, a global API key, a cf profile),
      * runs in the current directory, and the token is deleted after (it
      * expires within the hour regardless).
      */

@@ -17,14 +17,14 @@ Covered by this policy:
 | Reusable workflows (`site-ci.yml`, `tool-ci.yml`, `upload-sarif.yml`) | Workflow paths, inputs and their defaults, secrets, outputs, job names (the required check `validate / Validate`), artifact names (`voidflow-sarif`) |
 | Composite actions (`actions/*`) | Action paths, inputs and their defaults, outputs |
 | `package.json` scripts CI runs | The script names CI looks for (`lint`, `test:unit`, `test:e2e:all`, ...) and when each runs |
-| npm / JSR package | The `./playwright` and `./biome` exports and their options; the `unlighthouse-runner`, `check-licenses` and `deps-signals` bins and their flags (`deps-signals`: its JSON output and which signals it flags) |
+| npm / JSR package | The `./playwright` and `./biome` exports and their options; the `unlighthouse-runner`, `check-licenses` and `deps-signals` (deprecated) bins and their flags (`deps-signals`: its JSON output and which signals it flags) |
 | Biome config (`./biome`) | The rules and formatter options it sets on top of Biome's own (Biome itself is your dependency, so its upgrades are yours) |
 | Renovate preset (`default.json`) | That it validates and extends `config:best-practices` |
 | lefthook config (`lefthook/base.yml`) | Its path, the hooks it installs, the script names each runs |
 | Supported runtimes | Package managers (`bun`, `pnpm`, `aube`), minimum Bun and Node versions, runner OS (`ubuntu-latest`) |
-| Agentic package (`agentic/`) | Workflow paths in `aw.yml`, their triggers, the check run and label names posted (`deps-review`, `low-risk`, `needs-you`), the safe outputs the model may use, and what each verdict means. The `deps-review` check is posted by a deterministic job, never by the model |
-| Reusable workflows for agentic repos (`agentic-locks.yml`, `deps-review-gate.yml`) | Paths, inputs and defaults, job names, required permissions |
-| Opt-in Renovate preset (`deps-review-automerge.json`) | The update types it automerges and that it merges through GitHub auto-merge |
+| Agentic package (`agentic/`; `deps-review` is deprecated) | Workflow paths in `aw.yml`, their triggers, the check run and label names posted (`deps-review`, `low-risk`, `needs-you`), the safe outputs the model may use, and what each verdict means. The `deps-review` check is posted by a deterministic job, never by the model |
+| Reusable workflows for agentic repos (`agentic-locks.yml`; `deps-review-gate.yml`, deprecated) | Paths, inputs and defaults, job names, required permissions |
+| Opt-in Renovate preset (`deps-review-automerge.json`, deprecated) | The update types it automerges and that it merges through GitHub auto-merge |
 | Tags | `vX.Y.Z` release tags, the floating `vN` major tag |
 
 Not covered: anything the README and `docs/` don't document, `scripts/` other than the
@@ -34,7 +34,7 @@ canary `-next.N` versions, which may change or break between canaries.
 ### Experimental
 
 The `voidflow` CLI is published but outside this policy: its commands
-(`plan`, `check`, `apply`, `try`, `validate`, `init`), how it finds the per-repo
+(`plan`, `check`, `apply`, `try`, `validate`, `detect`, `init`), how it finds the per-repo
 `voidflow.config.ts`, the file's shape, and the starter files `init`
 writes, and the `./cloudflare`, `./config` and `./rulesets` exports
 that type their configs. The

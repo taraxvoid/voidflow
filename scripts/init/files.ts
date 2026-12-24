@@ -18,6 +18,7 @@ import { scopeLockWorkflow } from './actions-lock.ts'
 import { addSettings, type SettingsAdd } from './config-edit.ts'
 import {
     type Kind,
+    lockPins,
     type RenderCtx,
     render,
     sameIgnoringMarkerVersion,
@@ -374,7 +375,11 @@ function templateTexts(item: FileItem, ctx: RenderCtx): string[] {
             if (optional) return []
             throw new Error(`missing template: ${p}`)
         }
-        return [render(readFileSync(p, 'utf8'), ctx)]
+        const text = render(readFileSync(p, 'utf8'), ctx)
+        const locked =
+            ctx.actionsLock &&
+            /^\.github\/workflows\/[^/]+\.ya?ml$/.test(item.target)
+        return [locked ? lockPins(text) : text]
     })
 }
 
@@ -475,7 +480,9 @@ function planPackage(
             changed = true
         } else if (scripts[k] !== v) {
             conflicts.push(k)
-            if (sel.force) scripts[k] = v
+            // What --force writes; a conflict writes nothing, so this only
+            // feeds --diff.
+            scripts[k] = v
         }
     }
     for (const [k, v] of Object.entries(fragment.devDependencies ?? {})) {
@@ -661,7 +668,13 @@ export function planFiles(
                 continue
             }
         }
-        const status: FileStatus = sameIgnoringMarkerVersion(existing, content)
+        // With actions.lock on, SHA pins from before it are no conflict:
+        // `gh actions-lock` turns them into the tags `content` has.
+        const same =
+            sameIgnoringMarkerVersion(existing, content) ||
+            (ctx.actionsLock === true &&
+                sameIgnoringMarkerVersion(lockPins(existing), content))
+        const status: FileStatus = same
             ? 'unchanged'
             : sel.force
               ? 'overwrite'
@@ -758,7 +771,7 @@ function planArbitrePin(
  * directory above it), or null. Writing through one would land outside the
  * repo, and a dangling one reads as a file to create.
  */
-function symlinkOnPath(dir: string, target: string): string | null {
+export function symlinkOnPath(dir: string, target: string): string | null {
     let path = dir
     for (const part of target.split('/')) {
         path = join(path, part)

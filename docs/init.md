@@ -25,7 +25,7 @@ Every preset, flag, skip name, file and setting `init` handles, and how to try a
 | `--only <name>` | do just this file or setting and skip the rest (repeatable, same [names](#skip-names)). An opt-in's name (`pvr`, `ai-scan`, `agentic`, `actions-lock`, `actions-relock`, `aube-relock`) also turns it on with all its files and settings, plus the base files it changes (`zizmor` and `arbitre` for `actions-lock`, `renovate` for `agentic` at the gate stage): `--only pvr` is `--enable-pvr` with just the `pvr` setting and `SECURITY.md`. A `--preset` still limits the halves that run, so `--only pvr --preset files` writes `SECURITY.md` but leaves the setting. Cannot be combined with `--skip`. The selection itself is not recorded in `voidflow.config.ts`; an opt-in it turns on is, when the file exists |
 | `--enable-pvr` | opt in: private vulnerability reporting, and a `SECURITY.md` pointing at it |
 | `--enable-ai-scan` | opt in: AI Scan for pull requests and for the repository (`repository_scan`, preview) |
-| `--enable-agentic` | opt in, experimental: [deps-review](agentic.md#deps-review), rookery's [agent dispatch](#files) and the repo settings and labels they rely on. deps-review's Anthropic [credentials](agentic.md#credentials) (four Actions variables) and agent dispatch's `COPILOT_GITHUB_TOKEN` Actions secret are manual steps |
+| `--enable-agentic` | opt in, experimental: [deps-review](agentic.md#deps-review) (deprecated), rookery's [agent dispatch](#files) and the repo settings and labels they rely on. deps-review's Anthropic [credentials](agentic.md#credentials) (four Actions variables) and agent dispatch's `COPILOT_GITHUB_TOKEN` Actions secret are manual steps |
 | `--agentic-stage shadow\|gate` | with `--enable-agentic`: `shadow` (default, nothing merges) or `gate` (adds the gate job and Renovate automerge). Automerge is only safe once `deps-review` is a required status check, which init does not set: add it to `rulesets.checks` in the repo's `voidflow.config.ts` |
 | `--enable-actions-lock` | opt in: [actions.lock](#actionslock) for the repo's own workflows. Writes `verify-lockfile.yml`, then runs `gh actions-lock` once |
 | `--enable-actions-relock` | opt in, implies `--enable-actions-lock`: also writes [`relock-actions.yml`](#relock-actions), which relocks and pushes `actions.lock` on Renovate PRs and PRs labelled `relock-actions`. Needs a GitHub App |
@@ -34,6 +34,7 @@ Every preset, flag, skip name, file and setting `init` handles, and how to try a
 | `--repo owner/name` | the GitHub repo, if not the `origin` remote |
 | `--owner @handle` | who owns the paths in `.github/CODEOWNERS`: `@user` or `@org/team` (default: the repo's owner when it is a user; an organization cannot be a code owner, so for org repos, or with no repo to read, a full run skips CODEOWNERS with a note and `--preset codeowners` fails until you pass `--owner`) |
 | `--apply` | write the files and change the settings. Without it `init` only plans and changes nothing |
+| `--diff` | plan only (not with `--apply`): for each conflicting file, print a unified diff from your file (`-`) to what `--force` would write (`+`). A symlinked file gets no diff: init never writes through a link |
 | `-f`, `--force` | with `--apply`, overwrite files that differ |
 
 ## Skip names
@@ -102,7 +103,8 @@ pushes as. GitHub does not apply rulesets to a private repo on a plan without
 them (free personal accounts): `init` probes for that and prints a note when
 the file would not be enforced.
 
-With `--enable-agentic`, `init` also installs deps-review with `gh aw add`
+With `--enable-agentic`, `init` also installs deps-review
+([deprecated](agentic.md#moving-off-deps-review)) with `gh aw add`
 (pinned to this version, needs the gh-aw extension) and writes
 `.github/workflows/agentic.yml`. Moving from `shadow` to `gate` merges both
 files, no `--force` needed.
@@ -275,6 +277,9 @@ branch. `--fix-lockfile` keeps every locked version the PR did not change.
 - **A repo with a pnpmfile is refused.** Its hooks can change resolution, so
   a lockfile resolved without them would be wrong. The job fails with a
   message to relock by hand.
+- **Only the root lockfile is pushed.** With `sharedWorkspaceLockfile: false`
+  each package has its own; if the relock changes one of those, the job fails
+  with a message to relock by hand.
 - **`pull_request`, not `pull_request_target`.** Unlike relock-actions, it has
   no lockfile of its own to fix, so it runs as the PR has it, and its caches
   and tokens stay scoped to the PR.

@@ -9,7 +9,8 @@ bun add -d @taraxvoid/voidflow   # or: pnpm add -D @taraxvoid/voidflow
 ```
 
 Also published as `voidflow`. Every bin (`voidflow`, `check-licenses`,
-`unlighthouse-runner`, `deps-signals`) runs under Bun or Node 24+, so `npx`
+`unlighthouse-runner`, and `deps-signals`, which is
+[deprecated](agentic.md#deps-review)) runs under Bun or Node 24+, so `npx`
 works as well as `bunx`. `unlighthouse-runner` fetches Unlighthouse with
 `bunx` when Bun is installed and with `npx` otherwise. Each npm tarball has a
 GitHub build attestation;
@@ -109,7 +110,9 @@ Requires the Renovate GitHub App. Extends `config:best-practices` with a 3-day
 release age, grouped `chore(deps):` updates on Monday mornings, and bumps for
 lefthook `ref`, annotated `justfile` versions and the `$schema` version in
 `biome.json` (in the same PR as Biome itself). A Biome release that changes
-formatting still needs a `biome check --write` on that PR. It leaves gh-aw's compiled
+formatting still needs a `biome check --write` on that PR. Node minors and
+patches skip the Monday schedule, since security releases arrive that way; they
+still wait out the release age. It leaves gh-aw's compiled
 `.github/workflows/*.lock.yml` alone: they move with a gh-aw upgrade and
 `gh aw compile`, and an in-place bump fails the stale-lock check.
 

@@ -18,7 +18,7 @@ import {
 } from '../scripts/init/actions-lock.ts'
 import { planFiles } from '../scripts/init/files.ts'
 import type { Gh, GhResult } from '../scripts/init/gh.ts'
-import type { RenderCtx } from '../scripts/init/render.ts'
+import { lockPins, type RenderCtx } from '../scripts/init/render.ts'
 import { main } from '../scripts/init.ts'
 
 const ROOT = join(import.meta.dir, '..')
@@ -90,6 +90,75 @@ describe('lockScope', () => {
             paths: ['.github/workflows/ci.yml'],
             skipped: ['my flow.yml'],
         })
+    })
+})
+
+describe('action pins in a repo with actions.lock', () => {
+    const sha = 'b'.repeat(40)
+    const ctx: RenderCtx = {
+        version: '1.2.3',
+        sha: 'a'.repeat(40),
+        kind: 'site',
+        repo: 'o/r',
+        cronMinute: 7,
+        actionsLock: true,
+    }
+    const sel = {
+        kind: 'site' as const,
+        skip: new Set<string>(),
+        force: false,
+        enablePvr: false,
+        enableAubeRelock: true,
+        enableAgentic: true,
+    }
+    const pick = (c: RenderCtx, name: string) => {
+        const found = planFiles(dir, sel, c).find((a) => a.name === name)
+        if (!found) throw new Error(`no ${name}`)
+        return found
+    }
+    const write = (target: string, content: string) => {
+        mkdirSync(join(dir, '.github/workflows'), { recursive: true })
+        writeFileSync(join(dir, target), content)
+    }
+
+    test('lockPins rewrites step pins, not reusable workflows or comments', () => {
+        const wf = `on.yml@${sha} # v1.0.0`
+        const keep = [
+            `    uses: o/r/.github/workflows/${wf}`,
+            `      # uses: o/r@${sha} # v1.0.0`,
+            `      - uses: o/r@${sha}`,
+            '      - uses: ./.github/actions/setup',
+        ].join('\n')
+        expect(lockPins(keep)).toBe(keep)
+        expect(
+            lockPins(
+                `      - uses: o/r@${sha} # v1.0.0\n        uses: o/r/sub@${sha} # v2.1.0`,
+            ),
+        ).toBe('      - uses: o/r@v1.0.0\n        uses: o/r/sub@v2.1.0')
+    })
+
+    test('templates come out as gh actions-lock leaves them, so a second init is no conflict', () => {
+        for (const name of ['aube-relock', 'ci']) {
+            const first = pick(ctx, name)
+            expect(first.content).toMatch(/uses: actions\/checkout@v\d/)
+            write(first.target, lockPins(first.content))
+            expect(pick(ctx, name).status).toBe('unchanged')
+        }
+    })
+
+    test('files written with SHA pins before the lock are no conflict either', () => {
+        const before = pick({ ...ctx, actionsLock: false }, 'aube-relock')
+        expect(before.content).toMatch(
+            /uses: actions\/checkout@[0-9a-f]{40} # v/,
+        )
+        write(before.target, before.content)
+        expect(pick(ctx, 'aube-relock').status).toBe('unchanged')
+    })
+
+    test('reusable workflow calls keep their SHA', () => {
+        expect(pick(ctx, 'sync-labels').content).toMatch(
+            /sync-labels-reusable\.yml@[0-9a-f]{40} # v/,
+        )
     })
 })
 

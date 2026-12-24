@@ -339,6 +339,7 @@ voidflow apply tokens --prune    # also delete `retire` tokens
 voidflow plan tokens --groups    # the live names of the permission groups used
 voidflow validate           # load and check the file, with no network calls
 voidflow try tokens prod -- bunx wrangler deploy   # a throwaway token scoped like prod's
+voidflow try tokens prod -- bunx cf deploy --prebuilt   # the same with cf, after `cf build`
 ```
 
 voidflow reads the `voidflow.config.ts` found from the current directory up to

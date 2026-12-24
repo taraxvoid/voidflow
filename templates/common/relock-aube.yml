@@ -86,6 +86,14 @@ jobs:
             exit 1
           fi
           aube install --lockfile-only --fix-lockfile --ignore-scripts --ignore-pnpmfile
+          # sharedWorkspaceLockfile: false gives each package a lockfile, and only
+          # the root one is pushed: say so instead of leaving the PR stale.
+          nested=$(git status --porcelain -- '*pnpm-lock.yaml' '*aube-lock.yaml' ":(exclude)$lockfile")
+          if [ -n "$nested" ]; then
+            printf '%s\n' "$nested"
+            echo "::error::aube changed lockfiles other than $lockfile, which relock-aube does not push; relock this PR by hand"
+            exit 1
+          fi
           echo "lockfile=$lockfile" >> "$GITHUB_OUTPUT"
           if git diff --quiet -- "$lockfile"; then
             echo "Lockfile already in step."
