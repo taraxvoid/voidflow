@@ -344,7 +344,10 @@ finishing last, would put the older commit back in production. With
 branch's current head and skips the deploy when they differ, with a notice and
 the output `skipped: true` (gate post-deploy steps on it). The job still
 succeeds, so GitHub records a successful deployment for the skipped commit. The
-check needs `contents: read`. It doesn't unblock the group: a deploy waiting on
+check needs `contents: read`, and the deploy job needs a concurrency group
+(`group: deploy-prod`, `cancel-in-progress: false`): the head is read once, at
+the start, so two deploys running side by side could still finish in the wrong
+order. It doesn't unblock the group: a deploy waiting on
 a review still has to be approved or rejected before the next one starts. Off
 by default.
 

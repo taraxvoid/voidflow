@@ -52,7 +52,9 @@ inputs:
       past the commit being deployed, so a run that waited on a review or a
       slow job can't put an older commit back. Re-running an old deploy job is
       skipped too; roll back with 'wrangler rollback' or a revert. Needs
-      contents: read. Tags and other non-branch refs always deploy.
+      contents: read, and a concurrency group on the deploy job: the head is
+      read once, so without one a newer deploy can still finish first. Tags and
+      other non-branch refs always deploy.
     default: 'false'
   github-token:
     description: Token that reads the branch's head for skip-stale. Defaults to the job's own.
