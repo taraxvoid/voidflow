@@ -1,41 +1,38 @@
 import { describe, expect, test } from 'bun:test'
-import fs from 'node:fs'
-import os from 'node:os'
-import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 
-const actionDir = path.join(import.meta.dir, '../actions/cloudflare-deploy')
+const actionUrl = new URL('../actions/cloudflare-deploy/', import.meta.url)
 const SHA = 'a'.repeat(40)
 const NEWER = 'b'.repeat(40)
 
-// Runs the script with gh stubbed to print HEAD_SHA, or fail when it is empty.
+// Runs the script with gh as an exported bash function: it logs its arguments
+// to stderr and prints HEAD_SHA, or fails when that is empty. The step output
+// goes to stdout, next to the notices.
 function run(ref: string, head: string) {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'voidflow-stale-'))
-    try {
-        fs.writeFileSync(
-            path.join(dir, 'gh'),
-            `#!/usr/bin/env bash\nprintf '%s\\n' "$*" >> "${dir}/calls"\n[ -n "$HEAD_SHA" ] || exit 1\necho "$HEAD_SHA"\n`,
-            { mode: 0o755 },
-        )
-        for (const f of ['calls', 'output'])
-            fs.writeFileSync(path.join(dir, f), '')
-        const r = Bun.spawnSync([path.join(actionDir, 'stale-check.sh')], {
+    const r = Bun.spawnSync(
+        [
+            'bash',
+            '-c',
+            'gh() { echo "gh $*" >&2; [ -n "$HEAD_SHA" ] && echo "$HEAD_SHA"; }; export -f gh; "$0"',
+            fileURLToPath(new URL('stale-check.sh', actionUrl)),
+        ],
+        {
             env: {
-                PATH: `${dir}:${process.env.PATH}`,
-                GITHUB_OUTPUT: path.join(dir, 'output'),
+                PATH: process.env.PATH,
+                GITHUB_OUTPUT: '/dev/stdout',
                 REPO: 'o/r',
                 REF: ref,
                 SHA,
                 HEAD_SHA: head,
             },
-        })
-        return {
-            code: r.exitCode,
-            log: r.stdout.toString(),
-            calls: fs.readFileSync(path.join(dir, 'calls'), 'utf8'),
-            output: fs.readFileSync(path.join(dir, 'output'), 'utf8'),
-        }
-    } finally {
-        fs.rmSync(dir, { recursive: true })
+        },
+    )
+    const lines = r.stdout.toString().split('\n')
+    return {
+        code: r.exitCode,
+        log: lines.filter((l) => l.startsWith('::')).join('\n'),
+        calls: r.stderr.toString(),
+        output: lines.filter((l) => l.startsWith('stale=')).join('\n'),
     }
 }
 
@@ -43,14 +40,14 @@ describe('stale-check.sh', () => {
     test('deploys the head of the branch', () => {
         const r = run('refs/heads/main', SHA)
         expect(r.code).toBe(0)
-        expect(r.output).toBe('stale=false\n')
+        expect(r.output).toBe('stale=false')
         expect(r.calls).toContain('repos/o/r/git/ref/heads/main ')
     })
 
     test('skips a commit the branch has moved past', () => {
         const r = run('refs/heads/main', NEWER)
         expect(r.code).toBe(0)
-        expect(r.output).toBe('stale=true\n')
+        expect(r.output).toBe('stale=true')
         expect(r.log).toContain('::notice title=Stale deploy skipped::')
     })
 
@@ -69,14 +66,14 @@ describe('stale-check.sh', () => {
 
     test('deploys a tag without asking', () => {
         const r = run('refs/tags/v1', NEWER)
-        expect(r.output).toBe('stale=false\n')
+        expect(r.output).toBe('stale=false')
         expect(r.calls).toBe('')
     })
 })
 
-describe('cloudflare-deploy skip-stale', () => {
+describe('cloudflare-deploy skip-stale', async () => {
     const action = Bun.YAML.parse(
-        fs.readFileSync(path.join(actionDir, 'action.yml'), 'utf8'),
+        await Bun.file(new URL('action.yml', actionUrl)).text(),
     ) as any
 
     test('is off by default', () => {
