@@ -5,7 +5,7 @@
  */
 import { readFileSync } from 'node:fs'
 import { collect } from './detect/collect.ts'
-import { judge } from './detect/outcomes.ts'
+import { isDay, judge } from './detect/outcomes.ts'
 import { group, type JudgedRepo, render } from './detect/report.ts'
 import { type ResearchPrecision, researchPrecision } from './detect/research.ts'
 import { parseOrExit } from './lib/args.ts'
@@ -75,11 +75,7 @@ export async function main(argv: string[]): Promise<void> {
     const ledger = values['research-ledger']
     if (slugs.length === 0 && !ledger)
         fail('nothing to read: pass --repo, --config or --research-ledger')
-    if (
-        values.since !== undefined &&
-        (!/^\d{4}-\d{2}-\d{2}$/.test(values.since) ||
-            Number.isNaN(Date.parse(values.since)))
-    )
+    if (values.since !== undefined && !isDay(values.since))
         fail(`--since is not a YYYY-MM-DD date: ${values.since}`)
     const since = values.since
         ? new Date(values.since)

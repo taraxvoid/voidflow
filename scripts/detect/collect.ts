@@ -13,6 +13,7 @@ import {
     parseRecord,
     type RepoFacts,
     type RevertingPull,
+    unrecorded,
 } from './outcomes.ts'
 
 /** Runs `gh` with these arguments and resolves its stdout. */
@@ -70,9 +71,13 @@ type SuiteNode = {
 
 /**
  * What a commit's push workflows say. Scheduled runs and other apps also
- * attach to the default branch's head, and do not judge the merge.
+ * attach to the default branch's head, and do not judge the merge. An
+ * incomplete list can show red, but not green.
  */
-export function ciState(suites: SuiteNode[]): MainCommit['ci'] {
+export function ciState(
+    suites: SuiteNode[],
+    complete = true,
+): MainCommit['ci'] {
     const push = suites.filter(
         (s) =>
             s.app?.slug === 'github-actions' &&
@@ -86,14 +91,16 @@ export function ciState(suites: SuiteNode[]): MainCommit['ci'] {
         )
     )
         return 'red'
-    return push.some((s) => s.conclusion === 'SUCCESS') ? 'green' : null
+    return complete && push.some((s) => s.conclusion === 'SUCCESS')
+        ? 'green'
+        : null
 }
 
 const HISTORY = `query($owner:String!,$name:String!,$after:String,$since:GitTimestamp!){
  repository(owner:$owner,name:$name){defaultBranchRef{target{...on Commit{
   history(first:50,after:$after,since:$since){${PAGE} nodes{
    oid committedDate message parents(first:1){nodes{oid}}
-   checkSuites(first:50){nodes{conclusion app{slug} workflowRun{event}}}}}}}}}}`
+   checkSuites(first:100){pageInfo{hasNextPage} nodes{conclusion app{slug} workflowRun{event}}}}}}}}}}`
 
 const PULLS = `query($owner:String!,$name:String!,$after:String){
  repository(owner:$owner,name:$name){
@@ -103,7 +110,7 @@ const PULLS = `query($owner:String!,$name:String!,$after:String){
 const PULL = `query($owner:String!,$name:String!,$number:Int!,$after:String){
  repository(owner:$owner,name:$name){pullRequest(number:$number){
   createdAt closedAt mergedAt mergeCommit{oid}
-  timelineItems(first:100,itemTypes:[HEAD_REF_FORCE_PUSHED_EVENT]){nodes{
+  timelineItems(first:100,itemTypes:[HEAD_REF_FORCE_PUSHED_EVENT]){pageInfo{hasNextPage} nodes{
    ...on HeadRefForcePushedEvent{beforeCommit{oid}}}}
   commits(first:100,after:$after){${PAGE} nodes{commit{
    oid author{email user{login}} committer{email} parents{totalCount}}}}}}}`
@@ -112,17 +119,22 @@ const ISSUES = `query($owner:String!,$name:String!,$after:String){
  repository(owner:$owner,name:$name){
   issues(first:50,after:$after,orderBy:{field:UPDATED_AT,direction:DESC}){${PAGE} nodes{
    number updatedAt closedAt stateReason
-   userContentEdits(first:50){nodes{editedAt editor{__typename}}}
-   timelineItems(last:100,itemTypes:[LABELED_EVENT,SUB_ISSUE_ADDED_EVENT]){nodes{__typename
+   userContentEdits(first:100){pageInfo{hasNextPage} nodes{editedAt editor{__typename}}}
+   timelineItems(last:100,itemTypes:[LABELED_EVENT,SUB_ISSUE_ADDED_EVENT,CLOSED_EVENT]){
+    pageInfo{hasPreviousPage} nodes{__typename
     ...on LabeledEvent{createdAt label{name}}
-    ...on SubIssueAddedEvent{createdAt actor{__typename}}}}}}}}`
+    ...on SubIssueAddedEvent{createdAt actor{__typename}}
+    ...on ClosedEvent{createdAt closer{
+     ...on PullRequest{number repository{nameWithOwner}}}}}}}}}}`
+
+type More = { hasNextPage: boolean }
 
 type HistoryNode = {
     oid: string
     committedDate: string
     message: string
     parents: { nodes: Array<{ oid: string }> }
-    checkSuites: { nodes: SuiteNode[] }
+    checkSuites: { pageInfo: More; nodes: SuiteNode[] }
 }
 type PullNode = {
     number: number
@@ -137,7 +149,10 @@ type PullDetail = {
     closedAt: string | null
     mergedAt: string | null
     mergeCommit: { oid: string } | null
-    timelineItems: { nodes: Array<{ beforeCommit: { oid: string } | null }> }
+    timelineItems: {
+        pageInfo: More
+        nodes: Array<{ beforeCommit: { oid: string } | null }>
+    }
     commits: Page<{ commit: CommitNode }>
 }
 type IssueNode = {
@@ -146,9 +161,11 @@ type IssueNode = {
     closedAt: string | null
     stateReason: string | null
     userContentEdits: {
+        pageInfo: More
         nodes: Array<{ editedAt: string; editor: Actor }>
     } | null
     timelineItems: {
+        pageInfo: { hasPreviousPage: boolean }
         nodes: Array<
             | {
                   __typename: 'LabeledEvent'
@@ -160,8 +177,23 @@ type IssueNode = {
                   createdAt: string
                   actor: Actor
               }
+            | {
+                  __typename: 'ClosedEvent'
+                  createdAt: string
+                  /** Empty when a commit or project closed it. */
+                  closer: {
+                      number?: number
+                      repository?: { nameWithOwner: string }
+                  } | null
+              }
         >
     }
+}
+
+type CheckRun = {
+    id: number
+    app: { slug: string } | null
+    output: { text: string | null }
 }
 
 /** The first-parent chain from the newest commit, oldest first. */
@@ -177,17 +209,28 @@ function firstParents(nodes: HistoryNode[]): MainCommit[] {
             oid: n.oid,
             at: n.committedDate,
             message: n.message,
-            ci: ciState(n.checkSuites.nodes),
+            ci: ciState(
+                n.checkSuites.nodes,
+                !n.checkSuites.pageInfo.hasNextPage,
+            ),
         })
     return chain.reverse()
 }
 
-function toIssue(n: IssueNode): Issue {
+function toIssue(repo: string, n: IssueNode): Issue {
     const events = n.timelineItems.nodes
+    const closer = events
+        .flatMap((e) => (e.__typename === 'ClosedEvent' ? [e] : []))
+        .at(-1)?.closer
     return {
         number: n.number,
         closedAt: n.closedAt,
         completed: n.closedAt !== null && n.stateReason === 'COMPLETED',
+        closedBy:
+            closer?.repository?.nameWithOwner.toLowerCase() ===
+            repo.toLowerCase()
+                ? (closer.number ?? null)
+                : null,
         dispatchedAt: events
             .flatMap((e) =>
                 e.__typename === 'LabeledEvent' && e.label.name === READY
@@ -218,31 +261,6 @@ async function pages<T>(
     const last = nodes.at(-1)
     if (!pageInfo.hasNextPage || !last || !more(last)) return nodes
     return [...nodes, ...(await pages(load, more, pageInfo.endCursor))]
-}
-
-/** Dispatches in the window that no record accounts for. */
-function unrecorded(
-    repo: string,
-    issues: Iterable<Issue>,
-    records: DispatchRecord[],
-    since: Date,
-): string[] {
-    const notes: string[] = []
-    for (const { number, dispatchedAt } of issues)
-        dispatchedAt.forEach((at, i) => {
-            const start = Date.parse(at)
-            if (start < since.getTime()) return
-            const end = Date.parse(dispatchedAt[i + 1] ?? '9999-01-01')
-            const found = records.some((r) => {
-                const t = Date.parse(r.at)
-                return r.issue === number && t >= start && t < end
-            })
-            if (!found)
-                notes.push(
-                    `${repo}#${number}: dispatched ${at.slice(0, 10)}, no record (still running, stopped by a gate or threat detection, or failed early)`,
-                )
-        })
-    return notes
 }
 
 export type Collected = {
@@ -312,7 +330,24 @@ export async function collect(
         ),
     ])
     const main = firstParents(history)
-    const issues = new Map(issueNodes.map((n) => [n.number, toIssue(n)]))
+    const issues = new Map(issueNodes.map((n) => [n.number, toIssue(repo, n)]))
+    for (const n of issueNodes) {
+        const first = n.timelineItems.nodes[0]
+        if (
+            n.timelineItems.pageInfo.hasPreviousPage &&
+            Date.parse(first?.createdAt ?? '') >= since.getTime()
+        )
+            notes.push(
+                `${repo}#${n.number}: only its last 100 events were read, so earlier dispatches are missing`,
+            )
+        if (
+            n.userContentEdits?.pageInfo.hasNextPage &&
+            issues.get(n.number)?.dispatchedAt.length
+        )
+            notes.push(
+                `${repo}#${n.number}: only 100 of its edits were read, so a needs-you outcome may be wrong`,
+            )
+    }
 
     // ---- records --------------------------------------------------------
 
@@ -321,20 +356,24 @@ export async function collect(
     async function recordsAt(sha: string): Promise<DispatchRecord[]> {
         const seen = read.get(sha)
         if (seen) return seen
-        const { check_runs } = JSON.parse(
-            await run([
-                'api',
-                `repos/${repo}/commits/${sha}/check-runs?check_name=${CHECK}&filter=all&per_page=100`,
-            ]),
-        ) as {
-            check_runs: Array<{
-                id: number
-                app: { slug: string } | null
-                output: { text: string | null }
-            }>
-        }
+        const checks = await pages<CheckRun>(async (after) => {
+            const page = Number(after ?? 1)
+            const { check_runs: nodes } = JSON.parse(
+                await run([
+                    'api',
+                    `repos/${repo}/commits/${sha}/check-runs?check_name=${CHECK}&filter=all&per_page=100&page=${page}`,
+                ]),
+            ) as { check_runs: CheckRun[] }
+            return {
+                nodes,
+                pageInfo: {
+                    hasNextPage: nodes.length === 100,
+                    endCursor: String(page + 1),
+                },
+            }
+        })
         const found: DispatchRecord[] = []
-        for (const c of check_runs)
+        for (const c of checks)
             try {
                 if (c.app?.slug !== 'github-actions')
                     throw new Error('GitHub Actions did not write it')
@@ -377,6 +416,10 @@ export async function collect(
                 human: isHumanCommit(c),
             })),
         })
+        if (detail.timelineItems.pageInfo.hasNextPage)
+            notes.push(
+                `${repo}#${number}: only its first 100 force-pushes were read, so records may be missing`,
+            )
         // A force-push drops the head a record was written on.
         const heads = new Set([
             ...commits.map((c) => c.oid),
@@ -417,7 +460,12 @@ export async function collect(
         }
 
     const inWindow = records.filter((r) => Date.parse(r.at) >= since.getTime())
-    notes.push(...unrecorded(repo, issues.values(), inWindow, since))
+    for (const issue of issues.values())
+        for (const at of unrecorded(issue, inWindow))
+            if (Date.parse(at) >= since.getTime())
+                notes.push(
+                    `${repo}#${issue.number}: dispatched ${at.slice(0, 10)}, no record (still running, stopped by a gate or threat detection, or failed early)`,
+                )
     return {
         facts: {
             repo,

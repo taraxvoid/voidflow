@@ -1,5 +1,10 @@
 /** The Detect loop's report: outcomes grouped by what made the decision. */
-import type { DispatchRecord, Issue, Judged, RepoFacts } from './outcomes.ts'
+import {
+    type DispatchRecord,
+    type Judged,
+    type RepoFacts,
+    unrecorded,
+} from './outcomes.ts'
 import { RESEARCH_WINDOW_DAYS, type ResearchPrecision } from './research.ts'
 
 export type JudgedRepo = { facts: RepoFacts; judged: Judged[] }
@@ -24,9 +29,10 @@ export type Group = {
     credits: number
     unpriced: number
     /**
-     * Mean over issues closed as completed by this group's merged pull
-     * request, counting every run on them, whichever group ran it. Leaves out
-     * issues with an unpriced run; `n` is how many are left.
+     * Mean over issues closed as completed by this group's pull request,
+     * counting every run on them, whichever group ran it. Leaves out issues
+     * with an unpriced run, or a dispatch with no record in the window; `n`
+     * is how many are left.
      */
     costPerIssue: { credits: number; n: number } | null
     /** Hours. */
@@ -46,10 +52,6 @@ export function spread(values: number[]): Spread | null {
 
 const key = (r: DispatchRecord) =>
     JSON.stringify([r.persona, r.engine, r.model, r.prompt_ref])
-
-/** The label that started a run: the last one before its record. */
-const dispatchOf = (r: DispatchRecord, issue: Issue | undefined) =>
-    issue?.dispatchedAt.findLast((at) => Date.parse(at) <= Date.parse(r.at))
 
 const sum = (ns: number[]) => ns.reduce((a, b) => a + b, 0)
 
@@ -76,15 +78,23 @@ function summarize(runs: Array<Judged & { repo: JudgedRepo }>): Group {
         if (!pull || superseded) continue
         const issue = repo.facts.issues.get(r.issue)
         const opened = Date.parse(pull.createdAt)
-        const label = Date.parse(dispatchOf(r, issue) ?? '')
-        if (label <= opened) toPull.push((opened - label) / HOUR)
+        // The label that led to the pull request, not a later re-dispatch.
+        const label = issue?.dispatchedAt.findLast(
+            (at) => Date.parse(at) <= opened,
+        )
+        if (label) toPull.push((opened - Date.parse(label)) / HOUR)
         const end = pull.mergedAt ?? pull.closedAt
         if (end) toDecision.push((Date.parse(end) - opened) / HOUR)
-        if (!pull.mergedAt || !issue?.completed) continue
-        const credits = repo.judged
-            .filter((j) => j.record.issue === r.issue)
-            .map((j) => j.record.ai_credits)
-        if (credits.every((c) => c !== null)) costs.push(sum(credits))
+        if (!issue?.completed || issue.closedBy !== pull.number) continue
+        const records = repo.judged.map((j) => j.record)
+        const credits = records
+            .filter((j) => j.issue === r.issue)
+            .map((j) => j.ai_credits)
+        if (
+            credits.every((c) => c !== null) &&
+            unrecorded(issue, records).length === 0
+        )
+            costs.push(sum(credits))
     }
     const asked = runs.filter(
         (r) => r.record.verdict === 'needs-you' && r.outcome,

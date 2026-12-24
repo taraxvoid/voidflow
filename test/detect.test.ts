@@ -10,6 +10,7 @@ import {
     dedupe,
     firstSuspects,
     type Issue,
+    isDay,
     judge,
     type MainCommit,
     type Pull,
@@ -56,6 +57,7 @@ const issue = (i: Partial<Issue> = {}): Issue => ({
     number: 1,
     closedAt: null,
     completed: false,
+    closedBy: null,
     dispatchedAt: [at(1)],
     changedAt: [],
     ...i,
@@ -142,6 +144,12 @@ describe('parseRecord', () => {
     ])('refuses %s', (_, text) => {
         expect(() => parseRecord(text, found)).toThrow()
     })
+})
+
+test('isDay takes real calendar days only', () => {
+    expect(isDay('2028-02-29')).toBe(true)
+    for (const s of ['2027-02-31', '2027-99-99', '2027-2-1', 'soon'])
+        expect(isDay(s)).toBe(false)
 })
 
 test('dedupe keeps the newest record of a re-run job', () => {
@@ -339,8 +347,13 @@ describe('report', () => {
             ],
             pulls: [pull(), pull({ number: 11 })],
             issues: [
-                issue({ closedAt: at(3), completed: true }),
-                issue({ number: 2, closedAt: at(3), completed: true }),
+                issue({ closedAt: at(3), completed: true, closedBy: 10 }),
+                issue({
+                    number: 2,
+                    closedAt: at(3),
+                    completed: true,
+                    closedBy: 11,
+                }),
             ],
         })
         const [claude, pi] = group([{ facts: f, judged: judge(f, NOW) }])
@@ -349,6 +362,51 @@ describe('report', () => {
         expect(claude.unpriced).toBe(1)
         expect(claude.labelToPull).toEqual({ median: 24, p90: 24, n: 2 })
         expect(pi).toMatchObject({ runs: 1, noResult: 1, costPerIssue: null })
+    })
+
+    test('cost goes to the pull request that closed the issue, once', () => {
+        const f = facts({
+            records: [
+                record({ pr: 10, engine: 'pi', at: at(1, 5) }),
+                record({ pr: 11, at: at(2) }),
+            ],
+            pulls: [pull(), pull({ number: 11 })],
+            issues: [issue({ completed: true, closedBy: 11 })],
+        })
+        const costs = group([{ facts: f, judged: judge(f, NOW) }]).map((g) => [
+            g.engine,
+            g.costPerIssue,
+        ])
+        expect(costs).toEqual([
+            ['pi', null],
+            ['claude', { credits: 200, n: 1 }],
+        ])
+    })
+
+    test('a dispatch with no record in the window leaves the cost out', () => {
+        const f = facts({
+            records: [record({ at: at(5) })],
+            pulls: [pull({ createdAt: at(5) })],
+            issues: [
+                issue({
+                    completed: true,
+                    closedBy: 10,
+                    dispatchedAt: [at(1), at(4)],
+                }),
+            ],
+        })
+        const [g] = group([{ facts: f, judged: judge(f, NOW) }])
+        expect(g.costPerIssue).toBeNull()
+    })
+
+    test('label to PR starts at the label that led to the PR', () => {
+        const f = facts({
+            records: [record({ at: at(2) }), record({ at: at(4, 1) })],
+            pulls: [pull()],
+            issues: [issue({ dispatchedAt: [at(1), at(4)] })],
+        })
+        const [g] = group([{ facts: f, judged: judge(f, NOW) }])
+        expect(g.labelToPull).toEqual({ median: 24, p90: 24, n: 1 })
     })
 
     test('record text cannot break out of a table cell', () => {
@@ -385,13 +443,14 @@ describe('researchPrecision', () => {
             ),
             entry(5, '- status: reject | lens: x | seen: 2027-01-15'),
             entry(6, '- status: reject | issue: a/b#2 | lens: x'),
+            entry(8, '- status: done 2027-99-99 | lens: x'),
             entry(7, '- status: act | issue: a/b#3 | lens: x'),
         ].join('\n')
         expect(researchPrecision(ledger, NOW)).toEqual({
             done: 1,
             expired: 1,
             rejected: 1,
-            undated: ['L-6'],
+            undated: ['L-6', 'L-8'],
         })
     })
 })
@@ -441,10 +500,13 @@ describe('collect', () => {
         )
         expect(ciState([suite('FAILURE', null, 'netlify')])).toBeNull()
         expect(ciState([suite('CANCELLED')])).toBeNull()
+        // A list cut short may be missing a failure.
+        expect(ciState([suite('SUCCESS')], false)).toBeNull()
+        expect(ciState([suite('FAILURE')], false)).toBe('red')
     })
 
     /** A fake `gh` over one small repo; fails on any call it does not know. */
-    function fakeGh(checks: Record<string, unknown[]>) {
+    function fakeGh(checks: Record<string, unknown[]>, cut = false) {
         const calls: string[] = []
         const page = (nodes: unknown[], next?: string) => ({
             nodes,
@@ -455,15 +517,21 @@ describe('collect', () => {
             committedDate: when,
             message: '',
             parents: { nodes: [{ oid: sha(parent) }] },
-            checkSuites: { nodes: [] },
+            checkSuites: { pageInfo: { hasNextPage: false }, nodes: [] },
         })
         const run: Gh = async (args) => {
             const checkSha = /commits\/([0-9a-f]{40})\/check-runs/.exec(
                 args[1],
             )?.[1]
             if (checkSha) {
-                calls.push(checkSha)
-                return JSON.stringify({ check_runs: checks[checkSha] ?? [] })
+                const n = Number(/&page=(\d+)/.exec(args[1])?.[1])
+                calls.push(`${checkSha} ${n}`)
+                return JSON.stringify({
+                    check_runs: (checks[checkSha] ?? []).slice(
+                        (n - 1) * 100,
+                        n * 100,
+                    ),
+                })
             }
             const q = args.find((a) => a.startsWith('query=')) ?? ''
             const after = args.find((a) => a.startsWith('after='))
@@ -514,6 +582,7 @@ describe('collect', () => {
                               mergedAt: at(8),
                               mergeCommit: { oid: sha(3) },
                               timelineItems: {
+                                  pageInfo: { hasNextPage: false },
                                   nodes: [
                                       { beforeCommit: { oid: sha(100) } },
                                       { beforeCommit: null },
@@ -543,6 +612,7 @@ describe('collect', () => {
                                     closedAt: at(8),
                                     stateReason: 'COMPLETED',
                                     userContentEdits: {
+                                        pageInfo: { hasNextPage: cut },
                                         nodes: [
                                             {
                                                 editedAt: at(6, 1),
@@ -555,6 +625,7 @@ describe('collect', () => {
                                         ],
                                     },
                                     timelineItems: {
+                                        pageInfo: { hasPreviousPage: cut },
                                         nodes: [
                                             ...[at(5, 1), at(7), at(9)].map(
                                                 (createdAt) => ({
@@ -569,6 +640,16 @@ describe('collect', () => {
                                                 __typename: 'LabeledEvent',
                                                 createdAt: at(5),
                                                 label: { name: 'bug' },
+                                            },
+                                            {
+                                                __typename: 'ClosedEvent',
+                                                createdAt: at(8),
+                                                closer: {
+                                                    number: 10,
+                                                    repository: {
+                                                        nameWithOwner: REPO,
+                                                    },
+                                                },
                                             },
                                         ],
                                     },
@@ -619,6 +700,7 @@ describe('collect', () => {
         expect(f.main.map((c) => c.oid)).toEqual([sha(1), sha(2), sha(3)])
         expect([...f.pulls.keys()]).toEqual([10])
         expect(f.issues.get(1)?.changedAt).toEqual([at(6, 1)])
+        expect(f.issues.get(1)?.closedBy).toBe(10)
         expect(new Set(calls).size).toBe(calls.length)
 
         const judged = judge(f, NOW)
@@ -629,6 +711,27 @@ describe('collect', () => {
         expect(notes).toHaveLength(2)
         expect(notes[0]).toContain('GitHub Actions did not write it')
         expect(notes[1]).toContain('#1: dispatched 2027-01-09, no record')
+    })
+
+    test('reads every page of check runs', async () => {
+        const last = record({ head_sha: sha(100), at: at(7, 1) })
+        const { run } = fakeGh({
+            [sha(100)]: [
+                ...Array.from({ length: 100 }, () =>
+                    check(record({ issue: 77, pr: 78, head_sha: sha(100) })),
+                ),
+                check(last),
+            ],
+        })
+        const { facts: f } = await collect(REPO, new Date(at(1)), run)
+        expect(f.records.map((r) => r.run_id)).toEqual([last.run_id])
+    })
+
+    test('notes an issue whose history was cut short', async () => {
+        const { run } = fakeGh({}, true)
+        const { notes } = await collect(REPO, new Date(at(1)), run)
+        expect(notes[0]).toContain('#1: only its last 100 events were read')
+        expect(notes[1]).toContain('#1: only 100 of its edits were read')
     })
 
     test('says when the repo cannot be read', () => {

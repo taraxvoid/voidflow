@@ -43,6 +43,8 @@ export type Issue = {
     number: number
     closedAt: string | null
     completed: boolean
+    /** The pull request in this repo that closed it. */
+    closedBy: number | null
     /** When `ready-for-agent` was added, oldest first. */
     dispatchedAt: string[]
     /** When a person edited the body, or split off a sub-issue. */
@@ -94,6 +96,13 @@ export const REVERT_WINDOW = 14 * DAY
 export const BROKE_MAIN_WINDOW = DAY
 
 const ms = (iso: string) => Date.parse(iso)
+
+/** Whether `s` is a real YYYY-MM-DD day; Date.parse reads Feb 31 as Mar 3. */
+export function isDay(s: string): boolean {
+    const t = /^\d{4}-\d{2}-\d{2}$/.test(s) ? ms(s) : Number.NaN
+    return !Number.isNaN(t) && new Date(t).toISOString().startsWith(s)
+}
+
 const VERDICTS: readonly string[] = ['pr-opened', 'needs-you', 'none']
 
 const isInt = (v: unknown): v is number => Number.isSafeInteger(v)
@@ -152,6 +161,17 @@ export function parseRecord(
         run_id,
         at,
     }
+}
+
+/** When the issue was dispatched with no record before the next dispatch. */
+export function unrecorded(issue: Issue, records: DispatchRecord[]): string[] {
+    const { number, dispatchedAt } = issue
+    return dispatchedAt.filter((at, i) => {
+        const end = ms(dispatchedAt[i + 1] ?? '9999-01-01')
+        return !records.some(
+            (r) => r.issue === number && ms(r.at) >= ms(at) && ms(r.at) < end,
+        )
+    })
 }
 
 /** One record per run, the newest (a re-run job writes a second), oldest first. */

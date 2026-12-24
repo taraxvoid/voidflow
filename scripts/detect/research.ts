@@ -3,6 +3,8 @@
  * worth acting on, from the statuses in voidlife's research/ledger.md.
  */
 
+import { isDay } from './outcomes.ts'
+
 const DAY = 86_400_000
 export const RESEARCH_WINDOW_DAYS = 60
 
@@ -11,7 +13,7 @@ export type ResearchPrecision = {
     expired: number
     /** Rejected after being handed off as an issue. */
     rejected: number
-    /** Counted statuses with no date, so outside any window. */
+    /** Counted statuses with no real date, so outside any window. */
     undated: string[]
 }
 
@@ -50,7 +52,7 @@ export function researchPrecision(
                 .map((m) => m[1])
                 .sort()
                 .at(-1)
-        if (!date) {
+        if (!date || !isDay(date)) {
             out.undated.push(id)
             continue
         }

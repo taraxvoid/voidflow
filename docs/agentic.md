@@ -65,7 +65,11 @@ percentages. Limits to keep in mind:
 - Outcomes are worked out again on every run, so one can change: a merge
   counts as provisional until its 14 days are up.
 - Work an agent did under your own account counts as yours.
-- A dispatch that left no record is listed under "Not counted".
+- A dispatch that left no record is listed under "Not counted", and so is an
+  issue or pull request whose history was too long to read in full.
+- The cost per issue counts only issues that one of the runs' pull requests
+  closed, and only when every dispatch of the issue left a priced record since
+  `--since`.
 
 `--research-ledger <file>` adds research precision from a ledger in
 voidlife's format: done / (done + expired + rejected after being filed), over
