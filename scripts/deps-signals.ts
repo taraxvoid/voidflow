@@ -1,5 +1,8 @@
 #!/usr/bin/env node
 /**
+ * Deprecated with deps-review, removed in the next major (docs/agentic.md,
+ * "Moving off deps-review").
+ *
  * Deterministic risk signals for a dependency-update PR, used by the
  * deps-review agentic workflow's gate job. The agent's verdict can only make
  * the gate stricter: the `deps-review` check is green only when the agent
@@ -293,6 +296,10 @@ function git(args: string[]): string | null {
 }
 
 async function main(argv: string[]): Promise<number> {
+    // stderr: stdout is the JSON the gate job parses.
+    console.error(
+        'deps-signals is deprecated and will be removed in the next voidflow major: https://github.com/taraxvoid/voidflow/blob/main/docs/agentic.md#moving-off-deps-review',
+    )
     const arg = (name: string) => argv[argv.indexOf(name) + 1]
     const base = arg('--base')
     const head = arg('--head')

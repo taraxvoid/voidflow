@@ -193,6 +193,36 @@ describe('deps-review-gate.yml', () => {
     })
 })
 
+// STABILITY.md, "Deprecation": still works, and says so where callers look.
+describe('deps-review deprecation (#602)', () => {
+    const warning =
+        /echo "::warning title=voidflow deprecation::deps-review is deprecated .*#moving-off-deps-review"/
+
+    test('both workflows annotate the run', () => {
+        const agent = frontmatter('agentic/workflows/deps-review.md')
+        const steps = agent['safe-outputs'].jobs['deps-gate'].steps
+        expect(steps.find((s: any) => s.name === 'Gate').run).toMatch(warning)
+        const wf = yaml('.github/workflows/deps-review-gate.yml')
+        expect(wf.jobs['pass-through'].steps[0].run).toMatch(warning)
+    })
+
+    test('descriptions say deprecated', () => {
+        expect(
+            frontmatter('agentic/workflows/deps-review.md').description,
+        ).toMatch(/^Deprecated/)
+        expect(yaml('agentic/aw.yml').description).toContain('deprecated')
+        expect(
+            JSON.parse(read('deps-review-automerge.json')).description,
+        ).toMatch(/^Deprecated/)
+    })
+
+    test('the page the warnings link to has that heading', () => {
+        expect(read('docs/agentic.md')).toContain(
+            '\n### Moving off deps-review\n',
+        )
+    })
+})
+
 describe('agentic-locks.yml', () => {
     test('defaults to the gh-aw version voidflow compiles its own package with', () => {
         const wf = yaml('.github/workflows/agentic-locks.yml')

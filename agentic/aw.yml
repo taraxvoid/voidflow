@@ -1,5 +1,5 @@
 manifest-version: "1"
 name: voidflow agentic
-description: Agentic workflows for voidflow repos. deps-review judges Renovate and Dependabot PRs beyond "CI passed"; it never merges.
+description: Agentic workflows for voidflow repos. deps-review (deprecated, removed in the next major) judges Renovate and Dependabot PRs beyond "CI passed"; it never merges.
 includes:
   - workflows/deps-review.md
