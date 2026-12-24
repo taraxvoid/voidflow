@@ -195,7 +195,8 @@ its `previews`, as drift, with the id to pin when the account lists it.
 only, comments kept), the way wrangler offers to write back the ids it
 provisions; commit and merge that, since the plan reads the default branch's.
 A database that does not exist yet is created once with your own login
-(`wrangler d1 create <name>`).
+(`cf d1 create --name <name>`; see
+[Your own login](#your-own-login) for keeping `cf` on the right account).
 
 An env that still sets `d1` fails the config check: the field is gone.
 
@@ -269,11 +270,27 @@ per bucket). Deploy tokens get no D1 at all for that reason (see [D1](#d1)).
 
 The token is scoped by the Worker's id, so `<name>-preview` has to exist
 before the first apply: create it once with your own login
-(`wrangler deploy --env preview`), then apply. A Worker the dashboard shows
+(`wrangler deploy --env preview`), then apply. That stays a Wrangler command
+while the repo has a wrangler config: `cf deploy` refuses such a project until
+`cf migrate` has converted it. A Worker the dashboard shows
 with only Previews and no deployed script does not count: the scripts list
 the plan reads leaves it out. Pin `account_id` in the wrangler config to the
 account voidflow manages, so that deploy (which otherwise uses your login's
 account) lands there; a plan warns when the two differ.
+
+### Your own login
+
+A few commands here run by hand with your own login rather than a voidflow
+token. With `cf`, keep one named profile per Cloudflare account and bind it to
+the repo, so a command cannot land in whichever account you used last:
+
+```sh
+cf auth create <name>      # sign in once per account
+cf auth activate <name>    # in the repo: use that profile from here down
+```
+
+`cf auth whoami` shows which one a directory uses. These profiles do not
+replace the admin token below, and `CLOUDFLARE_API_TOKEN` beats all of them.
 
 ### First preview
 
@@ -378,11 +395,23 @@ deploy with a throwaway token that has the same policies:
 bunx @taraxvoid/voidflow@<version> try tokens prod -- bunx wrangler deploy
 ```
 
+In a repo that deploys with `cf` (so has no wrangler config to read: set
+`worker` and `zones` on the env), build first and deploy that output, so the
+build does not run with the token:
+
+```sh
+bunx cf build
+bunx @taraxvoid/voidflow@<version> try tokens prod -- bunx cf deploy --prebuilt
+```
+
 The real token can't be used locally (its value only exists in GitHub), and
-a shell holding a wider token (an admin token, `wrangler login`) would hide a
-missing grant. The command gets the throwaway token as `CLOUDFLARE_API_TOKEN`,
-with `CF_TOKEN_ADMIN` and the section's `adminTokenEnv` variable removed, and
-the token is deleted afterwards (it expires within the hour regardless).
+a shell holding a wider credential would hide a missing grant. The command
+gets the throwaway token as `CLOUDFLARE_API_TOKEN`, which both CLIs prefer to
+a stored login (`wrangler login`, a `cf` profile). Every other Cloudflare
+credential is removed from its environment: `CF_TOKEN_ADMIN`, the section's
+`adminTokenEnv` variable, a global API key and its email (Wrangler would use
+those over the token), `CF_API_TOKEN` and `CLOUDFLARE_AUTH_PROFILE`. The token
+is deleted afterwards (it expires within the hour regardless).
 
 A plan needs `gh` as well as the admin token: it reads the repo's wrangler
 config and secret names. New values go straight from the API into `gh secret
