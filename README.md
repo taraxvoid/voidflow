@@ -1,132 +1,149 @@
 # voidflow
 
-Secure-by-default CI/CD, GitHub repo settings and git hooks for TypeScript
-repos, set up with one command. Built for Astro sites, bun tools and
-Cloudflare deploys; works with `bun`, `pnpm`, `aube` and `npm`.
+Secure-by-default CI/CD, GitHub settings and git hooks for TypeScript repos.
+One command, for Astro sites and bun tools, with Cloudflare Workers deploys.
 
 ```sh
-npx @taraxvoid/voidflow init --kind site --apply    # an Astro site
-npx @taraxvoid/voidflow init --kind tool --apply    # a bun CLI, TUI or library
+npx @taraxvoid/voidflow init --kind site          # show the plan, change nothing
+npx @taraxvoid/voidflow init --kind site --apply  # write files, change settings
 ```
 
-## What you get
+Use `--kind tool` for a CLI, TUI or library. Works with `bun`, `pnpm`, `aube`
+and `npm`.
 
-- **CI** running your `lint`, `check`, `build` and test scripts on every PR,
-  plus gitleaks, [arbitre](https://arbitre.jdx.dev) and [zizmor](https://github.com/zizmorcore/zizmor)
-  when workflows change
-- **Cloudflare Workers deploys** from `main`, with a Worker Preview per PR
-- **Locked-down GitHub settings**: PRs and issues from collaborators only,
-  Dependabot alerts and security updates, secret scanning with push
-  protection, CodeQL
-- **Branch rulesets** protecting `main` from pwn requests and agent
-  misbehavior (opt-in)
-- **Renovate** with a release-age delay and grouped weekly updates
-- **A license check** that fails on copyleft and source-available dependencies
-- **lefthook git hooks** running the same checks before you push
-- **Biome, Playwright and Lighthouse budgets**, preconfigured
+## Setup
 
-## Quick start
-
-- Node 24+ or Bun
-- [`gh` CLI](https://cli.github.com/) with a repo-admin token
+Needs Node 24+ or Bun, and [`gh`](https://cli.github.com/) logged in as a repo
+admin. Run it in a git repo with a `package.json`.
 
 ```sh
-# New Astro site
-bun create astro my-site && cd my-site
+# 1. Write the starter files and apply repo settings
 npx @taraxvoid/voidflow init --kind site --apply
 
-# New tool: git init and add a package.json first
-npx @taraxvoid/voidflow init --kind tool --apply
+# 2. Commit and push
+git add -A && git commit -m "ci: add voidflow" && git push
+
+# 3. Turn on CodeQL, if step 1 skipped it because the repo had no code yet
+npx @taraxvoid/voidflow init --preset settings --apply
+
+# 4. Protect main (blocks direct pushes from here on)
+npx @taraxvoid/voidflow init --preset rulesets --apply
 ```
 
-Commit what it wrote and push. Then, once `main` has code on GitHub:
+To deploy a site from `main`, follow [Deploys](docs/init.md#deploys). The deploy
+job is skipped until you do.
+
+**Existing repo?** `init` merges `.gitignore` and `package.json`. If another
+file it would write already exists and differs, it lists the conflicts and
+writes no files. It also prints the command that skips all of them.
 
 ```sh
-npx @taraxvoid/voidflow init --kind tool --preset rulesets --apply   # protect main
-npx @taraxvoid/voidflow init --preset settings --apply               # so CodeQL has code to scan
+npx @taraxvoid/voidflow init --kind site --diff                    # show how each conflict differs
+npx @taraxvoid/voidflow init --kind site --apply --skip renovate   # keep your renovate.json
+npx @taraxvoid/voidflow init --kind site --apply --force           # overwrite with voidflow's
 ```
 
-Rulesets block direct pushes to `main`, which is why the default run leaves
-them out.
+**Updating?** Run the new version with `--diff` to see what would change in
+your files, then with `--apply --force` to overwrite them.
 
-### Existing repos
+## What it sets up
 
-Leave off `--apply` to see the plan without changing anything. `init` is
-additive: it merges `.gitignore` and `package.json`, and if any other file it
-would write already exists with different content, it lists the conflicts and
-writes nothing. The refusal includes the command that leaves every conflicting
-file alone; `--diff` shows how each one differs from the template.
+| Area | Setup |
+|---|---|
+| CI | your `lint`, `check`, `build` and test scripts, plus gitleaks, [arbitre](https://arbitre.jdx.dev) and [zizmor](https://github.com/zizmorcore/zizmor) |
+| Deploys | Cloudflare Workers from `main`; [PR previews](docs/workflows.md#deploys) are a separate action |
+| GitHub settings | **PRs and issues from collaborators only**, Dependabot, secret scanning with push protection, CodeQL |
+| Rulesets | protected `main` (opt-in, step 4) |
+| Dependencies | Renovate with a release-age delay, a license check that fails on copyleft and source-available |
+| Local | lefthook hooks and Biome; Playwright and Lighthouse budgets for sites |
+| Agentic | [rookery](https://github.com/taraxvoid/rookery)'s agent dispatch and label sync (opt-in, experimental) |
 
-```sh
-npx @taraxvoid/voidflow init --kind site                           # plan only
-npx @taraxvoid/voidflow init --kind site --diff                    # plan, with a diff per conflict
-npx @taraxvoid/voidflow init --kind site --apply --skip renovate   # keep your own renovate.json
-```
-
-### Updating
-
-Re-running is always safe: anything already as wanted is reported
-`unchanged`. To pick up a newer voidflow's starter files, run the new version
-with `--apply --force` to overwrite the files that differ.
-
-## Common options
+## `init` options
 
 | Option | Effect |
 |---|---|
-| `--apply` | write files and change settings (otherwise plan only) |
-| `--preset files\|settings\|ci\|rulesets` | do only part of the setup |
-| `--skip <names>` | leave out files or settings (comma-separated, like `--skip ci,codeql`, or repeated) |
-| `--only <names>` | do just these files or settings (comma-separated or repeated; not with `--skip`); an opt-in's name, like `actions-lock`, also turns it on |
-| `--repo owner/name` | target repo, if not the `origin` remote |
+| `--apply` | make the changes (default: plan only) |
+| `--diff` | show how each conflicting file differs from voidflow's; not with `--apply` |
+| `--preset files\|settings\|ci\|rulesets` | do one part of the setup |
+| `--skip <names>` | leave out files or settings, like `--skip ci,codeql` |
+| `--only <names>` | do just these; not with `--skip` |
+| `--repo owner/name` | target repo (default: the `origin` remote) |
 | `--enable-pvr` | private vulnerability reporting and a `SECURITY.md` |
-| `--enable-actions-lock` | lock this repo's own workflow actions with `actions.lock` |
-| `--enable-agentic` | rookery's agent dispatch and label sync, and deps-review ([deprecated](docs/agentic.md#deps-review)) (experimental) |
+| `--enable-actions-lock` | lock workflow actions with `actions.lock` |
+| `--enable-agentic` | rookery's agent dispatch and label sync, plus [deps-review](docs/agentic.md#deps-review) (deprecated); experimental |
 | `-f`, `--force` | with `--apply`, overwrite files that differ |
 
-Everything else, including exactly what `init` writes and changes, is in
-[docs/init.md](docs/init.md). `init` is experimental: its flags may change in
-a minor ([`STABILITY.md`](STABILITY.md#experimental)).
+All flags, files and exit codes: [docs/init.md](docs/init.md). `init` is
+[experimental](STABILITY.md#experimental): flags may change in a minor.
 
-## Documentation
+## Use one piece
 
-| Topic | Doc |
-|---|---|
-| Every `init` flag, file, setting and exit code; trying canaries | [docs/init.md](docs/init.md) |
-| Reusable CI, release and code-scanning workflows; deploy and preview actions | [docs/workflows.md](docs/workflows.md) |
-| npm package (license check, Lighthouse, Playwright, Biome), Renovate preset, git hooks | [docs/tools.md](docs/tools.md) |
-| Agentic workflows (deps-review, deprecated) | [docs/agentic.md](docs/agentic.md) |
-| The per-repo `voidflow.config.ts` | [docs/config.md](docs/config.md) |
-| Releases, verifying tarballs, what versions may change | [`RELEASING.md`](RELEASING.md), [`STABILITY.md`](STABILITY.md) |
+CI only:
+
+```yaml
+# .github/workflows/ci.yml
+name: CI
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  validate:
+    uses: taraxvoid/voidflow/.github/workflows/site-ci.yml@vX.Y.Z # or tool-ci.yml
+```
+
+Renovate preset only:
+
+```json
+{ "extends": ["github>taraxvoid/voidflow"] }
+```
+
+Biome, Playwright, Lighthouse, the license check and git hooks:
+[docs/tools.md](docs/tools.md).
 
 ## Pinning
 
-Pin workflows and actions to a release tag; Renovate keeps it current.
+Pin a full `vX.Y.Z` tag and let Renovate move it. Releases since v0.5.1 are
+immutable, so their tags can't be moved
+([verify one](RELEASING.md#verify-a-release)). `@v1` and branches do move.
+
+zizmor wants hashes by default. Allow voidflow's tags (`init` writes this):
 
 ```yaml
-uses: taraxvoid/voidflow/.github/workflows/site-ci.yml@vX.Y.Z
+# .github/zizmor.yml
+rules:
+  unpinned-uses:
+    config:
+      policies:
+        'taraxvoid/voidflow/*': ref-pin
 ```
 
-voidflow releases since v0.5.1 are immutable, so a `vX.Y.Z` tag cannot be
-moved to another commit and pins as firmly as its SHA (check with
-[`gh release verify`](RELEASING.md#verify-a-release); older releases fail it).
-Use a full `vX.Y.Z` tag: the floating `vN` tag and branches do move. zizmor
-wants a hash by default, so allow tag refs for voidflow in `.github/zizmor.yml`
-(`'taraxvoid/voidflow/*': ref-pin`); `voidflow init` writes that file. zizmor's
-`ref-pin` cannot tell a release tag from `@v1` or `@main`, so review voidflow
-ref changes as you would any pin. If your policy wants SHAs anyway, pin
-`@<sha> # vX.Y.Z` (`init --pin-sha`) and Renovate moves the SHA and the comment
-together.
+`ref-pin` also accepts `@v1` and `@main`, so check the ref in review. For SHA
+pins, use `init --pin-sha` or write `@<sha> # vX.Y.Z`; Renovate updates both
+parts.
 
-Canary releases are tagged `vX.Y.Z-next.N` and published to the `next`
-dist-tag; if you use an npm release-age cooldown, see
-[Trying a canary release](docs/init.md#trying-a-canary-release).
+## Docs
+
+- [Init](docs/init.md): flags, files, settings, deploy setup, [canaries](docs/init.md#trying-a-canary-release)
+- [Workflows](docs/workflows.md): reusable CI, release, code scanning, deploy and preview
+- [Tools](docs/tools.md): npm package, Renovate preset, git hooks
+- [Config](docs/config.md): `voidflow.config.ts`, drift checks, rulesets and tokens as code
+- [Agentic](docs/agentic.md): agent workflows, `voidflow detect`, deps-review (deprecated)
+- [Stability](STABILITY.md) and [Releasing](RELEASING.md): what versions may change, verifying releases
 
 ## Used by
 
 [taraxvoid.net](https://taraxvoid.net), [Queer Omaha](https://queeromaha.net),
-[Synth Omaha](https://synthomaha.net), [Soundry](https://soundryomaha.org).
+[Synth Omaha](https://synthomaha.net), [Soundry](https://soundryomaha.org)
 
-Badge:
+<details>
+<summary>Add the badge</summary>
 
 ```html
 <a href="https://github.com/taraxvoid/voidflow">
@@ -137,6 +154,8 @@ Badge:
 </a>
 ```
 
+</details>
+
 ## Contributing
 
-See [`CONTRIBUTING.md`](CONTRIBUTING.md). MIT licensed.
+See [CONTRIBUTING.md](CONTRIBUTING.md). MIT licensed.
