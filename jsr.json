@@ -1,6 +1,6 @@
 {
     "name": "@taraxvoid/voidflow",
-    "version": "1.19.0",
+    "version": "1.20.0",
     "license": "MIT",
     "exports": {
         "./playwright": "./playwright/index.mjs"
