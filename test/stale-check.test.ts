@@ -5,28 +5,21 @@ const actionUrl = new URL('../actions/cloudflare-deploy/', import.meta.url)
 const SHA = 'a'.repeat(40)
 const NEWER = 'b'.repeat(40)
 
-// Runs the script with gh as an exported bash function: it logs its arguments
-// to stderr and prints HEAD_SHA, or fails when that is empty. The step output
-// goes to stdout, next to the notices.
+// gh is an exported bash function that logs its arguments to stderr and prints
+// HEAD_SHA, or fails when that is empty. The step output file is printed last.
+const HARNESS = `
+gh() { echo "gh $*" >&2; [ -n "$HEAD_SHA" ] && echo "$HEAD_SHA"; }
+export -f gh
+export GITHUB_OUTPUT=$(mktemp)
+"$0"; rc=$?
+cat "$GITHUB_OUTPUT"; rm -f "$GITHUB_OUTPUT"
+exit $rc`
+
 function run(ref: string, head: string) {
-    const r = Bun.spawnSync(
-        [
-            'bash',
-            '-c',
-            'gh() { echo "gh $*" >&2; [ -n "$HEAD_SHA" ] && echo "$HEAD_SHA"; }; export -f gh; "$0"',
-            fileURLToPath(new URL('stale-check.sh', actionUrl)),
-        ],
-        {
-            env: {
-                PATH: process.env.PATH,
-                GITHUB_OUTPUT: '/dev/stdout',
-                REPO: 'o/r',
-                REF: ref,
-                SHA,
-                HEAD_SHA: head,
-            },
-        },
-    )
+    const script = fileURLToPath(new URL('stale-check.sh', actionUrl))
+    const r = Bun.spawnSync(['bash', '-c', HARNESS, script], {
+        env: { ...process.env, REPO: 'o/r', REF: ref, SHA, HEAD_SHA: head },
+    })
     const lines = r.stdout.toString().split('\n')
     return {
         code: r.exitCode,
