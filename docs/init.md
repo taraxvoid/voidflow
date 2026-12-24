@@ -34,7 +34,7 @@ Every preset, flag, skip name, file and setting `init` handles, and how to try a
 | `--repo owner/name` | the GitHub repo, if not the `origin` remote |
 | `--owner @handle` | who owns the paths in `.github/CODEOWNERS`: `@user` or `@org/team` (default: the repo's owner when it is a user; an organization cannot be a code owner, so for org repos, or with no repo to read, a full run skips CODEOWNERS with a note and `--preset codeowners` fails until you pass `--owner`) |
 | `--apply` | write the files and change the settings. Without it `init` only plans and changes nothing |
-| `--diff` | plan only (not with `--apply`): for each conflicting file, print a unified diff from your file (`-`) to what `--force` would write (`+`) |
+| `--diff` | plan only (not with `--apply`): for each conflicting file, print a unified diff from your file (`-`) to what `--force` would write (`+`). A symlinked file gets no diff: init never writes through a link |
 | `-f`, `--force` | with `--apply`, overwrite files that differ |
 
 ## Skip names

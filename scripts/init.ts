@@ -9,7 +9,7 @@
  *
  * node: APIs only, so it runs under Node 24+ as well as Bun.
  */
-import { existsSync, readFileSync, realpathSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { toFleet, type VoidflowConfig } from '../config/index.ts'
 import {
@@ -40,6 +40,7 @@ import {
     fileNames,
     planFiles,
     selectedItems,
+    symlinkOnPath,
 } from './init/files.ts'
 import {
     credentialSource,
@@ -353,7 +354,8 @@ type Values = ReturnType<
 /**
  * The same run with every conflicting item left out, to paste; null when no
  * such command exists. `--only` cannot take `--skip`, so there the conflicts
- * come out of its list, which fails for one that another name pulls in.
+ * come out of its list, which fails for one that another name pulls in, and
+ * for an opt-in's name, which stands for its other files and settings too.
  */
 function rerunSkipping(
     flags: Values,
@@ -364,7 +366,15 @@ function rerunSkipping(
     if (flags.only.length > 0) {
         const rest = flags.only.filter((n) => !conflicts.includes(n))
         const { only } = expandOnly(rest, flags['agentic-stage'])
-        if (rest.length === 0 || conflicts.some((n) => only.has(n))) return null
+        const dropsGroup = GROUPS.some(
+            (g) => flags.only.includes(g) && conflicts.includes(g),
+        )
+        if (
+            rest.length === 0 ||
+            dropsGroup ||
+            conflicts.some((n) => only.has(n))
+        )
+            return null
         selection = ['--only', rest.join(',')]
     } else {
         selection = [
@@ -386,13 +396,14 @@ function rerunSkipping(
             words.push(`--${name}`, value)
     }
     words.push(...selection)
+    // A directory named like an option needs the terminator it came with.
+    if (dir?.startsWith('-')) words.push('--')
     if (dir !== undefined) words.push(dir)
     return words.map(shellWord).join(' ')
 }
 
 /** A unified diff from the file at `path` to `content`, hunks only. */
 async function diffHunks(path: string, content: string): Promise<string[]> {
-    // realpath: --no-index compares a symlink's target path, not its file.
     const r = await capture(
         [
             'git',
@@ -403,9 +414,7 @@ async function diffHunks(path: string, content: string): Promise<string[]> {
             '--text',
             '--no-color',
             '--',
-            // A file init planned, in the repo the person chose.
-            // eslint-disable-next-line security/detect-non-literal-fs-filename
-            realpathSync(path),
+            path,
             '-',
         ],
         content,
@@ -748,10 +757,25 @@ export async function main(
             out.push('diffs (- yours, + voidflow):')
             if (!blocked) out.push('  no conflicting files')
             for (const a of conflicts) {
-                const hunks = await diffHunks(join(dir, a.target), a.content)
                 out.push(
                     paint('bold', `--- ${a.target}`),
                     paint('bold', `+++ ${a.target} (voidflow)`),
+                )
+                // The file behind a link can be outside the repo.
+                if (symlinkOnPath(dir, a.target)) {
+                    out.push(
+                        '  no diff: symlinked, and init never writes through a link',
+                    )
+                    continue
+                }
+                let hunks: string[]
+                try {
+                    hunks = await diffHunks(join(dir, a.target), a.content)
+                } catch (e) {
+                    out.push(`  diff failed: ${(e as Error).message}`)
+                    continue
+                }
+                out.push(
                     ...hunks.map((l) => {
                         const style = diffStyle(l)
                         return style ? paint(style, l) : l
@@ -768,6 +792,33 @@ export async function main(
                 conflicts.map((a) => a.name),
                 positionals[0],
             )
+            // What the re-run would still change in a file it skips.
+            const names = new Set(conflicts.map((a) => a.name))
+            const caveats = planFiles(
+                dir,
+                {
+                    ...sel,
+                    skip: new Set([...skip, ...names]),
+                    lockPaths: scope.paths,
+                },
+                ctx,
+            )
+                .filter((a) => names.has(a.name) && a.status !== 'unchanged')
+                .map((a) => `${a.target}: ${a.detail ?? a.status}`)
+            if (enableActionsLock && wants('actions-lock'))
+                caveats.push(
+                    ...conflicts
+                        .filter(
+                            (a) =>
+                                !names.has('actions-lock') &&
+                                a.target.startsWith('.github/workflows/') &&
+                                (scope.paths?.includes(a.target) ?? true),
+                        )
+                        .map(
+                            (a) =>
+                                `${a.target}: gh actions-lock turns SHA pins into tags`,
+                        ),
+                )
             // Printed first, above every section, so the refusal is the
             // first thing read.
             refusal.push(
@@ -779,7 +830,15 @@ export async function main(
                     (a) => `  ${a.target}${a.detail ? `  (${a.detail})` : ''}`,
                 ),
                 `re-run with ${paint('bold', '--force')} to overwrite them, or ${paint('bold', '--skip <name>')} to leave one alone`,
-                ...(rerun ? ['to leave all of them alone:', `  ${rerun}`] : []),
+                ...(rerun
+                    ? [
+                          caveats.length > 0
+                              ? 'to skip all of them:'
+                              : 'to leave all of them alone:',
+                          `  ${rerun}`,
+                          ...caveats.map((c) => `  still changes ${c}`),
+                      ]
+                    : []),
                 ...(values.diff
                     ? []
                     : [

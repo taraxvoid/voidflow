@@ -5,6 +5,7 @@ import {
     mkdtempSync,
     readFileSync,
     rmSync,
+    symlinkSync,
     writeFileSync,
 } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -523,6 +524,92 @@ describe('voidflow init', () => {
         const r = await run(['--kind', 'tool', '--only', 'pvr', dir])
         expect(r.code).toBe(1)
         expect(r.out).not.toContain('to leave all of them alone')
+    })
+
+    test('no re-run command when it would drop an opt-in with other files', async () => {
+        const dir = repo()
+        mkdirSync(join(dir, '.github/workflows'), { recursive: true })
+        writeFileSync(join(dir, '.github/workflows/agentic.yml'), 'on: push\n')
+        const r = await run([
+            '--kind',
+            'tool',
+            '--only',
+            'agentic,bunfig',
+            '--dry-run',
+            dir,
+        ])
+        expect(r.out).toContain('refused')
+        expect(r.out).not.toContain('  voidflow init --kind')
+    })
+
+    test('the re-run says what it still changes in a skipped file', async () => {
+        const dir = repo()
+        const mise = '[tools]\njactionlint = "2.7.2"\n'
+        writeFileSync(join(dir, 'mise.toml'), mise)
+        mkdirSync(join(dir, '.github/workflows'), { recursive: true })
+        writeFileSync(join(dir, '.github/workflows/ci.yml'), 'on: push\n')
+        const args = ['--kind', 'tool', '--dry-run']
+        const plain = await run([...args, dir])
+        expect(plain.out).toContain('to skip all of them:')
+        expect(plain.out).toContain(
+            'still changes mise.toml: jactionlint 2.7.2 to arbitre',
+        )
+        expect(plain.out).not.toContain('ci.yml: gh actions-lock')
+        const lock = await run([...args, '--enable-actions-lock', dir])
+        expect(lock.out).toContain(
+            'still changes .github/workflows/ci.yml: gh actions-lock',
+        )
+        expect(readFileSync(join(dir, 'mise.toml'), 'utf8')).toBe(mise)
+    })
+
+    test('the re-run keeps the terminator before a directory like an option', async () => {
+        const parent = mkdtempSync(join(tmpdir(), 'init-dash-'))
+        const cwd = process.cwd()
+        try {
+            process.chdir(parent)
+            mkdirSync('-work')
+            Bun.spawnSync(['git', 'init', '-q', join(parent, '-work')])
+            writeFileSync(join(parent, '-work', 'mise.toml'), '[tools]\n')
+            const r = await run(['--kind', 'tool', '--dry-run', '--', '-work'])
+            expect(r.out).toContain('--skip mise -- -work\n')
+        } finally {
+            process.chdir(cwd)
+            rmSync(parent, { recursive: true, force: true })
+        }
+    })
+
+    test('--diff keeps the refusal when git diff fails', async () => {
+        const dir = repo()
+        writeFileSync(join(dir, 'mise.toml'), '[tools]\n')
+        const env = {
+            GIT_CONFIG_COUNT: '1',
+            GIT_CONFIG_KEY_0: 'diff.orderFile',
+            GIT_CONFIG_VALUE_0: join(dir, 'missing'),
+        }
+        const before = Object.keys(env).map((k) => [k, process.env[k]] as const)
+        Object.assign(process.env, env)
+        try {
+            const r = await run(['--kind', 'tool', '--diff', '--dry-run', dir])
+            expect(r.code).toBe(1)
+            expect(r.out).toContain('  diff failed: ')
+            expect(r.out).toContain('refused')
+            expect(r.out).toContain('--skip mise')
+        } finally {
+            for (const [k, v] of before)
+                if (v === undefined) delete process.env[k]
+                else process.env[k] = v
+        }
+    })
+
+    test('--diff does not print the file behind a symlink', async () => {
+        const dir = repo()
+        const outside = repo()
+        writeFileSync(join(outside, 'secret'), 'token = "hidden"\n')
+        symlinkSync(join(outside, 'secret'), join(dir, 'mise.toml'))
+        const r = await run(['--kind', 'tool', '--diff', '--dry-run', dir])
+        expect(r.code).toBe(1)
+        expect(r.out).toContain('no diff: symlinked')
+        expect(r.out).not.toContain('hidden')
     })
 
     test('--diff shows each conflicting file against the template', async () => {

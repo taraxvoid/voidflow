@@ -760,7 +760,7 @@ function planArbitrePin(
  * directory above it), or null. Writing through one would land outside the
  * repo, and a dangling one reads as a file to create.
  */
-function symlinkOnPath(dir: string, target: string): string | null {
+export function symlinkOnPath(dir: string, target: string): string | null {
     let path = dir
     for (const part of target.split('/')) {
         path = join(path, part)
