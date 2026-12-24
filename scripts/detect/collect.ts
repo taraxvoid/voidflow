@@ -212,16 +212,12 @@ function toIssue(n: IssueNode): Issue {
 async function pages<T>(
     load: (after: string | null) => Promise<Page<T>>,
     more: (last: T) => boolean = () => true,
+    after: string | null = null,
 ): Promise<T[]> {
-    const all: T[] = []
-    let after: string | null = null
-    for (;;) {
-        const p: Page<T> = await load(after)
-        all.push(...p.nodes)
-        const last = p.nodes.at(-1)
-        if (!p.pageInfo.hasNextPage || !last || !more(last)) return all
-        after = p.pageInfo.endCursor
-    }
+    const { nodes, pageInfo } = await load(after)
+    const last = nodes.at(-1)
+    if (!pageInfo.hasNextPage || !last || !more(last)) return nodes
+    return [...nodes, ...(await pages(load, more, pageInfo.endCursor))]
 }
 
 /** Dispatches in the window that no record accounts for. */
@@ -269,7 +265,12 @@ export async function collect(
         vars: Record<string, string | number | null>,
     ): Promise<T> {
         const args = ['api', 'graphql', '-f', `query=${q}`]
-        for (const [k, v] of Object.entries({ owner, name, ...vars }))
+        const fields: [string, string | number | null][] = [
+            ['owner', owner],
+            ['name', name],
+            ...Object.entries(vars),
+        ]
+        for (const [k, v] of fields)
             if (typeof v === 'number') args.push('-F', `${k}=${v}`)
             else if (typeof v === 'string') args.push('-f', `${k}=${v}`)
         const { data } = JSON.parse(await run(args)) as {
