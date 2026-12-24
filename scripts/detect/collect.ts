@@ -332,10 +332,10 @@ export async function collect(
     const main = firstParents(history)
     const issues = new Map(issueNodes.map((n) => [n.number, toIssue(repo, n)]))
     for (const n of issueNodes) {
-        const first = n.timelineItems.nodes[0]
+        const { pageInfo, nodes } = n.timelineItems
         if (
-            n.timelineItems.pageInfo.hasPreviousPage &&
-            Date.parse(first?.createdAt ?? '') >= since.getTime()
+            pageInfo.hasPreviousPage &&
+            Date.parse(nodes[0].createdAt) >= since.getTime()
         )
             notes.push(
                 `${repo}#${n.number}: only its last 100 events were read, so earlier dispatches are missing`,
