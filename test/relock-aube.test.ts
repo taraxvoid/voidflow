@@ -11,7 +11,7 @@ import {
     writeFileSync,
 } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { credentialNotes } from '../scripts/init/actions-lock.ts'
 import { planFiles } from '../scripts/init/files.ts'
 import type { Gh, GhResult } from '../scripts/init/gh.ts'
@@ -132,8 +132,10 @@ describe('relock-aube.yml', () => {
 
 /** Runs the Relock step's script in `dir` with a stub aube on PATH. */
 function relockScript(files: Record<string, string>) {
-    for (const [name, body] of Object.entries(files))
+    for (const [name, body] of Object.entries(files)) {
+        mkdirSync(dirname(join(dir, name)), { recursive: true })
         writeFileSync(join(dir, name), body)
+    }
     const git = (...a: string[]) =>
         Bun.spawnSync(['git', '-C', dir, ...a], { stderr: 'pipe' })
     git('init', '-q')
@@ -144,7 +146,7 @@ function relockScript(files: Record<string, string>) {
     // Stands in for a relock that moves the lockfile.
     writeFileSync(
         join(bin, 'aube'),
-        '#!/bin/sh\necho "$@" > .aube-args\nfor f in pnpm-lock.yaml aube-lock.yaml; do [ -f "$f" ] && echo "# relocked" >> "$f"; done\nexit 0\n',
+        '#!/bin/sh\necho "$@" > .aube-args\nfor f in pnpm-lock.yaml aube-lock.yaml packages/a/pnpm-lock.yaml; do [ -f "$f" ] && echo "# relocked" >> "$f"; done\nexit 0\n',
     )
     chmodSync(join(bin, 'aube'), 0o755)
     const output = join(dir, '.output')
@@ -182,6 +184,18 @@ describe('relock-aube.yml Relock step', () => {
         })
         expect(r.code).toBe(0)
         expect(r.output).toContain('lockfile=aube-lock.yaml')
+    })
+
+    test('fails when aube changed a nested lockfile, which push would drop', () => {
+        const r = relockScript({
+            'package.json': '{}\n',
+            'pnpm-lock.yaml': "lockfileVersion: '9.0'\n",
+            'packages/a/pnpm-lock.yaml': "lockfileVersion: '9.0'\n",
+        })
+        expect(r.code).toBe(1)
+        expect(r.out).toContain('packages/a/pnpm-lock.yaml')
+        expect(r.out).toContain('::error::aube changed lockfiles other than')
+        expect(r.output).not.toContain('changed=')
     })
 
     test('refuses a repo with a pnpmfile before running aube', () => {

@@ -276,6 +276,9 @@ branch. `--fix-lockfile` keeps every locked version the PR did not change.
 - **A repo with a pnpmfile is refused.** Its hooks can change resolution, so
   a lockfile resolved without them would be wrong. The job fails with a
   message to relock by hand.
+- **Only the root lockfile is pushed.** With `sharedWorkspaceLockfile: false`
+  each package has its own; if the relock changes one of those, the job fails
+  with a message to relock by hand.
 - **`pull_request`, not `pull_request_target`.** Unlike relock-actions, it has
   no lockfile of its own to fix, so it runs as the PR has it, and its caches
   and tokens stay scoped to the PR.
