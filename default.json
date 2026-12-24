@@ -69,6 +69,13 @@
             "groupName": "playwright"
         },
         {
+            "description": "Node minors and patches (mise.toml, .nvmrc, package.json engines and volta) skip the Monday schedule and go ahead of other bumps: security releases arrive this way, and Dependabot does not cover mise pins. The release-age gate still applies, and majors wait for Monday",
+            "matchDatasources": ["node-version"],
+            "matchUpdateTypes": ["minor", "patch"],
+            "schedule": ["at any time"],
+            "prPriority": 9
+        },
+        {
             "description": "Our own package (stable releases only, canaries are prereleases Renovate skips) skips the release-age gate and the Monday schedule so callers get the bump PR right after a release. Last so it wins over the grouping rules above (mirrors minimumReleaseAgeExcludes in bunfig.toml)",
             "matchPackageNames": [
                 "@taraxvoid/voidflow",
