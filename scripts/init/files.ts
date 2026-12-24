@@ -475,7 +475,9 @@ function planPackage(
             changed = true
         } else if (scripts[k] !== v) {
             conflicts.push(k)
-            if (sel.force) scripts[k] = v
+            // What --force writes; a conflict writes nothing, so this only
+            // feeds --diff.
+            scripts[k] = v
         }
     }
     for (const [k, v] of Object.entries(fragment.devDependencies ?? {})) {

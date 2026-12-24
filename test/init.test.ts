@@ -479,6 +479,85 @@ describe('voidflow init', () => {
         }
     })
 
+    test('a refusal prints the re-run that skips every conflict, and it works', async () => {
+        const dir = repo()
+        writeFileSync(join(dir, 'mise.toml'), '[tools]\n')
+        writeFileSync(join(dir, 'biome.json'), '{}\n')
+        const r = await run([
+            '--kind',
+            'tool',
+            '--enable-pvr',
+            '--skip',
+            'codeql',
+            dir,
+        ])
+        expect(r.code).toBe(1)
+        const cmd = `voidflow init --kind tool --enable-pvr --apply --skip codeql,mise,biome ${dir}`
+        expect(r.out).toContain(`  ${cmd}\n`)
+        const again = await run(cmd.split(' ').slice(2))
+        expect(again.code).toBe(0)
+        expect(readFileSync(join(dir, 'mise.toml'), 'utf8')).toBe('[tools]\n')
+        expect(existsSync(join(dir, 'lefthook.yml'))).toBe(true)
+        expect(existsSync(join(dir, 'SECURITY.md'))).toBe(true)
+    })
+
+    test('the re-run of an --only run drops the conflicts from its list', async () => {
+        const dir = repo()
+        writeFileSync(join(dir, 'mise.toml'), '[tools]\n')
+        const r = await run([
+            '--kind',
+            'tool',
+            '--only',
+            'mise,bunfig',
+            '--dry-run',
+            dir,
+        ])
+        expect(r.out).toContain(
+            `  voidflow init --kind tool --only bunfig ${dir}\n`,
+        )
+    })
+
+    test('no re-run command when --only would select the conflict again', async () => {
+        const dir = repo()
+        writeFileSync(join(dir, 'SECURITY.md'), 'mine\n')
+        const r = await run(['--kind', 'tool', '--only', 'pvr', dir])
+        expect(r.code).toBe(1)
+        expect(r.out).not.toContain('to leave all of them alone')
+    })
+
+    test('--diff shows each conflicting file against the template', async () => {
+        const dir = repo()
+        writeFileSync(join(dir, 'mise.toml'), '[tools]\nmine = "1"\n')
+        writeFileSync(
+            join(dir, 'package.json'),
+            '{ "scripts": { "test": "mine" } }\n',
+        )
+        const r = await run(['--kind', 'tool', '--diff', '--dry-run', dir])
+        expect(r.code).toBe(1)
+        expect(r.out).toContain('--- mise.toml\n+++ mise.toml (voidflow)\n@@')
+        expect(r.out).toContain('\n-mine = "1"\n')
+        expect(r.out).toMatch(/\n\+lefthook = /)
+        expect(r.out).toContain('--- package.json')
+        expect(r.out).not.toMatch(/\n\+.*"test": "mine"/)
+        expect(r.out).not.toContain('--- lefthook.yml')
+        expect(existsSync(join(dir, 'lefthook.yml'))).toBe(false)
+    })
+
+    test('--diff says so when nothing conflicts, and refuses --apply', async () => {
+        const plan = await run([
+            '--kind',
+            'tool',
+            '--diff',
+            '--dry-run',
+            repo(),
+        ])
+        expect(plan.code).toBe(0)
+        expect(plan.out).toContain('no conflicting files')
+        const apply = await run(['--kind', 'tool', '--diff', repo()])
+        expect(apply.code).toBe(2)
+        expect(apply.err).toContain('--diff is plan only')
+    })
+
     test('--force overwrites a conflicting file', async () => {
         const dir = repo()
         writeFileSync(join(dir, 'mise.toml'), '[tools]\n')

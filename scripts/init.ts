@@ -9,7 +9,7 @@
  *
  * node: APIs only, so it runs under Node 24+ as well as Bun.
  */
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, readFileSync, realpathSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { toFleet, type VoidflowConfig } from '../config/index.ts'
 import {
@@ -108,6 +108,7 @@ const OPTIONS = {
     owner: { type: 'string' },
     force: { type: 'boolean', short: 'f', default: false },
     'dry-run': { type: 'boolean', default: false },
+    diff: { type: 'boolean', default: false },
     'no-color': { type: 'boolean', default: false },
     apply: { type: 'boolean', default: false },
 } as const
@@ -144,6 +145,7 @@ const usage = (prog: string) => `usage: ${prog} --kind tool|site [flags] [dir]
   --pin-sha               pin voidflow's workflows to the release commit SHA (default: the immutable vX.Y.Z tag)
   --repo owner/name       the GitHub repo (default: the origin remote)
   --owner @handle         CODEOWNERS owner: @user or @org/team (default: the repo owner when it is a user)
+  --diff                  plan only: show how each conflicting file differs from what --force would write
   --no-color              no ANSI colors (also off when NO_COLOR is set or stdout is not a terminal; FORCE_COLOR=1 forces them on)
   --apply                 write the files and change the settings (default: plan only)
   -f, --force             with --apply, overwrite files that differ
@@ -321,6 +323,108 @@ const addedTo = (path: string, added: string[]) =>
         return p === path && v ? [v] : []
     })
 
+/**
+ * The names `--only` selects. An opt-in group turns on and selects all of it:
+ * `--only pvr` is `--enable-pvr` with its setting and SECURITY.md.
+ */
+function expandOnly(names: string[], stage: string) {
+    const only = new Set(names)
+    const groups = enabledGroups(GROUPS.filter((g) => only.has(g)))
+    for (const g of groups) {
+        for (const i of FILE_ITEMS) if (i.optIn === g) only.add(i.name)
+        for (const [name, group] of Object.entries(SETTING_GROUPS))
+            if (group === g) only.add(name)
+    }
+    // Base files whose content an opt-in changes come along: the lock picks
+    // zizmor's policy (gh actions-lock writes tag refs it must accept), and
+    // the agentic gate adds Renovate's automerge.
+    if (groups.has('actions-lock')) only.add('zizmor')
+    if (groups.has('agentic') && stage === 'gate') only.add('renovate')
+    // arbitre's config carries the same pin policy as zizmor's, so the
+    // two are written together.
+    if (only.has('zizmor')) only.add('arbitre')
+    return { only, groups }
+}
+
+type Values = ReturnType<
+    typeof parseOrExit<{ options: typeof OPTIONS }>
+>['values']
+
+/**
+ * The same run with every conflicting item left out, to paste; null when no
+ * such command exists. `--only` cannot take `--skip`, so there the conflicts
+ * come out of its list, which fails for one that another name pulls in.
+ */
+function rerunSkipping(
+    flags: Values,
+    conflicts: string[],
+    dir: string | undefined,
+): string | null {
+    let selection: string[]
+    if (flags.only.length > 0) {
+        const rest = flags.only.filter((n) => !conflicts.includes(n))
+        const { only } = expandOnly(rest, flags['agentic-stage'])
+        if (rest.length === 0 || conflicts.some((n) => only.has(n))) return null
+        selection = ['--only', rest.join(',')]
+    } else {
+        selection = [
+            '--skip',
+            [...new Set([...flags.skip, ...conflicts])].join(','),
+        ]
+    }
+    const words = ['voidflow', 'init']
+    for (const [name, opt] of Object.entries(OPTIONS)) {
+        // skip and only are `selection`; the other two change nothing here.
+        if (['skip', 'only', 'dry-run', 'diff'].includes(name)) continue
+        const value = flags[name as keyof Values]
+        if (opt.type === 'boolean') {
+            if (value) words.push(`--${name}`)
+        } else if (
+            typeof value === 'string' &&
+            !('default' in opt && opt.default === value)
+        )
+            words.push(`--${name}`, value)
+    }
+    words.push(...selection)
+    if (dir !== undefined) words.push(dir)
+    return words.map(shellWord).join(' ')
+}
+
+/** A unified diff from the file at `path` to `content`, hunks only. */
+async function diffHunks(path: string, content: string): Promise<string[]> {
+    // realpath: --no-index compares a symlink's target path, not its file.
+    const r = await capture(
+        [
+            'git',
+            'diff',
+            '--no-index',
+            '--no-ext-diff',
+            '--no-textconv',
+            '--text',
+            '--no-color',
+            '--',
+            realpathSync(path),
+            '-',
+        ],
+        content,
+        { timeoutMs: 15_000 },
+    )
+    // 1 is "they differ".
+    if (r.code > 1) throw new Error(r.err.trim() || `git diff exit ${r.code}`)
+    const lines = r.out.replace(/\n$/, '').split('\n')
+    const start = lines.findIndex((l) => l.startsWith('@@'))
+    return start < 0 ? [] : lines.slice(start)
+}
+
+const diffStyle = (line: string) =>
+    line.startsWith('@@')
+        ? 'cyan'
+        : line.startsWith('+')
+          ? 'green'
+          : line.startsWith('-')
+            ? 'red'
+            : null
+
 /** Repeated list flags with comma-separated parts, flattened and trimmed. */
 const splitList = (values: string[]) =>
     values.flatMap((v) => v.split(',').map((s) => s.trim()))
@@ -377,27 +481,15 @@ export async function main(
     }
     if (values.only.length > 0 && values.skip.length > 0)
         fail('--only and --skip cannot be combined', prog)
-    // An opt-in group named in --only turns it on and selects all of it:
-    // `--only pvr` is `--enable-pvr` with its setting and SECURITY.md. An
-    // existing voidflow.config.ts is selected too, so it records the opt-in;
-    // --only never creates one.
-    const only = new Set(values.only)
-    const onlyGroups = enabledGroups(GROUPS.filter((g) => only.has(g)))
-    for (const g of onlyGroups) {
-        values[`enable-${g}`] = true
-        for (const i of FILE_ITEMS) if (i.optIn === g) only.add(i.name)
-        for (const [name, group] of Object.entries(SETTING_GROUPS))
-            if (group === g) only.add(name)
-    }
-    // Base files whose content an opt-in changes come along: the lock picks
-    // zizmor's policy (gh actions-lock writes tag refs it must accept), and
-    // the agentic gate adds Renovate's automerge.
-    if (onlyGroups.has('actions-lock')) only.add('zizmor')
-    if (onlyGroups.has('agentic') && values['agentic-stage'] === 'gate')
-        only.add('renovate')
-    // arbitre's config carries the same pin policy as zizmor's, so the
-    // two are written together.
-    if (only.has('zizmor')) only.add('arbitre')
+    // As given, for the re-run command: --only turns opt-ins on below.
+    const flags = { ...values }
+    // An existing voidflow.config.ts is selected with an opt-in, so it
+    // records it; --only never creates one.
+    const { only, groups: onlyGroups } = expandOnly(
+        values.only,
+        values['agentic-stage'],
+    )
+    for (const g of onlyGroups) values[`enable-${g}`] = true
     if (
         onlyGroups.size > 0 &&
         existsSync(join(resolve(positionals[0] ?? '.'), CONFIG_FILE))
@@ -427,6 +519,8 @@ export async function main(
         )
 
     if (values.force && !values.apply) fail('--force needs --apply', prog)
+    if (values.diff && values.apply)
+        fail('--diff is plan only, drop --apply', prog)
     const dryRun = !values.apply
     const enablePvr = values['enable-pvr']
     const enableAiScan = values['enable-ai-scan']
@@ -648,8 +742,30 @@ export async function main(
                 ),
             )
         }
+        if (values.diff) {
+            out.push('diffs (- yours, + voidflow):')
+            if (!blocked) out.push('  no conflicting files')
+            for (const a of conflicts) {
+                const hunks = await diffHunks(join(dir, a.target), a.content)
+                out.push(
+                    paint('bold', `--- ${a.target}`),
+                    paint('bold', `+++ ${a.target} (voidflow)`),
+                    ...hunks.map((l) => {
+                        const style = diffStyle(l)
+                        return style ? paint(style, l) : l
+                    }),
+                )
+                if (hunks.length === 0)
+                    out.push(`  no diff: ${a.detail ?? 'same content'}`)
+            }
+        }
         if (blocked) {
             exitCode = 1
+            const rerun = rerunSkipping(
+                flags,
+                conflicts.map((a) => a.name),
+                positionals[0],
+            )
             // Printed first, above every section, so the refusal is the
             // first thing read.
             refusal.push(
@@ -661,6 +777,12 @@ export async function main(
                     (a) => `  ${a.target}${a.detail ? `  (${a.detail})` : ''}`,
                 ),
                 `re-run with ${paint('bold', '--force')} to overwrite them, or ${paint('bold', '--skip <name>')} to leave one alone`,
+                ...(rerun ? ['to leave all of them alone:', `  ${rerun}`] : []),
+                ...(values.diff
+                    ? []
+                    : [
+                          `to see how they differ: ${paint('bold', '--diff')}${dryRun ? '' : ' (without --apply)'}`,
+                      ]),
                 '',
             )
         } else if (!dryRun) {
