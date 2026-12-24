@@ -3,6 +3,7 @@
     "description": "Shared Renovate preset for the voidflow fleet. Use: { \"extends\": [\"github>taraxvoid/voidflow\"] }",
     "extends": [
         "config:best-practices",
+        "customManagers:biomeVersions",
         "customManagers:githubActionsVersions"
     ],
     "ignorePresets": [":pinDevDependencies", "helpers:pinGitHubActionDigests"],
