@@ -54,9 +54,13 @@ const asGitHubReturns = (r: Ruleset): Ruleset =>
         ),
     })
 
-const HAVE = CONFIGS.map(([repo, cfg]) =>
-    desired(repo, toFleet(checkVoidflowConfig(cfg), repo)).map(({ ruleset }) =>
-        asGitHubReturns(ruleset),
+// What GitHub has, by repo and ruleset name, as the plan looks it up.
+const HAVE = new Map(
+    CONFIGS.flatMap(([repo, cfg]) =>
+        desired(repo, toFleet(checkVoidflowConfig(cfg), repo)).map(
+            ({ ruleset }) =>
+                [`${repo} ${ruleset.name}`, asGitHubReturns(ruleset)] as const,
+        ),
     ),
 )
 
@@ -64,23 +68,22 @@ export function register(bench: Bench) {
     bench
         .add('config: checkVoidflowConfig', () => {
             let n = 0
-            for (const [, cfg] of CONFIGS) n += checkVoidflowConfig(cfg) ? 1 : 0
+            for (const [, cfg] of CONFIGS)
+                n += Object.keys(checkVoidflowConfig(cfg)).length
             return n
         })
         .add('config: plan rulesets (desired + normalise + diff)', () => {
             let lines = 0
-            CONFIGS.forEach(([repo, cfg], i) => {
-                const want = desired(
-                    repo,
-                    toFleet(checkVoidflowConfig(cfg), repo),
-                )
-                want.forEach(({ ruleset }, j) => {
+            for (const [repo, cfg] of CONFIGS) {
+                const fleet = toFleet(checkVoidflowConfig(cfg), repo)
+                for (const { ruleset } of desired(repo, fleet)) {
+                    const have = HAVE.get(`${repo} ${ruleset.name}`)
                     lines += diff(
-                        normalise(HAVE[i][j]),
+                        have && normalise(have),
                         normalise(ruleset),
                     ).length
-                })
-            })
+                }
+            }
             return lines
         })
 }

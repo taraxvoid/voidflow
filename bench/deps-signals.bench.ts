@@ -11,7 +11,7 @@ import {
     parseUses,
     workflowShape,
 } from '../scripts/deps-signals.ts'
-import { BUMPED_WORKFLOWS, PINNED_WORKFLOWS } from './fixtures.ts'
+import { WORKFLOW_BUMPS } from './fixtures.ts'
 
 const deps = (n: number, major: number) =>
     Object.fromEntries(
@@ -49,29 +49,24 @@ const HEAD_MANIFEST = {
 const CHANGED_FILES = [
     'package.json',
     'bun.lock',
-    ...PINNED_WORKFLOWS.map((f) => f.path),
+    ...WORKFLOW_BUMPS.map((f) => f.path),
 ]
 
 export function register(bench: Bench) {
     bench
         .add('deps-signals: parseUses + diffPins over workflows', () => {
             let n = 0
-            for (let i = 0; i < PINNED_WORKFLOWS.length; i++) {
-                const base = parseUses(PINNED_WORKFLOWS[i].text)
-                const head = parseUses(BUMPED_WORKFLOWS[i].text)
+            for (const w of WORKFLOW_BUMPS) {
+                const base = parseUses(w.base)
+                const head = parseUses(w.head)
                 n += diffPins(base.pins, head.pins).verify.length
             }
             return n
         })
         .add('deps-signals: workflowShape over workflows', () => {
             let same = 0
-            for (let i = 0; i < PINNED_WORKFLOWS.length; i++) {
-                if (
-                    workflowShape(PINNED_WORKFLOWS[i].text) ===
-                    workflowShape(BUMPED_WORKFLOWS[i].text)
-                )
-                    same++
-            }
+            for (const w of WORKFLOW_BUMPS)
+                if (workflowShape(w.base) === workflowShape(w.head)) same++
             return same
         })
         .add('deps-signals: diffManifest + classify', () => {

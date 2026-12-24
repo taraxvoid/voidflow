@@ -56,12 +56,12 @@ const IDS = {
 }
 
 // The account's tokens, policies in the order and shape the API returns.
-const HAVE: Record<string, Token[]> = {}
+const HAVE = new Map<string, Token[]>()
 for (const [repo, cfg] of Object.entries(REPOS)) {
     for (const env of cfg.envs) {
         const want = policies(cfg, env, IDS, env.zones)
         const name = tokenName(repo, env.env)
-        HAVE[name] = [
+        HAVE.set(name, [
             {
                 id: `id-${name}`,
                 name,
@@ -75,7 +75,7 @@ for (const [repo, cfg] of Object.entries(REPOS)) {
                         .map((g) => ({ ...g, name: 'Workers' })),
                 })),
             },
-        ]
+        ])
     }
 }
 
@@ -86,7 +86,7 @@ export function register(bench: Bench) {
             for (const env of cfg.envs) {
                 const name = tokenName(repo, env.env)
                 const want = policies(cfg, env, IDS, env.zones)
-                for (const a of plan(want, HAVE[name] ?? [], NOW, { name }))
+                for (const a of plan(want, HAVE.get(name) ?? [], NOW, { name }))
                     if (a.kind === 'ok') ok++
             }
         }

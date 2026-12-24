@@ -36,26 +36,22 @@ const fakeSha = (seed: string) => {
 }
 
 /**
- * The workflows as a Renovate-pinned repo has them: every `uses: x@vN`
- * becomes `uses: x@<sha> # vN`, the form deps-signals checks.
+ * Each workflow as a Renovate-pinned repo has it (every `uses: x@vN` becomes
+ * `uses: x@<sha> # vN`, the form deps-signals checks), before and after a
+ * Renovate bump of every action's patch version.
  */
-export const PINNED_WORKFLOWS: TextFile[] = WORKFLOWS.map((f) => ({
-    path: f.path,
-    text: f.text.replace(
-        /^([ \t]*(?:-[ \t]*)?uses:[ \t]*)([^\s@#'"]+)@(v[\w.]+)[ \t]*$/gm,
+export const WORKFLOW_BUMPS = WORKFLOWS.map((f) => {
+    const base = f.text.replace(
+        /^([ \t]*-?[ \t]*uses:[ \t]*)([^\s@#'"]+)@(v[\w.]+)[ \t]*$/gm,
         (_, head, action, tag) =>
             `${head}${action}@${fakeSha(action + tag)} # ${tag}`,
-    ),
-}))
-
-/** The same pinned workflows after a Renovate bump of every action's patch. */
-export const BUMPED_WORKFLOWS: TextFile[] = PINNED_WORKFLOWS.map((f) => ({
-    path: f.path,
-    text: f.text.replace(
+    )
+    const head = base.replace(
         /@[0-9a-f]{40} # (v[\d.]*?)(\d+)$/gm,
         (_, pre, last) => {
             const tag = `${pre}${Number(last) + 1}`
             return `@${fakeSha(tag)} # ${tag}`
         },
-    ),
-}))
+    )
+    return { path: f.path, base, head }
+})
