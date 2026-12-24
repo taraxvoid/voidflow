@@ -23,6 +23,21 @@ describe('renovate preset (default.json)', () => {
         expect(rules[idx].groupName).toBe('voidflow')
     })
 
+    test('node minors and patches skip the schedule but keep the release age', () => {
+        const rules = preset.packageRules.filter((r: any) =>
+            r.matchDatasources?.includes('node-version'),
+        )
+        expect(rules).toHaveLength(1)
+        expect(rules[0].matchUpdateTypes).toEqual(['minor', 'patch'])
+        expect(rules[0].schedule).toEqual(['at any time'])
+        expect(rules[0].minimumReleaseAge).toBeUndefined()
+        const own = preset.packageRules.find((r: any) =>
+            r.matchPackageNames?.includes('@taraxvoid/voidflow'),
+        )
+        expect(rules[0].prPriority).toBeLessThan(own.prPriority)
+        expect(rules[0].prPriority).toBeGreaterThan(0)
+    })
+
     test('never edits gh-aw compiled *.lock.yml workflows', () => {
         const rules = preset.packageRules
         const idx = rules.findIndex((r: any) =>
