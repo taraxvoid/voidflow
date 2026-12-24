@@ -403,6 +403,8 @@ async function diffHunks(path: string, content: string): Promise<string[]> {
             '--text',
             '--no-color',
             '--',
+            // A file init planned, in the repo the person chose.
+            // eslint-disable-next-line security/detect-non-literal-fs-filename
             realpathSync(path),
             '-',
         ],
