@@ -1,7 +1,8 @@
 # Agentic dev loop: spec
 
-Status: proposal. Nothing here is implemented, and nothing here is covered by
-[`STABILITY.md`](../STABILITY.md) until it ships.
+Status: proposal, except the dispatch half of section 1: rookery writes the
+records, and `voidflow detect` reads them ([docs](../docs/agentic.md)). Nothing
+here is covered by [`STABILITY.md`](../STABILITY.md) until it ships.
 
 Goal: extend the `deps-review` pattern from "judge dependency PRs" to the rest
 of a personal fleet's dev loop, and measure whether it works. The scarce
@@ -175,7 +176,8 @@ reviews from the PR (kind `review`, persona `cubic`, engine `null`).
 
 ### Report: `voidflow detect`
 
-New CLI command, same `--config` fleet map as the other fleet tools. Grouped
+New CLI command. The other tools no longer take a fleet map, so it reads its
+own list of repos (`--repo`, or `--config` with a JSON `repos` list). Grouped
 by kind, persona, engine, model and `prompt_ref`:
 
 - **Merged without rework**: `merged-unchanged` / all `pr-opened` with an

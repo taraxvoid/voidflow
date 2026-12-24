@@ -6,6 +6,7 @@
  *   voidflow apply rulesets|settings|tokens [--prune] [--rotate] [--yes]
  *   voidflow try tokens <env> -- <command...>
  *   voidflow validate
+ *   voidflow detect --repo owner/name [...]
  *   voidflow init --kind tool|site [...]
  *   voidflow version (or --version, -v)
  *
@@ -48,6 +49,10 @@ const COMMANDS: Record<
     try: {
         load: verb('try'),
         about: 'run a command with a throwaway token scoped like an env',
+    },
+    detect: {
+        load: () => import('./detect.ts'),
+        about: 'report whether agent dispatch runs turned out right',
     },
     init: {
         load: () => import('./init.ts'),
