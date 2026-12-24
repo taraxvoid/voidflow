@@ -33,6 +33,19 @@ describe('renovate preset (default.json)', () => {
         for (const r of rules.slice(idx + 1)) expect(r.enabled).toBeUndefined()
     })
 
+    test('bumps the biome.json $schema in the same PR as Biome', () => {
+        // Built-in preset: reports the $schema version as @biomejs/biome.
+        expect(preset.extends).toContain('customManagers:biomeVersions')
+        const groups = preset.packageRules.filter((r: any) =>
+            r.matchPackageNames?.includes('@biomejs/**'),
+        )
+        expect(groups).toHaveLength(1)
+        expect(groups[0].groupName).toBe('biome')
+        // Custom manager deps have no depType, so the rule must not need one.
+        expect(groups[0].matchDepTypes).toBeUndefined()
+        expect(groups[0].matchManagers).toBeUndefined()
+    })
+
     test('uses conventional chore(deps) commits', () => {
         expect(preset.semanticCommits).toBe('enabled')
         expect(preset.semanticCommitType).toBe('chore')
