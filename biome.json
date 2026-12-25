@@ -9,6 +9,7 @@
             "!!templates/**/biome.json",
             "!**/dist",
             "!**/node_modules",
+            "!.github/aw",
             "!.release-please",
             "!!jsr.json"
         ]
