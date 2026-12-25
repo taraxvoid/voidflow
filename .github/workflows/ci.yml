@@ -68,7 +68,9 @@ jobs:
       - name: Compile agentic package
         run: |
           gh extension install github/gh-aw --pin "$GH_AW_VERSION"
-          cp agentic/workflows/*.md templates/common/agent-dispatch.md .github/workflows/
+          cp agentic/workflows/*.md .github/workflows/
+          # Renamed: agent-dispatch.md there is this repo's own caller.
+          cp templates/common/agent-dispatch.md .github/workflows/agent-dispatch-template.md
           gh aw compile --strict --no-emit
         env:
           GH_TOKEN: ${{ github.token }}
@@ -78,6 +80,13 @@ jobs:
         run: uvx zizmor@1.32.0 --min-severity medium .
         env:
           GH_TOKEN: ${{ github.token }}
+
+  # This repo's own gh-aw workflow (agent-dispatch.md) must match its lock.
+  agentic-locks:
+    permissions:
+      contents: read
+    if: github.event.pull_request.draft == false
+    uses: ./.github/workflows/agentic-locks.yml
 
   unit-tests:
     name: Unit tests

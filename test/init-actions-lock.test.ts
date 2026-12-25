@@ -257,13 +257,24 @@ describe('templates', () => {
         )
     })
 
-    test('the template matches voidflow own relock-actions.yml from on: down', () => {
+    // Scoped the way init scopes it, because this repo has a gh-aw *.lock.yml:
+    // a new workflow has to be added to the lists in relock-actions.yml.
+    test('voidflow own relock-actions.yml is the template scoped to its workflows', () => {
         const own = readFileSync(
             join(ROOT, '.github/workflows/relock-actions.yml'),
             'utf8',
         )
         const body = (t: string) => t.slice(t.indexOf('\non:\n'))
-        expect(body(template('relock-actions.yml'))).toBe(body(own))
+        const { paths } = lockScope(ROOT, [], false)
+        expect(body(own)).toBe(
+            body(
+                scopeLockWorkflow(
+                    'actions-relock',
+                    template('relock-actions.yml'),
+                    paths,
+                ),
+            ),
+        )
     })
 
     test('relock never pushes to the default branch', () => {
