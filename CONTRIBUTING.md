@@ -37,6 +37,13 @@ from automation. zizmor requires a ref pin (`.github/zizmor.yml`) and Renovate
 bumps the tags; digest pinning is off in the preset because the lockfile holds
 the commits.
 
+`agent-dispatch.md` is this repo's own [agent dispatch](docs/agentic.md)
+caller; gh-aw compiles it to `agent-dispatch.lock.yml`. After changing it, run
+`gh aw compile --strict` and commit both files with `.github/aw/`. A bare
+`gh actions-lock` rewrites the SHA pins in that generated file to tags and
+`agentic-locks` then fails, so pass the hand-written workflows instead, as
+`relock-actions.yml` does. A new workflow goes in the lists there too.
+
 `verify-lockfile.yml` and `relock-actions.yml` are also the source of the
 caller templates `init --enable-actions-lock` / `--enable-actions-relock`
 write: run `just templates` after changing either.
