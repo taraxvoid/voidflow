@@ -374,7 +374,8 @@ The `preview` environment has to accept PR branches, so anyone who can push a
 branch can write a job that reads its token. Previews of the prod Worker need
 a token that can deploy to prod, so put them under a separate Worker instead:
 add an `env.preview` block to the wrangler config (Worker `<name>-preview`, no
-routes, its own `previews` block) and pass `env: preview`. Its token is then
+routes, its own `previews` block) and pass `env: preview`. Without `env` the
+action warns, and `voidflow check` reports the job. Its token is then
 scoped to that Worker only; both Workers can live in one account (see
 [Where the secret goes](../CONTRIBUTING.md#where-the-secret-goes)).
 

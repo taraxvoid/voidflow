@@ -29,7 +29,8 @@ inputs:
       Wrangler environment to create Previews under, passed as --env to both
       the deploy and the delete. Its Worker (env.<env>.name, default
       <name>-<env>) holds the Previews, and env.<env>.previews holds their
-      bindings. Empty (the default) uses the top-level, production Worker.
+      bindings. Empty (the default) uses the top-level, production Worker,
+      with a warning: the job's token can then deploy production.
     default: ''
   name:
     description: Preview name. Defaults to pr-<number> on pull_request events, else the branch name.
@@ -97,6 +98,10 @@ runs:
           [ -n "$INPUT_ENV" ] && where="the '$INPUT_ENV' environment"
           echo "::error::cloudflare-api-token is empty. Check that the job sets 'environment: ${INPUT_ENV:-<env>}' and that CLOUDFLARE_API_TOKEN exists in $where; 'voidflow apply tokens' mints the token and sets that secret." >&2
           exit 1
+        fi
+
+        if [ -z "$INPUT_ENV" ] && [ "$INPUT_DELETE" != true ]; then
+          echo "::warning title=Preview on the production Worker::env is empty, so this Preview goes under the top-level Worker and the job's token can deploy it. Add an env.preview block to the wrangler config and pass 'env: preview'. See https://github.com/taraxvoid/voidflow/blob/main/CONTRIBUTING.md#where-the-secret-goes"
         fi
 
         name="$INPUT_NAME"

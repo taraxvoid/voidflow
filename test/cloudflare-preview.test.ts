@@ -41,7 +41,13 @@ function run(script: string, env: Record<string, string>, cwd?: string) {
                 l.slice(l.indexOf('=') + 1),
             ]),
     )
-    return { code: proc.exitCode, outputs, dir, err: proc.stderr.toString() }
+    return {
+        code: proc.exitCode,
+        outputs,
+        dir,
+        out: proc.stdout.toString(),
+        err: proc.stderr.toString(),
+    }
 }
 
 const resolve = (env: Record<string, string>) =>
@@ -65,6 +71,18 @@ describe('cloudflare-preview resolve step', () => {
             name: 'pr-42',
             cmd: 'preview --name pr-42 --json',
         })
+    })
+
+    test('warns when the Preview goes under the production Worker', () => {
+        const warning = 'Preview on the production Worker'
+        const pr = { PR_NUMBER: '1' }
+        expect(resolve(pr).out).toContain(warning)
+        const quiet: Record<string, string>[] = [
+            { INPUT_ENV: 'preview' },
+            { INPUT_DELETE: 'true' },
+        ]
+        for (const env of quiet)
+            expect(resolve({ ...pr, ...env }).out).not.toContain(warning)
     })
 
     test('falls back to a hostname-safe branch name outside pull requests', () => {
