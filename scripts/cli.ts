@@ -8,6 +8,7 @@
  *   voidflow validate
  *   voidflow detect --repo owner/name [...]
  *   voidflow init --kind tool|site [...]
+ *   voidflow add <file>... [...]
  *   voidflow version (or --version, -v)
  *
  * The verbs are scripts/verbs.ts; each lists its flags with --help.
@@ -56,7 +57,11 @@ const COMMANDS: Record<
     },
     init: {
         load: () => import('./init.ts'),
-        about: 'write starter files and apply repo settings',
+        about: 'set up a whole repo: starter files and repo settings',
+    },
+    add: {
+        load: () => import('./add.ts'),
+        about: 'write single starter files, e.g. SECURITY.md',
     },
     version: {
         load: async () => ({

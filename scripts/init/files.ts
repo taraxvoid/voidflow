@@ -336,6 +336,8 @@ type Selection = {
     enableActionsLock?: boolean
     enableActionsRelock?: boolean
     enableAubeRelock?: boolean
+    /** `voidflow add` is writing: the marker names it instead of `init`. */
+    viaAdd?: boolean
     /** Workflows the lockfile workflows are limited to; null or unset runs on the whole directory. */
     lockPaths?: string[] | null
     /** What merging settings changes in an existing voidflow.config.ts; unset when nothing. */
@@ -373,6 +375,15 @@ export function selectedItems(sel: Selection): FileItem[] {
                 return true
         }
     })
+}
+
+/** Whether the item's content depends on the kind, or only one kind has it. */
+export function differsByKind(item: FileItem): boolean {
+    return (
+        item.kinds.length === 1 ||
+        item.name === 'config' ||
+        item.templates.some((t) => t.includes('{kind}'))
+    )
 }
 
 /** Names of the file items that apply to `kind`. */
@@ -586,10 +597,18 @@ function altPresent(path: string): boolean {
 export function planFiles(
     dir: string,
     sel: Selection,
-    ctx: RenderCtx,
+    runCtx: RenderCtx,
 ): FileAction[] {
     const actions: FileAction[] = []
     for (const item of selectedItems(sel)) {
+        const ctx: RenderCtx = sel.viaAdd
+            ? {
+                  ...runCtx,
+                  addArgs: differsByKind(item)
+                      ? `${item.name} --kind ${runCtx.kind}`
+                      : item.name,
+              }
+            : runCtx
         const path = join(dir, item.target)
         const alt = item.altTargets?.find((t) => altPresent(join(dir, t)))
         if (alt && !existsSync(path)) {
@@ -702,7 +721,7 @@ export function planFiles(
               : 'conflict'
         actions.push({ ...base, status, content })
     }
-    const bump = planArbitrePin(dir, actions, ctx)
+    const bump = planArbitrePin(dir, actions, runCtx)
     if (bump) actions.push(bump)
     return actions
 }

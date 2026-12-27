@@ -34,9 +34,9 @@ canary `-next.N` versions, which may change or break between canaries.
 ### Experimental
 
 The `voidflow` CLI is published but outside this policy: its commands
-(`plan`, `check`, `apply`, `try`, `validate`, `detect`, `init`), how it finds the per-repo
-`voidflow.config.ts`, the file's shape, and the starter files `init`
-writes, and the `./cloudflare`, `./config` and `./rulesets` exports
+(`plan`, `check`, `apply`, `try`, `validate`, `detect`, `init`, `add`), how it finds the per-repo
+`voidflow.config.ts`, the file's shape, and the starter files `init` and `add`
+write, and the `./cloudflare`, `./config` and `./rulesets` exports
 that type their configs. The
 `init --enable-agentic` opt-in is the least settled of these. They're new and
 still settling, so their commands, flags and config shapes may change in any

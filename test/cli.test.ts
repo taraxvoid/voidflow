@@ -76,7 +76,7 @@ describe.each(RUNTIMES)('voidflow bin: %s', (_, cli) => {
     test('without a command, prints usage and exits 2', async () => {
         const r = await voidflow([])
         expect(r.code).toBe(2)
-        for (const c of ['plan', 'check', 'apply', 'try', 'init'])
+        for (const c of ['plan', 'check', 'apply', 'try', 'init', 'add'])
             expect(r.out).toContain(`  ${c} `)
         expect(r.out).not.toContain('cf-tokens')
     })
@@ -154,6 +154,19 @@ describe.each(RUNTIMES)('voidflow bin: %s', (_, cli) => {
         expect(r.code).toBe(0)
         expect(r.out).toContain('usage: voidflow init')
         expect(r.out).toContain('--preset')
+    })
+
+    test('add writes one file, from the shipped templates', async () => {
+        const dir = mkdtempSync(join(tmpdir(), 'voidflow-cli-'))
+        roots.push(dir)
+        Bun.spawnSync(['git', 'init', '-q', dir])
+        const r = await voidflow(['add', 'security', '--repo', 'o/r'], dir)
+        expect(r.err).toBe('')
+        expect(r.code).toBe(0)
+        expect(readFileSync(join(dir, 'SECURITY.md'), 'utf8')).toContain(
+            'o/r/security/advisories/new',
+        )
+        expect((await voidflow(['add', '--help'])).out).toContain('SECURITY.md')
     })
 
     test('init plans by default, from the shipped templates', async () => {

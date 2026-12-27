@@ -23,6 +23,8 @@ export type RenderCtx = {
     owner?: string | null
     /** voidflow.config.ts's default export; unset renders `{ kind }`. */
     config?: Record<string, unknown>
+    /** Set by `voidflow add`: its arguments for this file, for the marker. */
+    addArgs?: string
     /** The wrangler command the deploy job runs; `deploy` when unset. */
     deployCommand?: string
 }
@@ -64,7 +66,9 @@ function fill(template: string, ctx: RenderCtx): string {
 function markerLines(ctx: RenderCtx): [string, string] {
     return [
         `Written by voidflow v${ctx.version}: https://www.npmjs.com/package/@taraxvoid/voidflow`,
-        `Set up a repo the same way: npx @taraxvoid/voidflow init --kind ${ctx.kind} --apply`,
+        ctx.addArgs === undefined
+            ? `Set up a repo the same way: npx @taraxvoid/voidflow init --kind ${ctx.kind} --apply`
+            : `Add this file the same way: npx @taraxvoid/voidflow add ${ctx.addArgs}`,
     ]
 }
 
@@ -121,11 +125,18 @@ export function lockPins(text: string): string {
 }
 
 const MARKER_VERSION = /Written by voidflow v\S+: /g
+const MARKER_COMMAND =
+    /(?:Set up a repo|Add this file) the same way: npx @taraxvoid\/voidflow [^\r\n"]*/g
 
-/** True when `a` and `b` differ at most in the version inside the marker line. */
+/**
+ * True when `a` and `b` differ at most in the marker: the version, and whether
+ * `init` or `add` wrote the file.
+ */
 export function sameIgnoringMarkerVersion(a: string, b: string): boolean {
     const norm = (s: string) =>
-        s.replace(MARKER_VERSION, 'Written by voidflow v0: ')
+        s
+            .replace(MARKER_VERSION, 'Written by voidflow v0: ')
+            .replace(MARKER_COMMAND, 'the same way')
     return norm(a) === norm(b)
 }
 

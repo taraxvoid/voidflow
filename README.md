@@ -68,7 +68,7 @@ your files, then with `--apply --force` to overwrite them.
 | `--skip <names>` | leave out files or settings, like `--skip ci,codeql` |
 | `--only <names>` | do just these; not with `--skip` |
 | `--repo owner/name` | target repo (default: the `origin` remote) |
-| `--enable-pvr` | private vulnerability reporting and a `SECURITY.md` |
+| `--enable-pvr` | also private vulnerability reporting and a `SECURITY.md` |
 | `--enable-actions-lock` | lock workflow actions with `actions.lock` |
 | `--enable-agentic` | rookery's agent dispatch and label sync, plus [deps-review](docs/agentic.md#deps-review) (deprecated); experimental |
 | `-f`, `--force` | with `--apply`, overwrite files that differ |
@@ -77,6 +77,12 @@ All flags, files and exit codes: [docs/init.md](docs/init.md). `init` is
 [experimental](STABILITY.md#experimental): flags may change in a minor.
 
 ## Use one piece
+
+One starter file, without the rest of the setup ([docs/add.md](docs/add.md)):
+
+```sh
+npx @taraxvoid/voidflow add security   # SECURITY.md
+```
 
 CI only:
 
@@ -131,6 +137,7 @@ parts.
 ## Docs
 
 - [Init](docs/init.md): flags, files, settings, deploy setup, [canaries](docs/init.md#trying-a-canary-release)
+- [Add](docs/add.md): one starter file at a time
 - [Workflows](docs/workflows.md): reusable CI, release, code scanning, deploy and preview
 - [Tools](docs/tools.md): npm package, Renovate preset, git hooks
 - [Config](docs/config.md): `voidflow.config.ts`, drift checks, rulesets and tokens as code
