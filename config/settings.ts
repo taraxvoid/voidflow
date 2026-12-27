@@ -36,6 +36,9 @@ const GROUP_OF = {
 
 export type SettingName = keyof typeof GROUP_OF
 
+/** What `enable` takes: a group turns on all of its settings. */
+export type EnableName = SettingsGroup | SettingName
+
 /** Every setting, in apply order, and its group. */
 export const SETTING_GROUPS: Readonly<
     Record<string, 'baseline' | SettingsGroup>
@@ -65,33 +68,41 @@ type StatedSettings = { [N in Offable]?: boolean } & {
 }
 
 /**
- * The `settings` section: opt-in groups to check, settings to leave alone, and
- * single settings stated on or off.
+ * The `settings` section: what must be on, what must be off, and what to leave
+ * alone. The per-setting keys are the older spelling of `enable`/`disable`.
  */
 export type SettingsConfig = StatedSettings & {
-    /** Opt-in groups, by their `voidflow init --enable-*` names. */
-    enable?: SettingsGroup[]
+    /** Settings that must be on, by name, or by a group's name for all of it. */
+    enable?: EnableName[]
     /** Setting names to leave out (see docs/config.md for the list). */
     skip?: string[]
     /**
      * Settings that must be off: checked, and turned off by `apply`. Only
-     * DISABLEABLE ones, and not in an enabled group.
+     * DISABLEABLE ones. Wins over a group in `enable`.
      */
     disable?: string[]
 }
 
-/** The settings a config states on (`true`) and off (`false` or `disable`). */
+/**
+ * The single settings a config states on (`enable` or `true`) and off
+ * (`disable` or `false`); off wins over a group that `enable` names.
+ */
 export function statedSettings(cfg: SettingsConfig | undefined): {
     on: Set<string>
     off: Set<string>
 } {
-    const on = new Set<string>()
+    const on = new Set<string>(
+        cfg?.enable?.filter(
+            (n) => Object.hasOwn(SETTING_GROUPS, n) && !cfg.skip?.includes(n),
+        ),
+    )
     const off = new Set(cfg?.disable)
     for (const [name, value] of Object.entries(cfg ?? {})) {
         if (!Object.hasOwn(SETTING_GROUPS, name)) continue
         if (value === true) on.add(name)
         else if (value === false) off.add(name)
     }
+    for (const name of off) on.delete(name)
     return { on, off }
 }
 
@@ -100,12 +111,12 @@ const IMPLIES: Partial<Record<SettingsGroup, SettingsGroup[]>> = {
     'actions-relock': ['actions-lock'],
 }
 
-/** The enabled groups, implied ones included. */
+/** The groups `enable` names, implied ones included; setting names are left out. */
 export function enabledGroups(
-    enable: readonly SettingsGroup[] = [],
+    enable: readonly string[] = [],
 ): Set<SettingsGroup> {
     const out = new Set<SettingsGroup>()
-    for (const g of enable) {
+    for (const g of enable.filter(isGroup)) {
         out.add(g)
         for (const i of IMPLIES[g] ?? []) out.add(i)
     }
@@ -142,14 +153,14 @@ export function settingsProblems(x: unknown): string[] {
     const skip = list('skip')
     const seen = new Set<unknown>()
     for (const g of enable ?? []) {
-        if (!isGroup(g))
+        if (!isGroup(g) && !Object.hasOwn(SETTING_GROUPS, g as string))
             errs.push(
-                `settings.enable: unknown group ${JSON.stringify(g)} (${GROUPS.join(', ')})`,
+                `settings.enable: unknown name ${JSON.stringify(g)} (${[...new Set([...GROUPS, ...Object.keys(SETTING_GROUPS)])].join(', ')})`,
             )
         else if (seen.has(g)) errs.push(`settings.enable: ${g} is listed twice`)
         seen.add(g)
     }
-    const on = enabledGroups((enable ?? []).filter(isGroup))
+    const on = enabledGroups((enable ?? []) as string[])
     const skipped = new Set<unknown>()
     for (const name of skip ?? []) {
         const group = SETTING_GROUPS[name as string]
@@ -157,6 +168,11 @@ export function settingsProblems(x: unknown): string[] {
             errs.push(`settings.skip: unknown setting ${JSON.stringify(name)}`)
         else if (skipped.has(name))
             errs.push(`settings.skip: ${name} is listed twice`)
+        // `enable: ['pvr'], skip: ['pvr']` is the group's files without its setting.
+        else if (seen.has(name) && !isGroup(name))
+            errs.push(
+                `settings.skip: ${String(name)} is also in settings.enable; list it in one`,
+            )
         else if (group !== 'baseline' && enable !== null && !on.has(group))
             errs.push(
                 `settings.skip: ${name} is in ${group}, which settings.enable does not list`,
@@ -166,7 +182,6 @@ export function settingsProblems(x: unknown): string[] {
     const disabled = new Set<string>()
     // list() has checked these are strings (or returned null).
     for (const name of (list('disable') ?? []) as string[]) {
-        const group = SETTING_GROUPS[name]
         if (!Object.hasOwn(SETTING_GROUPS, name))
             errs.push(
                 `settings.disable: unknown setting ${JSON.stringify(name)}`,
@@ -181,9 +196,9 @@ export function settingsProblems(x: unknown): string[] {
             errs.push(
                 `settings.disable: ${name} is also in settings.skip; list it in one`,
             )
-        else if (group !== 'baseline' && on.has(group))
+        else if (seen.has(name))
             errs.push(
-                `settings.disable: ${name} is in ${group}, which settings.enable turns on`,
+                `settings.disable: ${name} is also in settings.enable; list it in one`,
             )
         disabled.add(name)
     }
@@ -201,6 +216,11 @@ export function settingsProblems(x: unknown): string[] {
         else if (disabled.has(name))
             errs.push(
                 `settings.${name}: also in settings.disable; list it in one`,
+            )
+        // `enable: ['pvr'], pvr: false` predates setting names in `enable`.
+        else if (!value && seen.has(name) && !isGroup(name))
+            errs.push(
+                `settings.${name}: false, but settings.enable lists it; state it in one`,
             )
     }
     return errs

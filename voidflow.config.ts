@@ -17,6 +17,6 @@ export default {
     // Every opt-in setting stated, not left to voidflow's defaults.
     settings: {
         enable: ['pvr', 'agentic', 'actions-relock'],
-        'ai-scan': false,
+        disable: ['ai-scan'],
     },
 } satisfies VoidflowConfig

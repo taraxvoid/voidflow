@@ -9,6 +9,7 @@ import {
     toFleet,
     toTokenRepos,
 } from '../config/index.ts'
+import { statedSettings } from '../config/settings.ts'
 import { type Ruleset, site, tool } from '../rulesets/index.ts'
 
 const ACCT = '0123456789abcdef0123456789abcdef'
@@ -88,7 +89,7 @@ describe('checkVoidflowConfig', () => {
             'settings.skip: not a list of strings',
         )
         expect(p({ enable: ['agentik'] })).toContain(
-            'settings.enable: unknown group "agentik"',
+            'settings.enable: unknown name "agentik"',
         )
         expect(p({ enable: ['pvr', 'pvr'] })).toContain(
             'settings.enable: pvr is listed twice',
@@ -104,7 +105,7 @@ describe('checkVoidflowConfig', () => {
         )
     })
 
-    test('settings.disable takes only disableable settings outside enabled groups', () => {
+    test('settings.disable takes only disableable settings, and carves them out of groups', () => {
         const p = (settings: unknown) => problems({ kind: 'tool', settings })
         expect(() =>
             checkVoidflowConfig({
@@ -125,9 +126,12 @@ describe('checkVoidflowConfig', () => {
             expect(p({ disable: [name] })).toContain(
                 `settings.disable: ${name} cannot be disabled`,
             )
-        expect(p({ enable: ['agentic'], disable: ['auto-merge'] })).toContain(
-            'settings.disable: auto-merge is in agentic, which settings.enable turns on',
-        )
+        expect(() =>
+            checkVoidflowConfig({
+                kind: 'tool',
+                settings: { enable: ['agentic'], disable: ['auto-merge'] },
+            }),
+        ).not.toThrow()
         expect(
             p({
                 enable: ['agentic'],
@@ -136,6 +140,32 @@ describe('checkVoidflowConfig', () => {
             }),
         ).toContain(
             'settings.disable: auto-merge is also in settings.skip; list it in one',
+        )
+    })
+
+    test('settings.enable takes setting names as well as groups', () => {
+        const p = (settings: unknown) => problems({ kind: 'tool', settings })
+        const settings = {
+            enable: ['auto-merge', 'aube-relock'],
+            disable: ['update-branch', 'delete-branch-on-merge'],
+        }
+        const cfg = checkVoidflowConfig({ kind: 'site', settings })
+        expect([...statedSettings(cfg.settings).on]).toEqual(['auto-merge'])
+        expect([...enabledGroups(cfg.settings?.enable)]).toEqual([
+            'aube-relock',
+        ])
+        const skipped = { enable: ['pvr'], skip: ['pvr'] }
+        const kept = checkVoidflowConfig({ kind: 'tool', settings: skipped })
+        expect([...statedSettings(kept.settings).on]).toEqual([])
+        for (const name of ['auto-merge', 'pvr'])
+            expect(p({ enable: [name], disable: [name] })).toContain(
+                `settings.disable: ${name} is also in settings.enable; list it in one`,
+            )
+        expect(p({ enable: ['codeql'], skip: ['codeql'] })).toContain(
+            'settings.skip: codeql is also in settings.enable; list it in one',
+        )
+        expect(p({ enable: ['auto-merge'], 'auto-merge': false })).toContain(
+            'settings.auto-merge: false, but settings.enable lists it',
         )
     })
 

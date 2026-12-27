@@ -4,11 +4,13 @@
  * and the file can record them for `voidflow check`.
  */
 import {
+    type EnableName,
     enabledGroups,
     GROUPS,
     SETTING_GROUPS,
     type SettingsConfig,
     type SettingsGroup,
+    statedSettings,
 } from '../../config/settings.ts'
 
 export type MergedSettings = {
@@ -21,19 +23,24 @@ export type MergedSettings = {
 /**
  * The file's settings plus the flags': `flags` are the groups the run's
  * `--enable-*` flags name, `skip` its `--skip` names (file names are ignored).
- * Lists come out in GROUPS and table order; a skip whose group is not
- * enabled is dropped, since the file would not validate with it.
+ * Lists come out in GROUPS and table order, single settings in `enable` after
+ * the groups; a skip whose group is not enabled is dropped, since the file
+ * would not validate with it.
  */
 export function mergeSettings(
     file: SettingsConfig | undefined,
     flags: readonly SettingsGroup[],
     skip: readonly string[],
 ): MergedSettings {
-    const fileEnable = new Set(file?.enable ?? [])
+    const fileEnable = new Set<EnableName>(file?.enable ?? [])
     const flagEnable = new Set(flags)
     // Recording actions-lock beside actions-relock says nothing new.
     if (flagEnable.has('actions-relock')) flagEnable.delete('actions-lock')
-    const enable = GROUPS.filter((g) => fileEnable.has(g) || flagEnable.has(g))
+    const groups = GROUPS.filter((g) => fileEnable.has(g) || flagEnable.has(g))
+    const singles = [...fileEnable].filter(
+        (n) => !(GROUPS as readonly string[]).includes(n),
+    )
+    const enable: EnableName[] = [...groups, ...singles]
     const on = enabledGroups(enable)
     const fileSkip = new Set(file?.skip ?? [])
     const flagSkip = new Set(
@@ -47,13 +54,14 @@ export function mergeSettings(
         ),
     )
     const skips = Object.keys(SETTING_GROUPS).filter((n) => {
-        if (Object.hasOwn(stated, n)) return false
+        if (Object.hasOwn(stated, n) || (singles as string[]).includes(n))
+            return false
         if (!fileSkip.has(n) && !flagSkip.has(n)) return false
         const g = SETTING_GROUPS[n]
         return g === 'baseline' || on.has(g)
     })
-    // Kept as the file has them; init refuses flags that would turn on a
-    // disabled setting's group (disableConflicts) before merging.
+    // Kept as the file has them; init refuses a flag that names a disabled
+    // setting (disableConflicts) before merging.
     const disables = [...(file?.disable ?? [])]
     const added = [
         ...enable
@@ -82,24 +90,16 @@ export function mergeSettings(
 }
 
 /**
- * The file's off settings that `flags` would turn on: init stops rather than
- * contradict them. A `false` key overrides its group, so it conflicts only
- * with the flag named after it (`pvr`, `ai-scan`).
+ * The file's off settings that `flags` name: init stops rather than contradict
+ * them. An off setting overrides its group, so it conflicts only with the flag
+ * named after it (`pvr`, `ai-scan`).
  */
 export function disableConflicts(
     file: SettingsConfig | undefined,
     flags: readonly SettingsGroup[],
 ): string[] {
-    const on = enabledGroups(flags)
-    const listed = (file?.disable ?? []).filter((n) => {
-        if (!Object.hasOwn(SETTING_GROUPS, n)) return false
-        const g = SETTING_GROUPS[n]
-        return g !== 'baseline' && on.has(g)
-    })
-    const stated = Object.entries(file ?? {})
-        .filter(([n, v]) => v === false && (flags as string[]).includes(n))
-        .map(([n]) => n)
-    return [...listed, ...stated]
+    const { off } = statedSettings(file)
+    return flags.filter((f) => off.has(f))
 }
 
 /** The config with `settings` replaced, key order kept, `settings` last when new. */
