@@ -43,7 +43,7 @@ Every preset, flag, skip name, file and setting `init` handles, and how to try a
 
 - **Files:** `lefthook`, `mise`, `renovate`, `bunfig`, `gitleaks`, `biome`, `gitignore`,
   `ci`, `codeowners`, `config`, `drift`, `zizmor`, `arbitre`, `tsconfig` (tool), `playwright`,
-  `fnox` and `unlighthouse` (site), `package`, `security` (with `--enable-pvr`), `agentic`,
+  `smoke`, `fnox` and `unlighthouse` (site), `package`, `security` (with `--enable-pvr`), `agentic`,
   `sync-labels`, `agent-dispatch`, `pr-template` and `agent-task` (with
   `--enable-agentic`),
   `actions-lock` and `actions-relock` (with
@@ -81,14 +81,19 @@ hook and CI's workflow lint agree; `--only zizmor` writes it too), `.github/CODE
 [per-repo config](config.md), holding only `kind`),
 `.github/workflows/voidflow-drift.yml` (the [drift check](config.md#reviewing-and-applying-a-change)
 on `main`), and `tsconfig.json`
-(tool) or `playwright.config.js` and `unlighthouse.config.ts` (site).
+(tool) or `playwright.config.js`, `test/e2e/smoke.spec.ts` and
+`unlighthouse.config.ts` (site). The smoke test only checks that the home page
+loads, so CI has a test to run; it is yours to edit, and a repo that already
+has a Playwright config doesn't get one.
 `.gitignore` and `package.json` are merged: missing lines, scripts and
-devDependencies are added and the rest kept. `voidflow.config.ts` and
+devDependencies are added and the rest kept. An Astro site with no `check`
+script gets `astro check`, since CI skips the typecheck without one. `voidflow.config.ts` and
 `.gitleaks.toml` belong to the repo: an existing one is kept as it is unless
 `--force` (bar the settings insert above), and carries no version comment.
 
 If any other file exists with different content, or `package.json` has a
-script with a different value, `init` lists them, writes no files and exits 1;
+script with a different value (your own `format`, `test` and, on a site,
+`check` are kept), `init` lists them, writes no files and exits 1;
 `--force` overwrites. Each written file starts with a comment naming the
 voidflow version that wrote it (`renovate.json` carries it in `description`).
 There's no `dependabot.yml`: Renovate does version updates.

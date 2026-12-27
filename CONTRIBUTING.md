@@ -18,7 +18,9 @@ bun install    # prepare script runs `lefthook install`
   - `just lint-shell`: shellcheck on `run:` steps in composite actions
     (`scripts/shellcheck-actions.ts`)
 - `just check`: typecheck with tsc (`bun run check`)
-- `just test`: unit tests (`bun run test`)
+- `just test`: unit tests (`bun run test`). CI also runs
+  `test/init-first-run.test.ts`, which scaffolds a site and a tool and runs
+  every script their CI would; locally that is `just first-run`
 - `just security`: zizmor (online, as in CI); `just security-offline` is the pre-push variant
 
 `just format` applies Biome's fixes. The TypeScript steps are package.json

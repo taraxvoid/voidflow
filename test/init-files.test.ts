@@ -376,6 +376,53 @@ describe('planFiles', () => {
         expect(pkg.devDependencies['@biomejs/biome']).toBe('1.0.0')
         expect(pkg.devDependencies.typescript).toBeDefined()
     })
+    test("package merge keeps the repo's own format and test scripts", () => {
+        writeFileSync(
+            join(dir, 'package.json'),
+            '{"scripts":{"format":"prettier -w .","test":"vitest run"}}',
+        )
+        const find = (force: boolean) =>
+            planFiles(dir, sel('tool', { force }), ctx).find(
+                (a) => a.name === 'package',
+            )
+        for (const force of [false, true]) {
+            const a = find(force)
+            expect(a?.status).toBe('merge')
+            const { scripts } = JSON.parse(a?.content ?? '')
+            expect(scripts.format).toBe('prettier -w .')
+            expect(scripts.test).toBe('vitest run')
+        }
+    })
+    test('an Astro site without a check script gets astro check', () => {
+        const merged = (pkg: Record<string, unknown>) => {
+            writeFileSync(join(dir, 'package.json'), JSON.stringify(pkg))
+            const a = planFiles(dir, sel('site'), {
+                ...ctx,
+                kind: 'site',
+            }).find((x) => x.name === 'package')
+            expect(a?.status).toBe('merge')
+            return JSON.parse(a?.content ?? '')
+        }
+        const dependencies = { astro: '^7.0.0' }
+        const added = merged({ dependencies })
+        expect(added.scripts.check).toBe('astro check')
+        expect(added.devDependencies['@astrojs/check']).toBeDefined()
+
+        const own = merged({ dependencies, scripts: { check: 'tsc' } })
+        expect(own.scripts.check).toBe('tsc')
+        expect(own.devDependencies['@astrojs/check']).toBeUndefined()
+
+        expect(merged({ name: 'x' }).scripts.check).toBeUndefined()
+    })
+    test('the smoke test is only for a site without a Playwright config', () => {
+        const smoke = () =>
+            planFiles(dir, sel('site'), { ...ctx, kind: 'site' }).find(
+                (x) => x.name === 'smoke',
+            )
+        expect(smoke()?.status).toBe('create')
+        writeFileSync(join(dir, 'playwright.config.ts'), '')
+        expect(smoke()?.status).toBe('unchanged')
+    })
     test('package merge keeps 2-space indent and trailing newline', () => {
         writeFileSync(join(dir, 'package.json'), '{\n  "name": "x"\n}\n')
         const find = () =>

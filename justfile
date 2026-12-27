@@ -34,6 +34,10 @@ check:
 test:
     bun run test
 
+# Scaffold a site and a tool with init and run every script their CI runs (needs network and Playwright's Chromium)
+first-run:
+    FIRST_RUN=1 bun test test/init-first-run.test.ts
+
 # Scan the git history for secrets
 gitleaks:
     gitleaks detect --source . --redact -v --no-banner
