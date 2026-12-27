@@ -88,13 +88,14 @@ export function bindsD1(wrangler: Record<string, unknown> | null): boolean {
 }
 
 /**
- * `text`, a JSONC wrangler config, with each `database_id` set at its binding
- * `path`, as wrangler writes provisioned ids back. Comments and layout stay;
- * the indent follows the file's own.
+ * `text`, a JSONC wrangler config, with each `value` set at its `path`, as
+ * wrangler writes provisioned ids back. A last segment of -1 appends to the
+ * list, creating it if needed. Comments and layout stay; the indent follows
+ * the file's own.
  */
-export function pinD1Ids(
+export function patchWranglerConfig(
     text: string,
-    pins: Array<{ path: Array<string | number>; id: string }>,
+    edits: Array<{ path: Array<string | number>; value: unknown }>,
 ): string {
     const indent = /\n([ \t]+)\S/.exec(text)?.[1] ?? '    '
     const options = {
@@ -105,10 +106,7 @@ export function pinD1Ids(
         },
     }
     let out = text
-    for (const { path, id } of pins)
-        out = applyEdits(
-            out,
-            modify(out, [...path, 'database_id'], id, options),
-        )
+    for (const { path, value } of edits)
+        out = applyEdits(out, modify(out, path, value, options))
     return out
 }

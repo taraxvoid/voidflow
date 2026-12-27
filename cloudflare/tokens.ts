@@ -308,7 +308,42 @@ function unpinned(
 }
 
 /** A KV binding with no `id`; `preview` when it sits in a `previews` block. */
-export type UnpinnedKV = { binding: string; preview: boolean }
+export type UnpinnedKV = {
+    binding: string
+    preview: boolean
+    /** Where the binding sits in the wrangler config, for writing the id. */
+    path: Array<string | number>
+}
+
+/** The KV binding Astro's Cloudflare adapter adds when the config has none. */
+export const ASTRO_SESSION = 'SESSION'
+
+/**
+ * Where an env's block would list Astro's SESSION binding, when the source
+ * config does not declare it; undefined when it does.
+ */
+export function undeclaredSession(
+    config: unknown,
+    env: string,
+    wranglerEnv?: string,
+): Array<string | number> | undefined {
+    const { top, block, sub } = wranglerBlock(config, env, wranglerEnv)
+    const list: unknown = (sub ?? top).kv_namespaces
+    if (
+        Array.isArray(list) &&
+        list.some((b) => (b as UnpinnedKV | null)?.binding === ASTRO_SESSION)
+    )
+        return undefined
+    return [...(block === undefined ? [] : ['env', block]), 'kv_namespaces']
+}
+
+/** What the plan says about a live SESSION binding the config lacks. */
+export const undeclaredSessionMessage = (
+    env: EnvConfig,
+    file: string,
+    id: string,
+) =>
+    `${env.env}: the live Worker binds KV ${ASTRO_SESSION}, which ${file} does not declare (Astro's adapter adds it at build time); deploys inherit its namespace. Declare { "binding": "${ASTRO_SESSION}", "id": "${id}" } in kv_namespaces to keep it if the Worker is recreated`
 
 /**
  * The KV bindings an env deploys without an `id`. As with D1, wrangler then
@@ -331,6 +366,7 @@ export function unpinnedKV(
         (b) => b?.kv_namespaces,
     ).map(({ binding, path }) => ({
         binding,
+        path,
         preview: path.includes('previews'),
     }))
 }

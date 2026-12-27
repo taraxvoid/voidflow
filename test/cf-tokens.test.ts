@@ -37,7 +37,7 @@ import {
     zoneOf,
 } from '../cloudflare/tokens.ts'
 import { toTokenRepos } from '../config/index.ts'
-import { pinD1Ids } from '../scripts/lib/wrangler-config.ts'
+import { patchWranglerConfig } from '../scripts/lib/wrangler-config.ts'
 import {
     adminCredential,
     READ_TOKEN_VAR,
@@ -627,7 +627,7 @@ describe('unpinned D1 bindings', () => {
         ).toContain('or database_name')
     })
 
-    test('pinD1Ids writes the id and keeps comments and indent', () => {
+    test('patchWranglerConfig writes the id and keeps comments and indent', () => {
         const text = `{
     // the prod database
     "d1_databases": [
@@ -638,7 +638,9 @@ describe('unpinned D1 bindings', () => {
     ]
 }
 `
-        const out = pinD1Ids(text, [{ path: ['d1_databases', 0], id: 'abc' }])
+        const out = patchWranglerConfig(text, [
+            { path: ['d1_databases', 0, 'database_id'], value: 'abc' },
+        ])
         expect(out).toContain('// the prod database')
         expect(out).toContain(
             '"database_name": "site",\n            "database_id": "abc"\n',
@@ -1352,6 +1354,83 @@ describe('tier 3: scheduled reconciliation, read-only token in CI', () => {
         expect(parsed.d1_databases[1].database_id).toBe('db-uuid')
         expect(parsed.d1_databases[0].database_id).toBe('oid')
         expect(r.calls.every((c) => c.method === 'GET')).toBe(true)
+    })
+
+    const applyIn = (dir: string) => (cfg: any) => ({
+        ...ctxFor(cfg, { CF_TOKEN_ADMIN: 'admin' }),
+        verb: 'apply',
+        file: path.join(dir, 'voidflow.config.ts'),
+    })
+    const applyGh = {
+        'secret list': `CLOUDFLARE_API_TOKEN ${new Date().toISOString()}`,
+        'variable get': '',
+        'variable set': '',
+    }
+
+    test('apply writes live KV ids and adds an undeclared SESSION', async () => {
+        const live = [
+            { type: 'kv_namespace', name: 'CACHE', namespace_id: 'ns1' },
+            { type: 'kv_namespace', name: 'SESSION', namespace_id: 'ns2' },
+            { type: 'kv_namespace', name: 'OLD', namespace_id: 'ns3' },
+        ]
+        const kv = [{ binding: 'CACHE' }]
+        const source = {
+            name: 'site',
+            kv_namespaces: kv,
+            previews: { kv_namespaces: kv },
+        }
+        const dir = tmp('voidflow-kv-pin-')
+        const file = path.join(dir, 'wrangler.jsonc')
+        fs.writeFileSync(
+            file,
+            `// keep me\n${JSON.stringify(source, null, 4)}\n`,
+        )
+        const r = await runUnpinned(
+            {},
+            applyIn(dir),
+            { ...applyGh, ...kvConfig(source) },
+            live,
+        )
+        expect(r.out).toContain('wrote 2 KV id(s) to wrangler.jsonc')
+        const text = fs.readFileSync(file, 'utf8')
+        expect(text).toContain('// keep me')
+        // Previews never get the live namespace, and OLD stays undeclared.
+        expect(Bun.JSONC.parse(text)).toEqual({
+            name: 'site',
+            kv_namespaces: [
+                { binding: 'CACHE', id: 'ns1' },
+                { binding: 'SESSION', id: 'ns2' },
+            ],
+            previews: { kv_namespaces: kv },
+        })
+        expect(r.calls.every((c) => c.method === 'GET')).toBe(true)
+    })
+
+    test('apply creates the kv_namespaces list for SESSION', async () => {
+        const dir = tmp('voidflow-kv-session-')
+        const file = path.join(dir, 'wrangler.jsonc')
+        fs.writeFileSync(file, '{\n    "name": "site"\n}\n')
+        await runUnpinned({}, applyIn(dir), { ...applyGh, ...kvConfig({}) }, [
+            { type: 'kv_namespace', name: 'SESSION', namespace_id: 'ns2' },
+        ])
+        expect(Bun.JSONC.parse(fs.readFileSync(file, 'utf8'))).toEqual({
+            name: 'site',
+            kv_namespaces: [{ binding: 'SESSION', id: 'ns2' }],
+        })
+    })
+
+    test('an undeclared live SESSION is a note, not drift', async () => {
+        const live = [
+            { type: 'kv_namespace', name: 'SESSION', namespace_id: 'ns2' },
+        ]
+        const r = await runUnpinned({}, ciCheck, kvConfig({}), live)
+        expect(r.out).toContain('~ prod: the live Worker binds KV SESSION')
+        expect(r.code).toBe(0)
+        const pinned = kvConfig({
+            kv_namespaces: [{ binding: 'SESSION', id: 'ns2' }],
+        })
+        const q = await runUnpinned({}, ciCheck, pinned, live)
+        expect(q.out).not.toContain('SESSION')
     })
 
     test('the drift workflow passes the read-only token, and no workflow carries the admin one', () => {
