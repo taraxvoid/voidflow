@@ -715,12 +715,14 @@ export async function tokens(
     /** This checkout's copy of `file`, when `apply` can write ids into it. */
     function writableConfig(env: EnvConfig, file: string) {
         const path = localRoot && join(localRoot, file)
+        // eslint-disable-next-line security/detect-non-literal-fs-filename -- the repo's own wrangler config
         if (!path || file.endsWith('.toml') || !existsSync(path)) {
             console.log(
                 `  ${env.env}: not writing ${file} (TOML, or not in this checkout); pin the ids above by hand`,
             )
             return undefined
         }
+        // eslint-disable-next-line security/detect-non-literal-fs-filename
         const text = readFileSync(path, 'utf8')
         return { path, text, config: parseWranglerConfig(path, text) }
     }
@@ -734,6 +736,7 @@ export async function tokens(
         what: string,
     ) {
         if (edits.length === 0) return
+        // eslint-disable-next-line security/detect-non-literal-fs-filename
         writeFileSync(local.path, patchWranglerConfig(local.text, edits))
         console.log(
             `  ${env.env}: wrote ${edits.length} ${what}(s) to ${file} in this checkout; commit and merge it (the plan reads the default branch's)`,
