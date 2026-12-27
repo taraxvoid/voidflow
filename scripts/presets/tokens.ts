@@ -70,8 +70,11 @@ import {
     tokenName,
     UNMERGED_WRANGLER_HINT,
     type UnpinnedD1,
+    type UnpinnedKV,
     unpinnedD1,
     unpinnedD1Message,
+    unpinnedKV,
+    unpinnedKVMessage,
     WORKER_EDITOR,
     WORKERS_ROUTES_WRITE,
     WORKERS_SCRIPTS_WRITE,
@@ -643,8 +646,10 @@ export async function tokens(
                 : env.wranglerEnv
         let source = 'worker and zones from the config'
         let unpinned: UnpinnedD1[] = []
+        let unpinnedKv: UnpinnedKV[] = []
         if (wrangler !== undefined) {
             unpinned = unpinnedD1(wrangler, env.env, env.wranglerEnv)
+            unpinnedKv = unpinnedKV(wrangler, env.env, env.wranglerEnv)
             source = fromLocal
                 ? `${file} in this checkout, not the default branch`
                 : `${file} on the default branch`
@@ -691,6 +696,7 @@ export async function tokens(
             ids: { scriptTag: script.tag, zoneIds },
             source,
             unpinned,
+            unpinnedKv,
             file,
         }
     }
@@ -750,6 +756,39 @@ export async function tokens(
         console.log(
             `  ${env.env}: wrote ${pins.length} database_id(s) to ${file} in this checkout; commit and merge it (the plan reads the default branch's)`,
         )
+    }
+
+    /**
+     * Report the env's KV bindings with no id. One the live Worker already
+     * binds is inherited by the next deploy, so it is a note with the id to
+     * pin; any other would fail the deploy and is a pending change.
+     */
+    async function checkUnpinnedKV(
+        acct: string,
+        env: EnvConfig,
+        file: string,
+        worker: string,
+        unpinned: UnpinnedKV[],
+    ) {
+        if (unpinned.length === 0) return
+        const { bindings = [] } = await cf<{
+            bindings?: Array<{
+                type: string
+                name: string
+                namespace_id?: string
+            }>
+        }>('GET', `/accounts/${acct}/workers/scripts/${worker}/settings`)
+        for (const u of unpinned) {
+            const id = u.preview
+                ? undefined
+                : bindings.find(
+                      (b) => b.type === 'kv_namespace' && b.name === u.binding,
+                  )?.namespace_id
+            console.log(
+                `  ${id === undefined ? '!' : '~'} ${unpinnedKVMessage(env, file, u, id)}`,
+            )
+            if (id === undefined) pending++
+        }
     }
 
     async function setSecret(repo: string, env: EnvConfig, value: string) {
@@ -893,11 +932,8 @@ export async function tokens(
     ) {
         const acct = envAccount(cfg, env)
         const name = tokenName(repo, env.env)
-        const { target, ids, source, unpinned, file } = await lookups(
-            repo,
-            acct,
-            env,
-        )
+        const { target, ids, source, unpinned, unpinnedKv, file } =
+            await lookups(repo, acct, env)
         const want = policies(cfg, env, ids, target.zones)
         const zones = target.zones.length ? target.zones.join(', ') : 'no zones'
         console.log(
@@ -916,6 +952,7 @@ export async function tokens(
                 ),
         )
         await checkUnpinnedD1(acct, env, file, unpinned)
+        await checkUnpinnedKV(acct, env, file, target.worker, unpinnedKv)
         if (env.fallback) {
             console.log(
                 `  ! ${env.env}: FALLBACK account-wide Workers Scripts Write: ${env.fallback.reason} (since ${env.fallback.since})`,
