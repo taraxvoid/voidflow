@@ -262,7 +262,8 @@ envs: [
 
 A repo that deploys without environments sets `secret: 'repo'` on one env: its
 token goes into the repository secret, which every job reads. Only one env
-per repo can do that. When every env uses environments, a plan reports a
+per repo can do that, and `voidflow check` reports it until the env also says
+why in `secretReason`. When every env uses environments, a plan reports a
 leftover repository `CLOUDFLARE_API_TOKEN` (a pre-voidflow token that jobs
 without an environment still deploy with), and `--prune` deletes it along
 with the `retire` tokens.

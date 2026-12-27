@@ -348,7 +348,8 @@ line per preset with the voidflow version, the config path, the repo, and the
 name of the credential it uses (never its value: `gh`'s for pins, rulesets
 and settings, the admin token variable for tokens).
 
-A bare `voidflow plan` or `check` runs pins, then rulesets, then settings, then tokens
+A bare `voidflow plan` or `check` looks at the workflow files for Cloudflare
+tokens (see [Workflow tokens](#workflow-tokens)), then runs pins, then rulesets, then settings, then tokens
 when the file has a `cloudflare` section and its admin token variable is set.
 Settings are skipped, with the reason, when `gh` lacks admin on the repo (or
 is missing); tokens are skipped, with the reason, otherwise. Neither skip
@@ -364,6 +365,29 @@ an error (exit 2) instead, and so does naming tokens in a file without a
 | 2 | config, usage or auth error, or a read that failed, so a check that could not finish never reads as drift |
 
 With several presets the worst code wins, 2 over 1 over 0.
+
+### Workflow tokens
+
+A bare `plan` or `check` reads the checkout's `.github/workflows` and reports,
+as drift under `check`:
+
+- a job that can run on `pull_request` or `pull_request_target` and uses
+  `CLOUDFLARE_API_TOKEN` with no `environment:`, so it reads a repository secret
+- such a job that deploys Previews under the top-level, production Worker
+  (`cloudflare-preview` without `env`, or `wrangler preview` without `--env`)
+- a workflow that uses `CLOUDFLARE_API_TOKEN` while the config has no
+  `cloudflare` section, since nothing then checks the token's scope
+- without a `cloudflare` section, a repository-wide `CLOUDFLARE_API_TOKEN`
+  secret. Listing secrets takes admin; without it the run says they were not
+  read
+- an env with `secret: 'repo'` and no `secretReason`. With a reason, jobs that
+  read the token without an environment are not reported either
+
+A job counts as running on pull requests unless its `if` rules that out by
+`github.event_name` or `github.ref`. Local reusable workflows
+(`./.github/workflows/...`) are followed; ones in other repos are not. The fix
+is the setup in
+[Where the secret goes](../CONTRIBUTING.md#where-the-secret-goes).
 
 ### Pins
 

@@ -377,6 +377,7 @@ describe('voidflow plan|check|apply|try', () => {
             `plan settings | config ${r.file} | repo o/n | credential gh auth`,
         )
         expect(r.err).toContain('tokens skipped (no cloudflare section')
+        expect(r.out).toContain('repository secrets not read')
     })
 
     test('a config that does not load exits 2 naming the file, before any gh call', async () => {

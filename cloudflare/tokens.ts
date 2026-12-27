@@ -41,6 +41,12 @@ export type EnvConfig = {
      * for repos that deploy without environments. One env per repo at most.
      */
     secret?: 'env' | 'repo'
+    /**
+     * Why `secret` is 'repo', when that is on purpose. Without it
+     * `voidflow check` reports the repository secret, and each pull request
+     * job that reads it.
+     */
+    secretReason?: string
     /** Worker script name. Default: from the wrangler config. */
     worker?: string
     /**
@@ -559,6 +565,7 @@ const ENV_FIELDS = [
     'wranglerEnv',
     'account',
     'fallback',
+    'secretReason',
 ] satisfies Array<keyof EnvConfig> as string[]
 
 /** Why an env's `d1` is refused: the field and its account-wide grant are gone. */
@@ -619,6 +626,12 @@ export function checkRepos(x: unknown): Record<string, RepoConfig> {
                     `${e}.secret`,
                     "a second 'repo' env would overwrite the first's secret",
                 )
+            if (env.secretReason !== undefined) {
+                if (!isStr(env.secretReason))
+                    bad(`${e}.secretReason`, 'not a reason')
+                else if (env.secret !== 'repo')
+                    bad(`${e}.secretReason`, "only goes with secret: 'repo'")
+            }
             for (const k of ['worker', 'wrangler', 'wranglerEnv'])
                 if (env[k] !== undefined && !isStr(env[k]))
                     bad(`${e}.${k}`, 'not a name')
