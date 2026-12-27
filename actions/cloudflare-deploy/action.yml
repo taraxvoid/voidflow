@@ -143,6 +143,18 @@ runs:
         WORKING_DIRECTORY: ${{ inputs.working-directory }}
       run: node "$GITHUB_ACTION_PATH/secrets-preflight.mjs"
 
+    # A binding with no resource id makes wrangler provision it, which a token
+    # scoped to one Worker cannot do. See bindings-preflight.mjs.
+    - name: Check for unpinned bindings
+      if: ${{ steps.stale.outputs.stale != 'true' }}
+      shell: bash
+      env:
+        CLOUDFLARE_API_TOKEN: ${{ inputs.cloudflare-api-token }}
+        CLOUDFLARE_ACCOUNT_ID: ${{ inputs.cloudflare-account-id }}
+        COMMAND: ${{ steps.resolve-command.outputs.cmd }}
+        WORKING_DIRECTORY: ${{ inputs.working-directory }}
+      run: node "$GITHUB_ACTION_PATH/bindings-preflight.mjs"
+
     - name: Deploy
       id: deploy
       if: ${{ steps.stale.outputs.stale != 'true' }}

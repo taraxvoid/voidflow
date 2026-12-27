@@ -218,7 +218,8 @@ type Block = {
     routes?: Route[]
     account_id?: string
     d1_databases?: unknown
-    previews?: { d1_databases?: unknown }
+    kv_namespaces?: unknown
+    previews?: { d1_databases?: unknown; kv_namespaces?: unknown }
 }
 
 /**
@@ -263,31 +264,102 @@ export function unpinnedD1(
     env: string,
     wranglerEnv?: string,
 ): UnpinnedD1[] {
+    return unpinned(
+        config,
+        env,
+        wranglerEnv,
+        'd1_databases',
+        'database_id',
+        (b) => b?.d1_databases,
+    ).map(({ entry, ...u }) => {
+        const { database_name } = entry
+        return typeof database_name === 'string' && database_name !== ''
+            ? { ...u, name: database_name }
+            : u
+    })
+}
+
+/**
+ * The `field` bindings (read by `list`) with no `idKey`, in an env's block and
+ * its `previews`.
+ */
+function unpinned(
+    config: unknown,
+    env: string,
+    wranglerEnv: string | undefined,
+    field: 'd1_databases' | 'kv_namespaces',
+    idKey: string,
+    list: (b: Block['previews']) => unknown,
+) {
     const { top, block, sub } = wranglerBlock(config, env, wranglerEnv)
     const base = sub ?? top
     const prefix = block === undefined ? [] : ['env', block]
-    const out: UnpinnedD1[] = []
-    const scan = (list: unknown, at: Array<string | number>) => {
-        if (!Array.isArray(list)) return
-        for (const [i, b] of list.entries()) {
-            if (typeof b !== 'object' || b === null) continue
-            const { binding, database_name, database_id } = b as Record<
-                string,
-                unknown
-            >
-            if (typeof database_id === 'string' && database_id !== '') continue
-            const u: UnpinnedD1 = {
-                binding: typeof binding === 'string' ? binding : `#${i}`,
-                path: [...at, 'd1_databases', i],
-            }
-            if (typeof database_name === 'string' && database_name !== '')
-                u.name = database_name
-            out.push(u)
-        }
-    }
-    scan(base.d1_databases, prefix)
-    scan(base.previews?.d1_databases, [...prefix, 'previews'])
-    return out
+    const scan = (found: unknown, at: Array<string | number>) =>
+        (Array.isArray(found) ? found : []).flatMap((entry, i) => {
+            if (typeof entry !== 'object' || entry === null) return []
+            const { binding, [idKey]: id } = entry as Record<string, unknown>
+            if (typeof id === 'string' && id !== '') return []
+            return [
+                {
+                    binding: typeof binding === 'string' ? binding : `#${i}`,
+                    path: [...at, field, i],
+                    entry: entry as Record<string, unknown>,
+                },
+            ]
+        })
+    return [
+        ...scan(list(base), prefix),
+        ...scan(list(base.previews), [...prefix, 'previews']),
+    ]
+}
+
+/** A KV binding with no `id`; `preview` when it sits in a `previews` block. */
+export type UnpinnedKV = { binding: string; preview: boolean }
+
+/**
+ * The KV bindings an env deploys without an `id`. As with D1, wrangler then
+ * provisions the namespace, through an API Cloudflare grants only for the
+ * whole account. Sees only what the source config declares: one a framework
+ * adds at build time (Astro's SESSION) is caught by the deploy action's
+ * bindings preflight.
+ */
+export function unpinnedKV(
+    config: unknown,
+    env: string,
+    wranglerEnv?: string,
+): UnpinnedKV[] {
+    return unpinned(
+        config,
+        env,
+        wranglerEnv,
+        'kv_namespaces',
+        'id',
+        (b) => b?.kv_namespaces,
+    ).map(({ binding, path }) => ({
+        binding,
+        preview: path.includes('previews'),
+    }))
+}
+
+/**
+ * What the plan says about an unpinned KV binding. `liveId` is the namespace
+ * the deployed Worker binds under that name: a deploy inherits it, so that
+ * one works today (previews inherit nothing).
+ */
+export function unpinnedKVMessage(
+    env: EnvConfig,
+    file: string,
+    u: UnpinnedKV,
+    liveId: string | undefined,
+): string {
+    const where = `${env.env}: ${file} binds KV ${u.binding}${u.preview ? ' (previews)' : ''} with no id`
+    if (liveId !== undefined)
+        return `${where}; deploys inherit the live Worker's namespace. Pin "id": "${liveId}" to keep it if the Worker is recreated`
+    return `${where}, ${
+        u.preview
+            ? 'which wrangler preview needs'
+            : 'so wrangler deploy provisions it through the KV API, which needs account-wide KV Write no deploy token has (Authentication error 10000)'
+    }. Create the namespace with your own login (cf kv namespaces create --title NAME), then pin its id`
 }
 
 /**

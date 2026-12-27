@@ -207,6 +207,32 @@ A database that does not exist yet is created once with your own login
 
 An env that still sets `d1` fails the config check: the field is gone.
 
+### KV
+
+No deploy token gets KV either, for the same reason: Cloudflare grants KV write
+for the whole account. Pin each binding's `id`. Without one, `wrangler deploy`
+keeps the namespace the live Worker already binds under that name, and
+otherwise tries to create one and fails with Authentication error 10000.
+
+**Astro sites: pin `SESSION`.** The Cloudflare adapter adds a `SESSION` KV
+binding with no `id` to the built config when yours does not declare it, so it
+never shows in `wrangler.jsonc`. Create the namespace once with your own login
+and declare the binding in each env that deploys:
+
+```jsonc
+"kv_namespaces": [{ "binding": "SESSION", "id": "<namespace id>" }]
+```
+
+Two checks look for this:
+
+- `plan tokens` flags a KV binding with no `id` in the env's block and its
+  `previews`, as drift, or as a note when the live Worker already has it. It
+  reads the source config, so it cannot see one the build adds.
+- `cloudflare-deploy` reads the config the deploy uses, the build's output
+  included, with the repo's own wrangler. It fails before deploying, naming the
+  binding, when a KV, D1 or R2 binding has no resource id, the live Worker has
+  nothing to inherit and the job's token is refused that resource type.
+
 ### Where the secret goes
 
 By default each env's token goes into an environment secret,

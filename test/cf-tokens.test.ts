@@ -1224,6 +1224,7 @@ describe('tier 3: scheduled reconciliation, read-only token in CI', () => {
         env: Record<string, unknown>,
         ctx: (cfg: any, live: string) => any,
         gh: Record<string, string> = {},
+        liveBindings: unknown[] = [],
     ) {
         const cfg = cfgFor([{ env: 'prod', zones: [], ...env }])
         const entry = toTokenRepos(cfg, REPO)[REPO]
@@ -1246,6 +1247,8 @@ describe('tier 3: scheduled reconciliation, read-only token in CI', () => {
             if (p.endsWith('/zones')) return []
             if (p.endsWith('/workers/scripts'))
                 return [{ id: 'site', tag: 'tag123' }]
+            if (p.endsWith('/workers/scripts/site/settings'))
+                return { bindings: liveBindings }
             if (p.endsWith('/d1/database'))
                 return [{ uuid: 'db-uuid', name: 'site' }]
             throw new Error(`unexpected ${url}`)
@@ -1277,6 +1280,42 @@ describe('tier 3: scheduled reconciliation, read-only token in CI', () => {
         expect(r.out).toContain('1 change(s) pending')
         expect(r.calls.every((c) => c.method === 'GET')).toBe(true)
         expect(r.code).toBe(1)
+    })
+
+    const kvConfig = (config: object) => ({
+        [`api repos/${REPO}/contents/wrangler.jsonc`]: JSON.stringify({
+            name: 'site',
+            ...config,
+        }),
+    })
+
+    test('an unpinned KV binding is drift', async () => {
+        const r = await runUnpinned(
+            {},
+            ciCheck,
+            kvConfig({ kv_namespaces: [{ binding: 'CACHE' }] }),
+        )
+        expect(r.out).toContain('! prod: wrangler.jsonc binds KV CACHE')
+        expect(r.out).toContain('1 change(s) pending')
+        expect(r.code).toBe(1)
+    })
+
+    test('one the live Worker binds is only a note, except in previews', async () => {
+        const live = [
+            { type: 'kv_namespace', name: 'CACHE', namespace_id: 'ns1' },
+        ]
+        const kv = { kv_namespaces: [{ binding: 'CACHE' }] }
+        const r = await runUnpinned({}, ciCheck, kvConfig(kv), live)
+        expect(r.out).toContain('Pin "id": "ns1"')
+        expect(r.code).toBe(0)
+        const p = await runUnpinned(
+            {},
+            ciCheck,
+            kvConfig({ previews: kv }),
+            live,
+        )
+        expect(p.out).toContain('CACHE (previews) with no id')
+        expect(p.code).toBe(1)
     })
 
     test('apply writes the id into the checkout, matched by binding', async () => {
