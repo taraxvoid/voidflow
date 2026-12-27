@@ -215,7 +215,9 @@ ${
     verb === 'apply'
         ? ''
         : `
-Without a preset, runs pins (the voidflow refs in .github and lefthook,
+Without a preset, first looks for pull request jobs that can read a
+repository-wide Cloudflare token or deploy Previews to the production Worker,
+then runs pins (the voidflow refs in .github and lefthook,
 against the installed voidflow), then rulesets, then settings (skipped when
 gh lacks admin on the repo), then tokens (skipped without a cloudflare section; without its
 admin token variable, only the token expiry apply recorded in the
@@ -490,6 +492,13 @@ export function verbMain(verb: Command) {
         } = presetsFor(a.preset, cfg, process.env)
         if (skipped) console.error(`${prog}: ${skipped}`)
         const codes: number[] = []
+        if (a.preset === undefined) {
+            console.error(
+                `voidflow ${version()} ${verb} workflow tokens | config ${file} | repo ${repo}`,
+            )
+            const { workflowTokens } = await import('./lib/workflow-tokens.ts')
+            codes.push(await workflowTokens(ctx('tokens', true)))
+        }
         for (const preset of presets) {
             const mode: TokensMode | undefined = a.groups
                 ? { kind: 'groups' }
