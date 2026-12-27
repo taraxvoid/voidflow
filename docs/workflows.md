@@ -337,6 +337,13 @@ default in the next major.
 "env": { "prod": { "secrets": { "required": ["API_KEY"] } } }
 ```
 
+**Unpinned bindings:** a KV, D1 or R2 binding with no resource id makes
+`wrangler deploy` create the resource, which a token scoped to one Worker
+cannot do. `cloudflare-deploy` checks for that before every deploy and fails
+naming the binding, including one the build added (Astro's `SESSION`). It
+needs the repo's own wrangler installed, and otherwise leaves a notice. See
+[KV](../CONTRIBUTING.md#kv).
+
 **Stale deploys:** a deploy job in a concurrency group can wait on a review, or
 on a slow `validate`, while newer commits land. Approving it later, or its CI
 finishing last, would put the older commit back in production. With
