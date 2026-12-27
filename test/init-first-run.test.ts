@@ -130,9 +130,9 @@ async function firstRun(kind: 'site' | 'tool', files: Record<string, string>) {
         join(ROOT, `.github/workflows/${kind}-ci.yml`),
         'utf8',
     )
-    const names = /for name in ([^;]+); do/.exec(workflow)?.[1]?.split(' ')
+    const names = workflow.split('for name in ')[1].split('; do')[0].split(' ')
     const ran: string[] = []
-    for (const name of names ?? []) {
+    for (const name of names) {
         const { scripts } = JSON.parse(readFileSync(manifest, 'utf8'))
         // The scheduled audits only warn, and check:voidflow is checked below.
         if (!scripts[name] || /a11y|lighthouse|voidflow/.test(name)) continue
