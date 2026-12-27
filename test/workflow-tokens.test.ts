@@ -24,9 +24,10 @@ jobs:
     environment: preview
     steps:
       - uses: ${PREVIEW}
+        env:
+          CF: ${SECRET_REF}
         with:
           env: preview
-          cloudflare-api-token: ${SECRET_REF}
 `
 const UNSAFE = SAFE.replace('    environment: preview\n', '').replace(
     '          env: preview\n',
