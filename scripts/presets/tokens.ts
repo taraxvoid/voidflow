@@ -43,6 +43,7 @@ import { dirname, join } from 'node:path'
 import {
     ACCOUNT_VAR,
     type Action,
+    ASTRO_SESSION,
     accountVarChange,
     type EnvConfig,
     EXPIRY_VAR,
@@ -71,6 +72,8 @@ import {
     UNMERGED_WRANGLER_HINT,
     type UnpinnedD1,
     type UnpinnedKV,
+    undeclaredSession,
+    undeclaredSessionMessage,
     unpinnedD1,
     unpinnedD1Message,
     unpinnedKV,
@@ -90,7 +93,10 @@ import {
 export { READ_TOKEN_VAR }
 
 import { capture, inherit } from '../lib/proc.ts'
-import { parseWranglerConfig, pinD1Ids } from '../lib/wrangler-config.ts'
+import {
+    parseWranglerConfig,
+    patchWranglerConfig,
+} from '../lib/wrangler-config.ts'
 import { fnoxDecl, missingAdminMessage } from './admin-hint.ts'
 import type { PresetCtx } from './context.ts'
 
@@ -647,9 +653,13 @@ export async function tokens(
         let source = 'worker and zones from the config'
         let unpinned: UnpinnedD1[] = []
         let unpinnedKv: UnpinnedKV[] = []
+        let noSession = false
         if (wrangler !== undefined) {
             unpinned = unpinnedD1(wrangler, env.env, env.wranglerEnv)
             unpinnedKv = unpinnedKV(wrangler, env.env, env.wranglerEnv)
+            noSession =
+                undeclaredSession(wrangler, env.env, env.wranglerEnv) !==
+                undefined
             source = fromLocal
                 ? `${file} in this checkout, not the default branch`
                 : `${file} on the default branch`
@@ -697,8 +707,40 @@ export async function tokens(
             source,
             unpinned,
             unpinnedKv,
+            noSession,
             file,
         }
+    }
+
+    /** This checkout's copy of `file`, when `apply` can write ids into it. */
+    function writableConfig(env: EnvConfig, file: string) {
+        const path = localRoot && join(localRoot, file)
+        // eslint-disable-next-line security/detect-non-literal-fs-filename -- the repo's own wrangler config
+        if (!path || file.endsWith('.toml') || !existsSync(path)) {
+            console.log(
+                `  ${env.env}: not writing ${file} (TOML, or not in this checkout); pin the ids above by hand`,
+            )
+            return undefined
+        }
+        // eslint-disable-next-line security/detect-non-literal-fs-filename
+        const text = readFileSync(path, 'utf8')
+        return { path, text, config: parseWranglerConfig(path, text) }
+    }
+
+    /** Write `edits` into the checkout's config, for a commit. */
+    function writePins(
+        env: EnvConfig,
+        file: string,
+        local: { path: string; text: string },
+        edits: Parameters<typeof patchWranglerConfig>[1],
+        what: string,
+    ) {
+        if (edits.length === 0) return
+        // eslint-disable-next-line security/detect-non-literal-fs-filename
+        writeFileSync(local.path, patchWranglerConfig(local.text, edits))
+        console.log(
+            `  ${env.env}: wrote ${edits.length} ${what}(s) to ${file} in this checkout; commit and merge it (the plan reads the default branch's)`,
+        )
     }
 
     /**
@@ -729,39 +771,28 @@ export async function tokens(
             pending++
         }
         if (!apply || found.length === 0) return
-        const local = localRoot && join(localRoot, file)
-        if (!local || file.endsWith('.toml') || !existsSync(local)) {
-            console.log(
-                `  ${env.env}: not writing ${file} (TOML, or not in this checkout); pin the ids above by hand`,
-            )
-            return
-        }
-        const text = readFileSync(local, 'utf8')
+        const local = writableConfig(env, file)
+        if (!local) return
         // Match by binding in the same list: the checkout's indexes may differ.
-        const here = unpinnedD1(
-            parseWranglerConfig(local, text),
-            env.env,
-            env.wranglerEnv,
-        )
+        const here = unpinnedD1(local.config, env.env, env.wranglerEnv)
         const list = (p: Array<string | number>) =>
             JSON.stringify(p.slice(0, -1))
         const pins = found.flatMap(({ u, id }) => {
             const l = here.find(
                 (h) => h.binding === u.binding && list(h.path) === list(u.path),
             )
-            return l ? [{ path: l.path, id }] : []
+            return l ? [{ path: [...l.path, 'database_id'], value: id }] : []
         })
-        if (pins.length === 0) return
-        writeFileSync(local, pinD1Ids(text, pins))
-        console.log(
-            `  ${env.env}: wrote ${pins.length} database_id(s) to ${file} in this checkout; commit and merge it (the plan reads the default branch's)`,
-        )
+        writePins(env, file, local, pins, 'database_id')
     }
 
     /**
      * Report the env's KV bindings with no id. One the live Worker already
      * binds is inherited by the next deploy, so it is a note with the id to
-     * pin; any other would fail the deploy and is a pending change.
+     * pin; any other would fail the deploy and is a pending change. A live
+     * SESSION the config does not declare (Astro adds it at build time) is a
+     * note too. `apply` writes the live ids into this checkout's config, which
+     * wrangler never does for a binding it inherits or does not find there.
      */
     async function checkUnpinnedKV(
         acct: string,
@@ -769,26 +800,63 @@ export async function tokens(
         file: string,
         worker: string,
         unpinned: UnpinnedKV[],
+        noSession: boolean,
     ) {
-        if (unpinned.length === 0) return
-        const { bindings = [] } = await cf<{
+        if (unpinned.length === 0 && !noSession) return
+        type Live = {
             bindings?: Array<{
                 type: string
                 name: string
                 namespace_id?: string
             }>
-        }>('GET', `/accounts/${acct}/workers/scripts/${worker}/settings`)
+        }
+        let live: Live
+        try {
+            live = await cf<Live>(
+                'GET',
+                `/accounts/${acct}/workers/scripts/${worker}/settings`,
+            )
+        } catch (e) {
+            // The SESSION note alone is not worth failing a plan over.
+            if (unpinned.length === 0) return
+            throw e
+        }
+        const liveId = (name: string) =>
+            live.bindings?.find(
+                (b) => b.type === 'kv_namespace' && b.name === name,
+            )?.namespace_id
+        const found = new Map<string, string>()
         for (const u of unpinned) {
-            const id = u.preview
-                ? undefined
-                : bindings.find(
-                      (b) => b.type === 'kv_namespace' && b.name === u.binding,
-                  )?.namespace_id
+            const id = u.preview ? undefined : liveId(u.binding)
             console.log(
                 `  ${id === undefined ? '!' : '~'} ${unpinnedKVMessage(env, file, u, id)}`,
             )
             if (id === undefined) pending++
+            else found.set(u.binding, id)
         }
+        const session = noSession ? liveId(ASTRO_SESSION) : undefined
+        if (session !== undefined)
+            console.log(`  ~ ${undeclaredSessionMessage(env, file, session)}`)
+        if (!apply || (found.size === 0 && session === undefined)) return
+        const local = writableConfig(env, file)
+        if (!local) return
+        const edits: Parameters<typeof patchWranglerConfig>[1] = unpinnedKV(
+            local.config,
+            env.env,
+            env.wranglerEnv,
+        ).flatMap((u) => {
+            const id = u.preview ? undefined : found.get(u.binding)
+            return id === undefined
+                ? []
+                : [{ path: [...u.path, 'id'], value: id }]
+        })
+        const list = undeclaredSession(local.config, env.env, env.wranglerEnv)
+        if (session !== undefined && list)
+            edits.push({
+                path: [...list, -1],
+                value: { binding: ASTRO_SESSION, id: session },
+            })
+        writePins(env, file, local, edits, 'KV id')
     }
 
     async function setSecret(repo: string, env: EnvConfig, value: string) {
@@ -932,7 +1000,7 @@ export async function tokens(
     ) {
         const acct = envAccount(cfg, env)
         const name = tokenName(repo, env.env)
-        const { target, ids, source, unpinned, unpinnedKv, file } =
+        const { target, ids, source, unpinned, unpinnedKv, noSession, file } =
             await lookups(repo, acct, env)
         const want = policies(cfg, env, ids, target.zones)
         const zones = target.zones.length ? target.zones.join(', ') : 'no zones'
@@ -952,7 +1020,14 @@ export async function tokens(
                 ),
         )
         await checkUnpinnedD1(acct, env, file, unpinned)
-        await checkUnpinnedKV(acct, env, file, target.worker, unpinnedKv)
+        await checkUnpinnedKV(
+            acct,
+            env,
+            file,
+            target.worker,
+            unpinnedKv,
+            noSession,
+        )
         if (env.fallback) {
             console.log(
                 `  ! ${env.env}: FALLBACK account-wide Workers Scripts Write: ${env.fallback.reason} (since ${env.fallback.since})`,

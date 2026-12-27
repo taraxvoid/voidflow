@@ -227,11 +227,19 @@ Two checks look for this:
 
 - `plan tokens` flags a KV binding with no `id` in the env's block and its
   `previews`, as drift, or as a note when the live Worker already has it. It
-  reads the source config, so it cannot see one the build adds.
+  also notes a live `SESSION` the config does not declare. It reads the source
+  config, so any other binding the build adds stays invisible to it.
 - `cloudflare-deploy` reads the config the deploy uses, the build's output
   included, with the repo's own wrangler. It fails before deploying, naming the
   binding, when a KV, D1 or R2 binding has no resource id, the live Worker has
   nothing to inherit and the job's token is refused that resource type.
+
+You rarely have to copy an id. Running `wrangler deploy` in a terminal with
+your own login writes the ids of the namespaces it creates into the config, for
+bindings the config declares. `apply tokens` covers what that leaves out, from
+the live Worker: bindings the deploy inherited, and `SESSION` when it is not
+declared. It edits this checkout's config (JSONC only, comments kept); commit
+and merge that. It never fills in `previews`, which need their own namespaces.
 
 ### Where the secret goes
 
