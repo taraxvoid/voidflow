@@ -15,7 +15,7 @@ import {
 } from '../scripts/lib/workflow-tokens.ts'
 
 const PREVIEW = 'taraxvoid/voidflow/actions/cloudflare-preview@v1.20.0'
-const TOKEN = '${{ secrets.CLOUDFLARE_API_TOKEN }}'
+const SECRET_REF = '${{ secrets.CLOUDFLARE_API_TOKEN }}'
 
 const SAFE = `
 on: [pull_request]
@@ -26,7 +26,7 @@ jobs:
       - uses: ${PREVIEW}
         with:
           env: preview
-          cloudflare-api-token: ${TOKEN}
+          cloudflare-api-token: ${SECRET_REF}
 `
 const UNSAFE = SAFE.replace('    environment: preview\n', '').replace(
     '          env: preview\n',
@@ -56,16 +56,16 @@ describe('workflowTokenFindings', () => {
     })
 
     test('the token counts in either spelling, and from workflow env', () => {
-        for (const t of [TOKEN, "${{ secrets['CLOUDFLARE_API_TOKEN'] }}"])
+        for (const t of [SECRET_REF, "${{ secrets['CLOUDFLARE_API_TOKEN'] }}"])
             expect(messages(job({ env: { T: t } }))).toHaveLength(1)
-        expect(messages(job({}, { env: { T: TOKEN } }))).toHaveLength(1)
+        expect(messages(job({}, { env: { T: SECRET_REF } }))).toHaveLength(1)
         expect(messages(job({ env: { T: '${{ secrets.OTHER }}' } }))).toEqual(
             [],
         )
     })
 
     test('a workflow or job that never runs on pull requests passes', () => {
-        const steps = [{ run: 'x', env: { T: TOKEN } }]
+        const steps = [{ run: 'x', env: { T: SECRET_REF } }]
         expect(
             messages(
                 JSON.stringify({ on: { push: null }, jobs: { j: { steps } } }),
@@ -102,7 +102,7 @@ describe('workflowTokenFindings', () => {
             'deploy.yml': JSON.stringify({
                 on: 'workflow_call',
                 jobs: {
-                    d: { steps: [{ env: { T: TOKEN } }] },
+                    d: { steps: [{ env: { T: SECRET_REF } }] },
                     again: { uses: './.github/workflows/deploy.yml' },
                 },
             }),
