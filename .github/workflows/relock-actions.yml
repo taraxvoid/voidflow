@@ -85,10 +85,28 @@ jobs:
           cd "$dir"
           gh extension install .
 
+      # Limited to these workflows so gh-aw compiled *.lock.yml files are never
+      # rewritten (a full-directory run would). Add new workflows here.
       - name: Relock
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh actions-lock
+        run: |
+          gh actions-lock \
+            .github/workflows/agentic-locks.yml \
+            .github/workflows/ci.yml \
+            .github/workflows/deps-review-gate.yml \
+            .github/workflows/drift.yml \
+            .github/workflows/release-please.yml \
+            .github/workflows/relock-actions.yml \
+            .github/workflows/scorecard.yml \
+            .github/workflows/site-ci.yml \
+            .github/workflows/sync-labels.yml \
+            .github/workflows/tool-ci.yml \
+            .github/workflows/tool-release.yml \
+            .github/workflows/upload-sarif.yml \
+            .github/workflows/verify-lockfile.yml \
+            .github/workflows/verify-releases.yml \
+            .github/workflows/voidflow-drift.yml
 
       - name: Commit and push
         env:
@@ -101,6 +119,22 @@ jobs:
           fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add .github/workflows
+          git add \
+            .github/workflows/actions.lock \
+            .github/workflows/agentic-locks.yml \
+            .github/workflows/ci.yml \
+            .github/workflows/deps-review-gate.yml \
+            .github/workflows/drift.yml \
+            .github/workflows/release-please.yml \
+            .github/workflows/relock-actions.yml \
+            .github/workflows/scorecard.yml \
+            .github/workflows/site-ci.yml \
+            .github/workflows/sync-labels.yml \
+            .github/workflows/tool-ci.yml \
+            .github/workflows/tool-release.yml \
+            .github/workflows/upload-sarif.yml \
+            .github/workflows/verify-lockfile.yml \
+            .github/workflows/verify-releases.yml \
+            .github/workflows/voidflow-drift.yml
           git commit -m "chore(deps): relock workflow actions"
           git push "https://x-access-token:${TOKEN}@github.com/${REPO}.git" "HEAD:refs/heads/${HEAD_REF}"

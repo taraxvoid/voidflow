@@ -43,7 +43,10 @@ describe('voidflow-drift.yml', () => {
         '%s hands the recorded token expiry to the plan step',
         (f) => {
             const wf = yaml(read(`.github/workflows/${f}.yml`))
-            const steps = Object.values<any>(wf.jobs).flatMap((j) => j.steps)
+            // A job that calls a reusable workflow has no steps.
+            const steps = Object.values<any>(wf.jobs).flatMap(
+                (j) => j.steps ?? [],
+            )
             const s = steps.find((s: any) => s.name === 'voidflow config')
             expect(s.env.VOIDFLOW_CF_TOKEN_EXPIRY).toBe(
                 "${{ vars.VOIDFLOW_CF_TOKEN_EXPIRY || '{}' }}",

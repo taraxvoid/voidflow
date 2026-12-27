@@ -41,9 +41,10 @@ evidence.
   `scripts/build-templates.ts` or its sources, then `just templates`.
   `test/templates.test.ts` fails on drift.
 - **Actions are pinned by `.github/workflows/actions.lock`**, not inline SHAs.
-  Use a full version tag in `uses:`, run `gh actions-lock` after changing any
-  `uses:`, and commit `actions.lock` with the workflow. Never run
-  `--accept-moved` from automation.
+  Use a full version tag in `uses:`, run `gh actions-lock <file>` after
+  changing any `uses:`, and commit `actions.lock` with the workflow. Never run
+  it bare (it rewrites gh-aw's `*.lock.yml`) or with `--accept-moved` from
+  automation.
 - **Conventional commits drive releases** (release-please on `main`). The
   commit type is the version bump, so pick it deliberately: `fix:` patch,
   `feat:` minor, `feat!:` major.
