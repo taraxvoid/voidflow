@@ -138,7 +138,7 @@ export const FILE_ITEMS: FileItem[] = [
     {
         name: 'smoke',
         target: 'test/e2e/smoke.spec.ts',
-        templates: ['site/smoke.spec.ts'],
+        templates: ['site/smoke.ts'],
         kinds: ['site'],
         repoOwned: true,
         altTargets: [

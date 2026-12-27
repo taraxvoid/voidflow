@@ -1130,8 +1130,9 @@ export default definePreviewConfig({ ciPort: 4141 })
             },
         }),
     )
+    // Not named .spec.ts here, or this repo's own `bun test` picks it up.
     t.set(
-        'site/smoke.spec.ts',
+        'site/smoke.ts',
         `// A first test, so CI has one to run. Yours to edit.
 import { expect, test } from '@playwright/test'
 
