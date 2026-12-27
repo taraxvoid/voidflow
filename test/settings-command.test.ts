@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import type { VoidflowConfig } from '../config/index.ts'
+import type { SettingsConfig, VoidflowConfig } from '../config/index.ts'
 import type { Gh, GhResult } from '../scripts/init/gh.ts'
 import { settingsCommand } from '../scripts/presets/settings.ts'
 
@@ -166,17 +166,28 @@ describe('voidflow settings', () => {
         expect((await run(off, 'check', { cfg })).code).toBe(0)
     })
 
-    test('a true key checks one setting without its group', async () => {
-        const cfg: VoidflowConfig = {
-            kind: 'tool',
-            settings: { 'delete-branch-on-merge': true },
-        }
+    test.each<SettingsConfig>([
+        { enable: ['delete-branch-on-merge'] },
+        { 'delete-branch-on-merge': true },
+    ])('one setting is checked without its group: %j', async (settings) => {
+        const cfg: VoidflowConfig = { kind: 'tool', settings }
         const r = await run(fake({}), 'check', { cfg })
         expect(r.code).toBe(1)
         expect(r.lines.join('\n')).toMatch(
             /would-apply\s+delete-branch-on-merge/,
         )
         expect(r.lines.join('\n')).not.toContain('auto-merge')
+    })
+
+    test('disable carves a setting out of an enabled group', async () => {
+        const cfg: VoidflowConfig = {
+            kind: 'tool',
+            settings: { enable: ['agentic'], disable: ['auto-merge'] },
+        }
+        const r = await run(fake({}), 'check', { cfg })
+        const out = r.lines.join('\n')
+        expect(out).toMatch(/auto-merge\s+off/)
+        expect(out).toMatch(/would-apply\s+update-branch/)
     })
 
     test('plan-gated skips warn and are not drift', async () => {

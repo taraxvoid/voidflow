@@ -361,7 +361,7 @@ describe('voidflow init', () => {
         const r = await run(['--kind', 'tool', dir])
         expect(r.code).toBe(2)
         expect(r.err).toContain('voidflow.config.ts')
-        expect(r.err).toContain('settings.enable: unknown group "nope"')
+        expect(r.err).toContain('settings.enable: unknown name "nope"')
     })
 
     test('without the config item, next steps say to write one', async () => {

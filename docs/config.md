@@ -251,43 +251,41 @@ after one touch any process of yours could read the token from it.
 ## Settings
 
 GitHub repo settings (the ones `voidflow init` applies) are checked like
-rulesets. Every repo gets the baseline; `settings` adds opt-in groups, states
-single settings on or off, and leaves settings out:
+rulesets. Every repo gets the baseline; `settings` lists what else must be on,
+what must be off, and what to leave alone:
 
 ```ts
 export default {
     kind: 'tool',
     settings: {
-        enable: ['agentic', 'actions-relock'],
+        enable: ['auto-merge', 'pvr', 'actions-relock'],
+        disable: ['ai-scan', 'update-branch'],
         skip: ['codeql'],
-        pvr: true,
-        'ai-scan': false,
     },
 } satisfies VoidflowConfig
 ```
 
-- `enable` names opt-in groups by their `init` flag: `--enable-agentic` is
-  `agentic`. `actions-relock` implies `actions-lock`, which has no settings of
-  its own (it adds files only), and neither has `aube-relock`.
-- `skip` names settings to leave alone. A skipped setting must be in the
-  baseline or an enabled group.
-- A setting's own name as a key states that one setting, whatever its group:
-  `true` checks it is on (and `apply` turns it on), `false` checks it is off
-  (and `apply` turns it off; its row says `off`). A key overrides `enable`,
-  so `enable: ['agentic']` with `'auto-merge': false` is the agentic group
-  without auto-merge. A setting with a key can't also be in `skip` or
-  `disable`. Keys change settings only; `enable` is what makes `init` write a
-  group's files.
+- `enable` takes any name in the table below. A setting's name turns on that
+  one setting; a group's name (the `init` flag: `--enable-agentic` is
+  `agentic`) turns on all of its settings and is what makes `init` write the
+  group's files. `actions-relock` implies `actions-lock`, which has no
+  settings of its own (it adds files only), and neither has `aube-relock`.
+- `disable` checks that a setting is off, and `apply` turns it off (its row
+  says `off`). It wins over a group, so `enable: ['agentic']` with
+  `disable: ['auto-merge']` is the agentic group without auto-merge.
 - Only `pvr`, `ai-scan`, `auto-merge`, `update-branch` and
-  `delete-branch-on-merge` can be `false`. The baseline stays on (voidflow is
+  `delete-branch-on-merge` can be disabled. The baseline stays on (voidflow is
   secure by default), and labels, `actions-permissions` and
   `fork-pr-approval` have no single off state. `ai-scan` covers AI Scan for
   pull requests and for the repository together.
-- `disable` is the list form of `false`, except that it can't name a setting
-  whose group is in `enable`.
-- `init` never writes keys or `disable`; it keeps the file's, and refuses
-  `--enable-*` flags that would turn on a setting in `disable`, or one named
-  like the flag and set to `false`.
+- `skip` names settings to leave alone. A skipped setting must be in the
+  baseline or an enabled group.
+- A name goes in one list only, except that `skip` can name `pvr` or `ai-scan`
+  next to `enable`, for the group's files without its setting.
+- `init` keeps the file's `disable`, and refuses an `--enable-*` flag that
+  names a setting in it.
+- A setting's name as a key (`'auto-merge': true`, `pvr: false`) is the older
+  spelling of `enable` and `disable`, and still works.
 - `init` writes both: a fresh config records the run's `--enable-*` flags and
   setting `--skip`s. In a repo that already has a config, the file's settings
   run along with the flags', and when the flags add any, `init` writes the file
@@ -309,7 +307,7 @@ export default {
 <!-- settings:end -->
 
 Taking a group out of `enable`, or skipping a setting, stops checking it
-without turning anything off; set it to `false` to assert it is off.
+without turning anything off; list it in `disable` to assert it is off.
 
 Reading them needs `gh` authenticated as an admin of the repo. voidflow checks
 that first: without admin, a 403 would look like a plan limit and hide drift.

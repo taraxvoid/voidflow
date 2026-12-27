@@ -27,6 +27,7 @@ import {
 import { type SettingsConfig, settingsProblems } from './settings.ts'
 
 export {
+    type EnableName,
     enabledGroups,
     GROUPS,
     SETTING_GROUPS,

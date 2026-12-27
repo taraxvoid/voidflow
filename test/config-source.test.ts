@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { checkVoidflowConfig } from '../config/index.ts'
+import type { SettingsConfig } from '../config/settings.ts'
 import { configSource } from '../config/source.ts'
 import {
     disableConflicts,
@@ -124,13 +125,18 @@ describe('mergeSettings', () => {
         expect(disableConflicts(file, ['pvr', 'agentic'])).toEqual(['pvr'])
     })
 
-    test('flags that turn on a disabled setting conflict', () => {
-        const file = { disable: ['auto-merge', 'update-branch'] }
-        expect(disableConflicts(file, ['agentic'])).toEqual([
-            'auto-merge',
-            'update-branch',
-        ])
-        expect(disableConflicts(file, ['pvr'])).toEqual([])
+    test('a disabled setting conflicts only with the flag named after it', () => {
+        const file = { disable: ['auto-merge', 'pvr'] }
+        expect(disableConflicts(file, ['agentic'])).toEqual([])
+        expect(disableConflicts(file, ['agentic', 'pvr'])).toEqual(['pvr'])
+    })
+
+    test('single settings in enable are kept, and a --skip of one is not recorded', () => {
+        const file: SettingsConfig = { enable: ['auto-merge', 'codeql'] }
+        expect(mergeSettings(file, ['pvr'], ['codeql'])).toEqual({
+            settings: { enable: ['pvr', 'auto-merge', 'codeql'] },
+            added: ['settings.enable + pvr'],
+        })
     })
 })
 
