@@ -448,7 +448,9 @@ describe('voidflow plan|check|apply|try', () => {
         test('a token outside the window is ok', async () => {
             const r = await check(JSON.stringify({ prod: days(60) }))
             expect(r.out).toContain('ok prod, expires')
-            expect(r.out).toContain('no token due to rotate')
+            expect(r.out).toContain(
+                'recorded expiries ok; the live tokens were not checked',
+            )
         })
     })
 

@@ -491,7 +491,7 @@ export async function tokens(
             }
         }
         console.log(
-            `\n${due === 0 ? 'no token due to rotate' : `${due} token(s) to rotate or record: ${rotate}`}`,
+            `\n${due === 0 ? 'recorded expiries ok; the live tokens were not checked' : `${due} token(s) to rotate or record: ${rotate}`}`,
         )
         return ctx.verb === 'check' && due > 0 ? 1 : 0
     }
