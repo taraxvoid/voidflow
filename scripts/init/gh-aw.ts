@@ -38,6 +38,8 @@ export async function installDepsReview(
 ): Promise<{ name: string; status: string; detail: string }> {
     const name = 'deps-review'
     const spec = `taraxvoid/voidflow/agentic@v${version}`
+    // A fixed path in the repo init runs in.
+    // eslint-disable-next-line security/detect-non-literal-fs-filename
     if (existsSync(join(dir, '.github/workflows/deps-review.md')))
         return { name, status: 'unchanged', detail: '' }
     if (dryRun)
@@ -66,6 +68,8 @@ export async function compileAgentDispatch(
     const name = 'agent-dispatch'
     const cmd = 'gh aw compile agent-dispatch'
     const lock = join(dir, '.github/workflows/agent-dispatch.lock.yml')
+    // A fixed path in the repo this runs in.
+    // eslint-disable-next-line security/detect-non-literal-fs-filename
     if (action.status === 'unchanged' && existsSync(lock))
         return { name, status: 'unchanged', detail: '' }
     if (dryRun) return { name, status: 'would-apply', detail: cmd }

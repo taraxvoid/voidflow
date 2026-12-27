@@ -17,6 +17,7 @@ import {
     GROUPS,
     SETTING_GROUPS,
     type SettingName,
+    settingGroup,
     statedSettings,
 } from '../config/settings.ts'
 import {
@@ -378,8 +379,7 @@ export async function main(
     // rest of its group; the baseline is on anyway.
     const onlySettings = values.only.filter(
         (n): n is SettingName =>
-            Object.hasOwn(SETTING_GROUPS, n) &&
-            SETTING_GROUPS[n] !== 'baseline' &&
+            (settingGroup(n) ?? 'baseline') !== 'baseline' &&
             !(GROUPS as readonly string[]).includes(n),
     )
     if (

@@ -9,6 +9,7 @@ import {
     GROUPS,
     SETTING_GROUPS,
     type SettingsConfig,
+    settingGroup,
     statedSettings,
 } from '../../config/settings.ts'
 
@@ -47,7 +48,7 @@ export function mergeSettings(
             (n) =>
                 isSingle(n) &&
                 !statedOn.has(n) &&
-                !asked.has(SETTING_GROUPS[n] ?? ''),
+                !asked.has(settingGroup(n) ?? ''),
         ),
     ]
     const enable: EnableName[] = [...groups, ...singles]

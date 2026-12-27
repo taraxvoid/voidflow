@@ -866,7 +866,10 @@ export function existingCronMinute(dir: string): number | null {
     ]
     for (const [file, re] of sources) {
         const path = join(dir, '.github/workflows', file)
+        // One of the fixed names above, in the repo this runs in.
+        // eslint-disable-next-line security/detect-non-literal-fs-filename
         if (!existsSync(path)) continue
+        // eslint-disable-next-line security/detect-non-literal-fs-filename
         const text = readFileSync(path, 'utf8')
         if (!text.includes('Written by voidflow v')) continue
         const m = re.exec(text)

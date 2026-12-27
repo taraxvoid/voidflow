@@ -44,6 +44,11 @@ export const SETTING_GROUPS: Readonly<
     Record<string, 'baseline' | SettingsGroup>
 > = GROUP_OF
 
+const GROUPS_BY_NAME = new Map(Object.entries(SETTING_GROUPS))
+
+/** The group a setting is in; undefined for a name that is no setting. */
+export const settingGroup = (name: string) => GROUPS_BY_NAME.get(name)
+
 const OFFABLE = [
     'pvr',
     'ai-scan',

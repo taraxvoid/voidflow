@@ -73,6 +73,10 @@ const files = (dir: string) =>
         .filter((f) => !f.startsWith('.git/'))
         .sort()
 
+/** Each printed line's first two words: a row's status and name. */
+const rows = (out: string) =>
+    out.split('\n').map((l) => l.trim().split(/\s+/).slice(0, 2).join(' '))
+
 async function captured(fn: () => Promise<unknown>) {
     const out: string[] = []
     const err: string[] = []
@@ -189,7 +193,7 @@ describe('voidflow add', () => {
         )
         expect(r.code).toBe(0)
         for (const n of ['security', 'bunfig', 'biome', 'renovate'])
-            expect(r.out).toMatch(new RegExp(`unchanged\\s+${n}`))
+            expect(rows(r.out)).toContain(`unchanged ${n}`)
     })
 
     test('a kind-specific file reads the config, or asks for --kind', async () => {

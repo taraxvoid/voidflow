@@ -12,6 +12,7 @@
  * differs without --force. node: APIs only, so it runs under Node 24+ as well
  * as Bun.
  */
+import { randomInt } from 'node:crypto'
 import { existsSync, readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import type { VoidflowConfig } from '../config/index.ts'
@@ -87,11 +88,11 @@ const SHA_PINNED = new Set(['ci', 'drift'])
  * the verify workflow, the lock needs a zizmor policy that accepts its tag
  * pins, and arbitre's config carries the same policy.
  */
-const COMPANIONS: Record<string, string[]> = {
-    'actions-relock': ['actions-lock', 'zizmor', 'arbitre'],
-    'actions-lock': ['zizmor', 'arbitre'],
-    zizmor: ['arbitre'],
-}
+const COMPANIONS = new Map([
+    ['actions-relock', ['actions-lock', 'zizmor', 'arbitre']],
+    ['actions-lock', ['zizmor', 'arbitre']],
+    ['zizmor', ['arbitre']],
+])
 
 const usage = (prog: string) => {
     const width = Math.max(...ADDABLE.map((i) => i.name.length))
@@ -146,18 +147,15 @@ function unknown(name: string): string {
     return `unknown file "${name}", expected one of: ${ADDABLE.map((i) => i.name).join(', ')}`
 }
 
-async function gitRoot(cwd: string): Promise<string | null> {
-    try {
-        const r = await capture(
-            ['git', 'rev-parse', '--show-toplevel'],
-            undefined,
-            { cwd, timeoutMs: 15_000 },
-        )
-        return r.code === 0 && r.out.trim() ? r.out.trim() : null
-    } catch {
-        return null
-    }
-}
+/** The git root above `cwd`, or null outside a work tree (or without git). */
+const gitRoot = (cwd: string): Promise<string | null> =>
+    capture(['git', 'rev-parse', '--show-toplevel'], undefined, {
+        cwd,
+        timeoutMs: 15_000,
+    }).then(
+        (r) => (r.code === 0 && r.out.trim()) || null,
+        () => null,
+    )
 
 /**
  * The kind to render for: the config's, the flag's, or that of a file only one
@@ -271,6 +269,8 @@ export async function main(
     }
 
     const version = JSON.parse(
+        // voidflow's own package.json, never caller input.
+        // eslint-disable-next-line security/detect-non-literal-fs-filename
         readFileSync(join(packageRoot(), 'package.json'), 'utf8'),
     ).version as string
     let sha: string | null = null
@@ -282,10 +282,12 @@ export async function main(
             )
     }
 
+    // A fixed path in the repo this runs in.
+    // eslint-disable-next-line security/detect-non-literal-fs-filename
     const hasLock = existsSync(join(dir, '.github/workflows/actions.lock'))
     const companions = new Set(
         [...named]
-            .flatMap((n) => COMPANIONS[n] ?? [])
+            .flatMap((n) => COMPANIONS.get(n) ?? [])
             .filter((n) => !named.has(n)),
     )
     const addsLock = [...named, ...companions].includes('actions-lock')
@@ -294,7 +296,7 @@ export async function main(
         sha,
         kind,
         repo,
-        cronMinute: existingCronMinute(dir) ?? Math.floor(Math.random() * 60),
+        cronMinute: existingCronMinute(dir) ?? randomInt(60),
         actionsLock: hasLock || addsLock,
         owner,
         config: config ?? { kind },
@@ -335,7 +337,7 @@ export async function main(
             continue
         }
         notes.push(
-            `${a.target} goes with ${[...named].filter((n) => COMPANIONS[n]?.includes(a.name)).join(', ')} but differs from voidflow's, so it was left alone; to compare, run: ${prog} ${a.name} --diff`,
+            `${a.target} goes with ${[...named].filter((n) => COMPANIONS.get(n)?.includes(a.name)).join(', ')} but differs from voidflow's, so it was left alone; to compare, run: ${prog} ${a.name} --diff`,
         )
     }
 

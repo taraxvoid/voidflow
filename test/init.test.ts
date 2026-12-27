@@ -427,7 +427,10 @@ describe('voidflow init', () => {
                     '--dry-run',
                     repo(),
                 ])
-                expect(r.out).toMatch(new RegExp(`would create\\s+${name}\\s`))
+                const rows = r.out.split('\n').map((l) => l.trim().split(/\s+/))
+                expect(rows).toContainEqual(
+                    expect.arrayContaining(['would', 'create', name]),
+                )
             }
     })
 

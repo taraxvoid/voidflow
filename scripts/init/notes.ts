@@ -6,8 +6,8 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import {
     enabledGroups,
-    SETTING_GROUPS,
     type SettingsConfig,
+    settingGroup,
     statedSettings,
 } from '../../config/settings.ts'
 import { CONFIG_FILE } from '../lib/repo-config.ts'
@@ -35,7 +35,7 @@ export function settingNotes(
         if (
             on.has(name) ||
             groups.has(name) ||
-            groups.has(SETTING_GROUPS[name] ?? '')
+            groups.has(settingGroup(name) ?? '')
         )
             return []
         return [
