@@ -264,6 +264,7 @@ export function unpinnedD1(
         wranglerEnv,
         'd1_databases',
         'database_id',
+        (b) => b?.d1_databases,
     ).map(({ entry, ...u }) => {
         const { database_name } = entry
         return typeof database_name === 'string' && database_name !== ''
@@ -272,19 +273,23 @@ export function unpinnedD1(
     })
 }
 
-/** The `field` bindings with no `idKey`, in an env's block and its `previews`. */
+/**
+ * The `field` bindings (read by `list`) with no `idKey`, in an env's block and
+ * its `previews`.
+ */
 function unpinned(
     config: unknown,
     env: string,
     wranglerEnv: string | undefined,
     field: 'd1_databases' | 'kv_namespaces',
     idKey: string,
+    list: (b: Block['previews']) => unknown,
 ) {
     const { top, block, sub } = wranglerBlock(config, env, wranglerEnv)
     const base = sub ?? top
     const prefix = block === undefined ? [] : ['env', block]
-    const scan = (list: unknown, at: Array<string | number>) =>
-        (Array.isArray(list) ? list : []).flatMap((entry, i) => {
+    const scan = (found: unknown, at: Array<string | number>) =>
+        (Array.isArray(found) ? found : []).flatMap((entry, i) => {
             if (typeof entry !== 'object' || entry === null) return []
             const { binding, [idKey]: id } = entry as Record<string, unknown>
             if (typeof id === 'string' && id !== '') return []
@@ -297,8 +302,8 @@ function unpinned(
             ]
         })
     return [
-        ...scan(base[field], prefix),
-        ...scan(base.previews?.[field], [...prefix, 'previews']),
+        ...scan(list(base), prefix),
+        ...scan(list(base.previews), [...prefix, 'previews']),
     ]
 }
 
@@ -317,12 +322,17 @@ export function unpinnedKV(
     env: string,
     wranglerEnv?: string,
 ): UnpinnedKV[] {
-    return unpinned(config, env, wranglerEnv, 'kv_namespaces', 'id').map(
-        ({ binding, path }) => ({
-            binding,
-            preview: path.includes('previews'),
-        }),
-    )
+    return unpinned(
+        config,
+        env,
+        wranglerEnv,
+        'kv_namespaces',
+        'id',
+        (b) => b?.kv_namespaces,
+    ).map(({ binding, path }) => ({
+        binding,
+        preview: path.includes('previews'),
+    }))
 }
 
 /**
@@ -343,7 +353,7 @@ export function unpinnedKVMessage(
         u.preview
             ? 'which wrangler preview needs'
             : 'so wrangler deploy provisions it through the KV API, which needs account-wide KV Write no deploy token has (Authentication error 10000)'
-    }. Create the namespace with your own login (cf kv namespaces create --title <title>), then pin its id`
+    }. Create the namespace with your own login (cf kv namespaces create --title NAME), then pin its id`
 }
 
 /**
