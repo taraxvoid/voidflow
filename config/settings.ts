@@ -171,7 +171,7 @@ export function settingsProblems(x: unknown): string[] {
         // `enable: ['pvr'], skip: ['pvr']` is the group's files without its setting.
         else if (seen.has(name) && !isGroup(name))
             errs.push(
-                `settings.skip: ${name} is also in settings.enable; list it in one`,
+                `settings.skip: ${String(name)} is also in settings.enable; list it in one`,
             )
         else if (group !== 'baseline' && enable !== null && !on.has(group))
             errs.push(
