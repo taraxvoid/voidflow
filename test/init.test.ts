@@ -10,6 +10,7 @@ import {
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
+import { fileNames } from '../scripts/init/files.ts'
 import type { Gh } from '../scripts/init/gh.ts'
 import { main, PRESETS } from '../scripts/init.ts'
 
@@ -397,6 +398,67 @@ describe('voidflow init', () => {
         expect(f.writes).toEqual([
             'PUT repos/o/r/private-vulnerability-reporting',
         ])
+    })
+
+    test('--only security writes SECURITY.md alone and names the setting it relies on', async () => {
+        const dir = repo()
+        const f = fakeGh()
+        const r = await run(['--kind', 'tool', '--only', 'security', dir], f.gh)
+        expect(r.code).toBe(0)
+        expect(r.out).toMatch(/create\s+security/)
+        expect(existsSync(join(dir, 'SECURITY.md'))).toBe(true)
+        expect(existsSync(join(dir, 'mise.toml'))).toBe(false)
+        expect(f.writes).toEqual([])
+        expect(r.out).toMatch(
+            /private vulnerability reporting; .*voidflow init --preset settings --only pvr --apply$/m,
+        )
+    })
+
+    test('--only takes every file name of the kind', async () => {
+        for (const kind of ['tool', 'site'] as const)
+            for (const name of fileNames(kind)) {
+                const r = await run([
+                    '--kind',
+                    kind,
+                    '--preset',
+                    'files',
+                    '--only',
+                    name,
+                    '--dry-run',
+                    repo(),
+                ])
+                expect(r.out).toMatch(new RegExp(`would create\\s+${name}\\s`))
+            }
+    })
+
+    test('--only <opt-in setting> turns on that setting alone and records it', async () => {
+        const dir = repo()
+        const file = join(dir, 'voidflow.config.ts')
+        writeFileSync(file, "export default {\n    kind: 'tool',\n}\n")
+        const args = ['--preset', 'settings', '--only', 'auto-merge']
+        const plan = await run([...args, '--dry-run', dir])
+        expect(plan.out).toMatch(/^ {2}\S+\s+auto-merge/m)
+        expect(plan.out).not.toMatch(/^ {2}\S+\s+(codeql|update-branch)/m)
+        expect(plan.out).toContain("add 'auto-merge' to settings.enable")
+        await run(['--kind', 'tool', '--only', 'auto-merge', dir])
+        expect(readFileSync(file, 'utf8')).toContain(
+            "settings: { enable: ['auto-merge'] }",
+        )
+    })
+
+    test('--only a setting the config disables or skips says so', async () => {
+        const dir = repo()
+        const file = join(dir, 'voidflow.config.ts')
+        const args = ['--preset', 'settings', '--dry-run', '--only']
+        writeFileSync(
+            file,
+            "export default { kind: 'tool', settings: { disable: ['auto-merge'], skip: ['codeql'] } }\n",
+        )
+        const off = await run([...args, 'auto-merge', dir])
+        expect(off.code).toBe(2)
+        expect(off.err).toContain('disables auto-merge')
+        const skipped = await run([...args, 'codeql', dir])
+        expect(skipped.out).toContain('codeql was left alone: settings.skip')
     })
 
     test('the config retry after a conflict keeps the opt-ins and lists the skips', async () => {

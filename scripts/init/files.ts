@@ -12,6 +12,7 @@ import {
     writeFileSync,
 } from 'node:fs'
 import { basename, dirname, join, resolve } from 'node:path'
+import type { EnableName } from '../../config/settings.ts'
 import { packageRoot } from '../lib/package-root.ts'
 import { json } from '../lib/template-format.ts'
 import { scopeLockWorkflow } from './actions-lock.ts'
@@ -42,6 +43,11 @@ export type FileItem = {
     altTargets?: string[]
     /** The repo owns this file: no marker, and an existing one is kept unless forced. */
     repoOwned?: true
+    /**
+     * What the file needs from the repo's settings: a name for
+     * settings.enable, and why.
+     */
+    relies?: { on: EnableName; why: string }
 }
 
 const BOTH: Kind[] = ['tool', 'site']
@@ -159,6 +165,10 @@ export const FILE_ITEMS: FileItem[] = [
         templates: ['common/SECURITY.md'],
         kinds: BOTH,
         optIn: 'pvr',
+        relies: {
+            on: 'pvr',
+            why: 'SECURITY.md sends reporters to private vulnerability reporting',
+        },
     },
     {
         name: 'zizmor',
@@ -203,6 +213,10 @@ export const FILE_ITEMS: FileItem[] = [
         templates: ['common/agent-dispatch.md'],
         kinds: BOTH,
         optIn: 'agentic',
+        relies: {
+            on: 'agentic',
+            why: 'agent dispatch counts on the agentic settings (a read-only Actions token, approval for fork PRs, its labels)',
+        },
     },
     // rookery's PR template and agent-task issue form: a starting point the
     // repo then edits, so written once and never compared again.
@@ -249,6 +263,10 @@ export const FILE_ITEMS: FileItem[] = [
         templates: ['common/relock-actions.yml'],
         kinds: BOTH,
         optIn: 'actions-relock',
+        relies: {
+            on: 'label-relock-actions',
+            why: 'relock-actions.yml runs on PRs labelled relock-actions',
+        },
     },
     {
         name: 'aube-relock',
@@ -309,6 +327,8 @@ export type FileAction = {
 type Selection = {
     kind: Kind
     skip: Set<string>
+    /** Items asked for by name: selected without their opt-in. */
+    named?: ReadonlySet<string>
     force: boolean
     enablePvr: boolean
     enableAgentic?: boolean
@@ -334,6 +354,7 @@ export function selectedItems(sel: Selection): FileItem[] {
     return FILE_ITEMS.filter((item) => {
         if (!item.kinds.includes(sel.kind) || sel.skip.has(item.name))
             return false
+        if (sel.named?.has(item.name)) return true
         switch (item.optIn) {
             case 'pvr':
                 return sel.enablePvr
@@ -803,7 +824,7 @@ export function applyFiles(dir: string, actions: FileAction[]): void {
     )
     if (linked.length > 0) {
         throw new Error(
-            `symlinked, nothing written (replace the link with a file to let init write it): ${linked.map((a) => a.target).join(', ')}`,
+            `symlinked, nothing written (replace the link with a file to let voidflow write it): ${linked.map((a) => a.target).join(', ')}`,
         )
     }
     for (const a of actions) {
@@ -812,4 +833,26 @@ export function applyFiles(dir: string, actions: FileAction[]): void {
         mkdirSync(dirname(path), { recursive: true })
         writeFileSync(path, a.content)
     }
+}
+
+/**
+ * The cron minute from a voidflow-written ci.yml, or else verify-lockfile.yml
+ * (which shares it), so a re-run stays unchanged even when ci.yml is skipped.
+ */
+export function existingCronMinute(dir: string): number | null {
+    const sources: [string, RegExp][] = [
+        ['ci.yml', /cron:\s*'(\d{1,2}) 6 \* \* \*'/],
+        ['verify-lockfile.yml', /cron:\s*'(\d{1,2}) 7 \* \* 1'/],
+        ['voidflow-drift.yml', /cron:\s*'(\d{1,2}) 5 \* \* 1'/],
+    ]
+    for (const [file, re] of sources) {
+        const path = join(dir, '.github/workflows', file)
+        if (!existsSync(path)) continue
+        const text = readFileSync(path, 'utf8')
+        if (!text.includes('Written by voidflow v')) continue
+        const m = re.exec(text)
+        const n = m ? Number(m[1]) : Number.NaN
+        if (n >= 0 && n <= 59) return n
+    }
+    return null
 }

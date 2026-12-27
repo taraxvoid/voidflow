@@ -16,6 +16,7 @@ import {
     enabledGroups,
     GROUPS,
     SETTING_GROUPS,
+    type SettingName,
     statedSettings,
 } from '../config/settings.ts'
 import {
@@ -26,7 +27,7 @@ import {
     relockCredentials,
     runActionsLock,
 } from './init/actions-lock.ts'
-import { colorEnabled, type Paint, painter, statusStyle } from './init/color.ts'
+import { colorEnabled, type Paint, painter } from './init/color.ts'
 import {
     disableConflicts,
     mergeSettings,
@@ -35,27 +36,36 @@ import {
 import { deployCtx, deploySteps } from './init/deploy-steps.ts'
 import {
     applyFiles,
+    existingCronMinute,
     FILE_ITEMS,
     type FileAction,
     fileNames,
     planFiles,
     selectedItems,
-    symlinkOnPath,
 } from './init/files.ts'
 import {
     credentialSource,
     type Gh,
     ghAvailable,
     ghCli,
-    ownerType,
+    isOwnerHandle,
+    resolveCodeOwner,
     resolveRepo,
     rulesetsPlanGated,
 } from './init/gh.ts'
+import {
+    compileAgentDispatch,
+    defaultGhAw,
+    type GhAw,
+    installDepsReview,
+} from './init/gh-aw.ts'
+import { aubeNotes, settingNotes } from './init/notes.ts'
 import {
     resolveSha as defaultResolveSha,
     type Kind,
     type RenderCtx,
 } from './init/render.ts'
+import { conflictDiffs, fileRow, row as reportRow } from './init/report.ts'
 import { runRulesets } from './init/rulesets.ts'
 import {
     manualReminders,
@@ -114,28 +124,18 @@ const OPTIONS = {
     apply: { type: 'boolean', default: false },
 } as const
 
-/** Whether package.json's `packageManager` names aube. */
-function usesAube(dir: string): boolean {
-    try {
-        // The repo init is setting up, which the person running it chose.
-        // eslint-disable-next-line security/detect-non-literal-fs-filename
-        const pkg = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8'))
-        return (
-            typeof pkg?.packageManager === 'string' &&
-            pkg.packageManager.startsWith('aube@')
-        )
-    } catch {
-        return false
-    }
-}
-
 const usage = (prog: string) => `usage: ${prog} --kind tool|site [flags] [dir]
+
+Sets up a whole repo: every starter file plus the repo settings, and the
+--enable-* flags add to that. For one file, use voidflow add <file>. For one
+setting, list it in voidflow.config.ts and run voidflow apply settings.
 
   --kind tool|site        required, except with --preset settings (it writes no files)
   --preset <name>         ${Object.keys(PRESETS).join('|')}(default full)
   --skip <name>           leave this file or setting out (comma-separated or repeated, names below)
   --only <name>           do just this file or setting, skipping the rest (repeatable, names below; not with --skip);
-                          an opt-in's name (pvr, ai-scan, agentic, actions-lock, actions-relock, aube-relock) also turns it on, with all its files and settings
+                          an opt-in's name (pvr, ai-scan, agentic, actions-lock, actions-relock, aube-relock) also turns it on, with all its files and settings;
+                          one of its files or settings (security, auto-merge) is done alone
   --enable-pvr            opt in: private vulnerability reporting and SECURITY.md
   --enable-ai-scan        opt in: AI Scan for pull requests and the repository
   --enable-agentic        opt in (experimental): deps-review (deprecated), its caller workflow, rookery's label sync, agent dispatch, PR template and agent-task issue form, and the repo settings and labels it relies on
@@ -160,10 +160,7 @@ Settings: ${settingNames().join(', ')}`
 type Deps = {
     gh?: Gh
     /** Runs `gh aw` in dir; for tests. */
-    ghAw?: (
-        args: string[],
-        dir: string,
-    ) => Promise<{ code: number; err: string }>
+    ghAw?: GhAw
     resolveSha?: (version: string) => Promise<string | null>
     /** Runs `gh actions-lock` in dir; for tests. */
     ghActionsLock?: GhActionsLock
@@ -181,48 +178,8 @@ const shellWord = (w: string) =>
 /** Set once per run from the flags and environment; plain text until then. */
 let paint: Paint = (_style, text) => text
 
-const row = (status: string, name: string, extra = '') => {
-    const style = statusStyle(status)
-    const label = status.padEnd(16)
-    return `  ${style ? paint(style, label) : label}${extra ? `${name.padEnd(28)} ${extra}` : name}`
-}
-
-/**
- * The cron minute from a voidflow-written ci.yml, or else verify-lockfile.yml
- * (which shares it), so a re-run stays unchanged even when ci.yml is skipped.
- */
-function existingCronMinute(dir: string): number | null {
-    const sources: [string, RegExp][] = [
-        ['ci.yml', /cron:\s*'(\d{1,2}) 6 \* \* \*'/],
-        ['verify-lockfile.yml', /cron:\s*'(\d{1,2}) 7 \* \* 1'/],
-        ['voidflow-drift.yml', /cron:\s*'(\d{1,2}) 5 \* \* 1'/],
-    ]
-    for (const [file, re] of sources) {
-        const path = join(dir, '.github/workflows', file)
-        if (!existsSync(path)) continue
-        const text = readFileSync(path, 'utf8')
-        if (!text.includes('Written by voidflow v')) continue
-        const m = re.exec(text)
-        const n = m ? Number(m[1]) : Number.NaN
-        if (n >= 0 && n <= 59) return n
-    }
-    return null
-}
-
-async function defaultGhAw(
-    args: string[],
-    dir: string,
-): Promise<{ code: number; err: string }> {
-    try {
-        const r = await capture(['gh', 'aw', ...args], undefined, {
-            timeoutMs: 120_000,
-            cwd: dir,
-        })
-        return { code: r.code, err: r.err }
-    } catch (e) {
-        return { code: 127, err: (e as Error).message }
-    }
-}
+const row = (status: string, name: string, extra = '') =>
+    reportRow(paint, status, name, extra)
 
 /** The gh-aw version the reusable agentic-locks workflow compiles with by default. */
 function agenticLocksGhAwVersion(): string | null {
@@ -250,56 +207,6 @@ function dispatchDocs(): string | undefined {
     } catch {
         return undefined
     }
-}
-
-/** Install the deps-review workflow with `gh aw add`, pinned to this version. */
-async function installDepsReview(
-    dir: string,
-    version: string,
-    dryRun: boolean,
-    run: NonNullable<Deps['ghAw']>,
-): Promise<{ name: string; status: string; detail: string }> {
-    const name = 'deps-review'
-    const spec = `taraxvoid/voidflow/agentic@v${version}`
-    if (existsSync(join(dir, '.github/workflows/deps-review.md')))
-        return { name, status: 'unchanged', detail: '' }
-    if (dryRun)
-        return { name, status: 'would-apply', detail: `gh aw add ${spec}` }
-    const r = await run(['add', spec], dir)
-    return r.code === 0
-        ? { name, status: 'applied', detail: `gh aw add ${spec}` }
-        : {
-              name,
-              status: 'failed',
-              detail: `${r.err.trim().split('\n')[0] || `exit ${r.code}`}; install gh-aw and run: gh aw add ${spec}`,
-          }
-}
-
-/**
- * Compile the agent dispatch caller with `gh aw compile`, which also fetches
- * rookery's shared component into .github/aw/. Only when init wrote the
- * Markdown or its lock is missing, so a re-run leaves a committed lock alone.
- */
-async function compileAgentDispatch(
-    dir: string,
-    action: FileAction,
-    dryRun: boolean,
-    run: NonNullable<Deps['ghAw']>,
-): Promise<{ name: string; status: string; detail: string }> {
-    const name = 'agent-dispatch'
-    const cmd = 'gh aw compile agent-dispatch'
-    const lock = join(dir, '.github/workflows/agent-dispatch.lock.yml')
-    if (action.status === 'unchanged' && existsSync(lock))
-        return { name, status: 'unchanged', detail: '' }
-    if (dryRun) return { name, status: 'would-apply', detail: cmd }
-    const r = await run(['compile', 'agent-dispatch'], dir)
-    return r.code === 0
-        ? { name, status: 'applied', detail: cmd }
-        : {
-              name,
-              status: 'failed',
-              detail: `${r.err.trim().split('\n')[0] || `exit ${r.code}`}; install gh-aw and run: ${cmd}`,
-          }
 }
 
 async function isWorkTree(dir: string): Promise<boolean> {
@@ -402,40 +309,6 @@ function rerunSkipping(
     return words.map(shellWord).join(' ')
 }
 
-/** A unified diff from the file at `path` to `content`, hunks only. */
-async function diffHunks(path: string, content: string): Promise<string[]> {
-    const r = await capture(
-        [
-            'git',
-            'diff',
-            '--no-index',
-            '--no-ext-diff',
-            '--no-textconv',
-            '--text',
-            '--no-color',
-            '--',
-            path,
-            '-',
-        ],
-        content,
-        { timeoutMs: 15_000 },
-    )
-    // 1 is "they differ".
-    if (r.code > 1) throw new Error(r.err.trim() || `git diff exit ${r.code}`)
-    const lines = r.out.replace(/\n$/, '').split('\n')
-    const start = lines.findIndex((l) => l.startsWith('@@'))
-    return start < 0 ? [] : lines.slice(start)
-}
-
-const diffStyle = (line: string) =>
-    line.startsWith('@@')
-        ? 'cyan'
-        : line.startsWith('+')
-          ? 'green'
-          : line.startsWith('-')
-            ? 'red'
-            : null
-
 /** Repeated list flags with comma-separated parts, flattened and trimmed. */
 const splitList = (values: string[]) =>
     values.flatMap((v) => v.split(',').map((s) => s.trim()))
@@ -501,8 +374,16 @@ export async function main(
         values['agentic-stage'],
     )
     for (const g of onlyGroups) values[`enable-${g}`] = true
+    // A setting named by itself (`--only auto-merge`) is turned on without the
+    // rest of its group; the baseline is on anyway.
+    const onlySettings = values.only.filter(
+        (n): n is SettingName =>
+            Object.hasOwn(SETTING_GROUPS, n) &&
+            SETTING_GROUPS[n] !== 'baseline' &&
+            !(GROUPS as readonly string[]).includes(n),
+    )
     if (
-        onlyGroups.size > 0 &&
+        (onlyGroups.size > 0 || onlySettings.length > 0) &&
         existsSync(join(resolve(positionals[0] ?? '.'), CONFIG_FILE))
     )
         only.add('config')
@@ -516,10 +397,7 @@ export async function main(
         fail(`${dir} is not a git work tree (run git init first)`, prog)
 
     const owner = values.owner
-    if (
-        owner !== undefined &&
-        !/^@[A-Za-z0-9][\w-]*(?:\/[A-Za-z0-9][\w-]*)?$/.test(owner)
-    )
+    if (owner !== undefined && !isOwnerHandle(owner))
         fail(`invalid --owner "${owner}", expected @user or @org/team`, prog)
 
     const stage = values['agentic-stage']
@@ -575,15 +453,16 @@ export async function main(
             `--preset rulesets needs --kind tool|site or a ${CONFIG_FILE}`,
             prog,
         )
-    const clash = disableConflicts(existingConfig?.settings, flagGroups)
+    const flagSettings = [...flagGroups, ...onlySettings]
+    const clash = disableConflicts(existingConfig?.settings, flagSettings)
     if (clash.length > 0)
         fail(
-            `${CONFIG_FILE} disables ${clash.join(', ')}, which the --enable flags would turn on; take ${clash.length > 1 ? 'them' : 'it'} out of settings.disable (or drop the false) first`,
+            `${CONFIG_FILE} disables ${clash.join(', ')}, which this run's flags would turn on; take ${clash.length > 1 ? 'them' : 'it'} out of settings.disable (or drop the false) first`,
             prog,
         )
     const merged = mergeSettings(
         existingConfig?.settings,
-        flagGroups,
+        flagSettings,
         values.skip,
     )
     const enabled = enabledGroups(merged.settings?.enable)
@@ -638,31 +517,14 @@ export async function main(
         const actionsLock =
             existsSync(join(dir, '.github/workflows/actions.lock')) ||
             (enableActionsLock && wants('actions-lock'))
-        // An organization cannot be a code owner, only its users and teams.
-        let ownerHandle = owner ?? null
         const codeownersWanted =
             (picked === null || picked.has('codeowners')) &&
             !skipNames.includes('codeowners')
-        let ownerWhy: string | null = null
-        if (owner === undefined && codeownersWanted && !repo)
-            ownerWhy = 'there is no repo to take the owner from'
-        if (owner === undefined && codeownersWanted && repo) {
-            const login = repo.split('/')[0] as string
-            const gh = deps.gh ?? ghCli()
-            const type =
-                (await ghAvailable(gh)) === null
-                    ? await ownerType(gh, login)
-                    : null
-            if (type === 'Organization') {
-                ownerWhy = `${login} is an organization, which cannot be a code owner`
-            } else {
-                ownerHandle = `@${login}`
-                if (type === null)
-                    notes.push(
-                        `could not tell whether ${login} is a user; if it is an organization, pass --owner @${login}/team or @user for CODEOWNERS`,
-                    )
-            }
-        }
+        const codeOwner = codeownersWanted
+            ? await resolveCodeOwner(deps.gh ?? ghCli(), owner, repo)
+            : { handle: owner ?? null }
+        if (codeOwner.note) notes.push(codeOwner.note)
+        const ownerWhy = codeOwner.why ?? null
         // No usable owner: a placeholder would ship a CODEOWNERS that owns
         // nothing, so require --owner instead of writing it.
         const dropCodeowners = ownerWhy !== null
@@ -681,7 +543,7 @@ export async function main(
                 existingCronMinute(dir) ?? Math.floor(Math.random() * 60),
             stage,
             actionsLock,
-            owner: ownerHandle,
+            owner: codeOwner.handle,
             config: withSettings(existingConfig ?? { kind }, merged.settings),
             ...deployCtx(dir),
         }
@@ -693,6 +555,8 @@ export async function main(
         const sel = {
             kind,
             skip,
+            // Naming an opt-in's file is asking for it, without the opt-in.
+            named: new Set(values.only),
             force: values.force,
             enablePvr,
             enableAgentic: values['enable-agentic'],
@@ -723,11 +587,6 @@ export async function main(
         fileActions = planFiles(dir, { ...sel, lockPaths: scope.paths }, ctx)
         const conflicts = fileActions.filter((a) => a.status === 'conflict')
         const blocked = conflicts.length > 0
-        // Rows that would change a file read "would ..." whenever nothing is
-        // written (dry run, or blocked by a conflict), so a row never claims
-        // a change that did not happen.
-        const writesNothing = dryRun || blocked
-        const changes = new Set(['create', 'overwrite', 'merge'])
         out.push(
             blocked
                 ? 'files (nothing written):'
@@ -735,56 +594,10 @@ export async function main(
                   ? 'files (dry run):'
                   : 'files:',
         )
-        for (const a of fileActions) {
-            const status =
-                writesNothing && changes.has(a.status)
-                    ? `would ${a.status}`
-                    : a.status
-            const detail =
-                a.detail ??
-                (a.status === 'conflict'
-                    ? 'exists and differs from the voidflow template'
-                    : '')
-            out.push(
-                row(
-                    status,
-                    a.name,
-                    [a.target, detail].filter(Boolean).join('  '),
-                ),
-            )
-        }
-        if (values.diff) {
-            out.push('diffs (- yours, + voidflow):')
-            if (!blocked) out.push('  no conflicting files')
-            for (const a of conflicts) {
-                out.push(
-                    paint('bold', `--- ${a.target}`),
-                    paint('bold', `+++ ${a.target} (voidflow)`),
-                )
-                // The file behind a link can be outside the repo.
-                if (symlinkOnPath(dir, a.target)) {
-                    out.push(
-                        '  no diff: symlinked, and init never writes through a link',
-                    )
-                    continue
-                }
-                let hunks: string[]
-                try {
-                    hunks = await diffHunks(join(dir, a.target), a.content)
-                } catch (e) {
-                    out.push(`  diff failed: ${(e as Error).message}`)
-                    continue
-                }
-                out.push(
-                    ...hunks.map((l) => {
-                        const style = diffStyle(l)
-                        return style ? paint(style, l) : l
-                    }),
-                )
-                if (hunks.length === 0)
-                    out.push(`  no diff: ${a.detail ?? 'same content'}`)
-            }
-        }
+        for (const a of fileActions)
+            out.push(fileRow(paint, a, dryRun || blocked))
+        if (values.diff)
+            out.push(...(await conflictDiffs(paint, dir, conflicts)))
         if (blocked) {
             exitCode = 1
             const rerun = rerunSkipping(
@@ -884,7 +697,7 @@ export async function main(
         // Compiled whenever its Markdown is planned, also when --only or
         // --skip leaves deps-review out.
         const dispatch = fileActions.find((a) => a.name === 'agent-dispatch')
-        if (enableAgentic && dispatch && conflicts.length === 0) {
+        if (dispatch && conflicts.length === 0) {
             const c = await compileAgentDispatch(
                 dir,
                 dispatch,
@@ -955,13 +768,7 @@ export async function main(
                     'relock-aube',
                 ),
             )
-            if (!usesAube(dir))
-                notes.push(
-                    "package.json's packageManager does not name aube; relock-aube relocks with aube, so it fits only an aube repo (with aube pinned in mise.toml)",
-                )
-            notes.push(
-                "relock-aube relocks Renovate's PRs, but Renovate's lockFileMaintenance still runs pnpm and fails in an aube repo; turn it off in renovate.json (lockFileMaintenance.enabled: false) and run `aube update` by hand instead",
-            )
+            notes.push(...aubeNotes(dir))
         }
     }
 
@@ -1057,6 +864,21 @@ export async function main(
             )
         }
     }
+
+    if (!fileActions.some((a) => a.status === 'conflict'))
+        notes.push(
+            ...settingNotes(
+                fileActions.filter((a) => values.only.includes(a.name)),
+                merged.settings,
+                existingConfig !== undefined,
+            ),
+        )
+    const fileSkips: readonly string[] = existingConfig?.settings?.skip ?? []
+    for (const n of values.only)
+        if (fileSkips.includes(n))
+            notes.push(
+                `${n} was left alone: settings.skip in ${CONFIG_FILE} lists it`,
+            )
 
     const relockPlanned = fileActions.some((a) => a.name === 'actions-relock')
     if (relockPlanned && !preset.settings) {

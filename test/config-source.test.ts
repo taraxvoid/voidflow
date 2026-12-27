@@ -120,6 +120,21 @@ describe('mergeSettings', () => {
         })
     })
 
+    test('a single setting is added once, and not when its group is on', () => {
+        expect(mergeSettings(undefined, ['auto-merge'], [])).toEqual({
+            settings: { enable: ['auto-merge'] },
+            added: ['settings.enable + auto-merge'],
+        })
+        for (const file of [
+            { enable: ['agentic'] },
+            { enable: ['auto-merge'] },
+            { 'auto-merge': true },
+        ] as const)
+            expect(
+                mergeSettings(file as SettingsConfig, ['auto-merge'], []).added,
+            ).toEqual([])
+    })
+
     test('a false key conflicts only with the flag named after it', () => {
         const file = { pvr: false, 'auto-merge': false } as const
         expect(disableConflicts(file, ['pvr', 'agentic'])).toEqual(['pvr'])
