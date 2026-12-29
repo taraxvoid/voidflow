@@ -76,7 +76,7 @@
             "prPriority": 9
         },
         {
-            "description": "Our own package (stable releases only, canaries are prereleases Renovate skips) skips the Monday schedule so callers get the bump PR as soon as the release-age gate lets it through. Last so it wins over the grouping rules above",
+            "description": "Our own package (stable releases only, canaries are prereleases Renovate skips) waits out the release age like everything else, then skips the Monday schedule. Last so it wins over the grouping rules above",
             "matchPackageNames": [
                 "@taraxvoid/voidflow",
                 "voidflow",

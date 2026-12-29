@@ -269,7 +269,7 @@ export default {
   one setting; a group's name (the `init` flag: `--enable-agentic` is
   `agentic`) turns on all of its settings and is what makes `init` write the
   group's files. `actions-relock` implies `actions-lock`, which has no
-  settings of its own (it adds files only), and neither has `aube-relock`.
+  settings of its own (it adds files only), and neither have `aube-relock` and `biome-fix`.
 - `disable` checks that a setting is off, and `apply` turns it off (its row
   says `off`). It wins over a group, so `enable: ['agentic']` with
   `disable: ['auto-merge']` is the agentic group without auto-merge.
@@ -304,6 +304,7 @@ export default {
 | actions-lock | none (files only) |
 | actions-relock | `label-relock-actions` |
 | aube-relock | none (files only) |
+| biome-fix | none (files only) |
 <!-- settings:end -->
 
 Taking a group out of `enable`, or skipping a setting, stops checking it

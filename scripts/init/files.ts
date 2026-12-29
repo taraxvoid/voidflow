@@ -39,6 +39,7 @@ export type FileItem = {
         | 'actions-lock'
         | 'actions-relock'
         | 'aube-relock'
+        | 'biome-fix'
     /** Existing files that already fill this item's role; the item is left alone when one is present. */
     altTargets?: string[]
     /** The repo owns this file: no marker, and an existing one is kept unless forced. */
@@ -290,6 +291,13 @@ export const FILE_ITEMS: FileItem[] = [
         kinds: BOTH,
         optIn: 'aube-relock',
     },
+    {
+        name: 'biome-fix',
+        target: '.github/workflows/biome-fix.yml',
+        templates: ['common/biome-fix.yml'],
+        kinds: BOTH,
+        optIn: 'biome-fix',
+    },
 ]
 
 /** Renovate preset that automerges low-risk updates once deps-review is required. */
@@ -351,6 +359,7 @@ type Selection = {
     enableActionsLock?: boolean
     enableActionsRelock?: boolean
     enableAubeRelock?: boolean
+    enableBiomeFix?: boolean
     /** `voidflow add` is writing: the marker names it instead of `init`. */
     viaAdd?: boolean
     /** Workflows the lockfile workflows are limited to; null or unset runs on the whole directory. */
@@ -386,6 +395,8 @@ export function selectedItems(sel: Selection): FileItem[] {
                 return sel.enableActionsRelock === true
             case 'aube-relock':
                 return sel.enableAubeRelock === true
+            case 'biome-fix':
+                return sel.enableBiomeFix === true
             default:
                 return true
         }

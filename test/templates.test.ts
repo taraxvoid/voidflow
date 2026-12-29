@@ -115,6 +115,7 @@ describe('templates', () => {
         expect(b).toMatch(/^scanner = /m)
         expect(b).not.toContain('[test]')
         expect(b).toMatch(/^minimumReleaseAge = 259200/m)
+        // Nothing is exempt, voidflow included.
         expect(b).not.toContain('minimumReleaseAgeExcludes')
         for (const k of ['tool', 'site']) {
             const dev = JSON.parse(

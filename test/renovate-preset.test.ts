@@ -5,7 +5,7 @@ const preset = await Bun.file(
 ).json()
 
 describe('renovate preset (default.json)', () => {
-    test('gates updates on a 3-day release age, our own package included', () => {
+    test('gates every update on a 3-day release age, our own package too', () => {
         expect(preset.minimumReleaseAge).toBe('3 days')
         const own = preset.packageRules.find((r: any) =>
             r.matchPackageNames?.includes('@taraxvoid/voidflow'),
