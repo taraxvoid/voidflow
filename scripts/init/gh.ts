@@ -214,3 +214,45 @@ export async function ownerType(
         return null
     }
 }
+
+/** A `--owner` value CODEOWNERS accepts: `@user` or `@org/team`. */
+export function isOwnerHandle(s: string): boolean {
+    const parts = s.slice(1).split('/')
+    return (
+        s.startsWith('@') &&
+        parts.length <= 2 &&
+        parts.every((p) => /^[A-Za-z0-9][\w-]*$/.test(p))
+    )
+}
+
+/**
+ * The CODEOWNERS owner: `override`, or the repo's owner when it is a user (an
+ * organization cannot be a code owner, only its users and teams). `why` is set
+ * when there is none to use.
+ */
+export async function resolveCodeOwner(
+    gh: Gh,
+    override: string | undefined,
+    repo: string | null,
+): Promise<{ handle: string | null; why?: string; note?: string }> {
+    if (override !== undefined) return { handle: override }
+    if (!repo)
+        return {
+            handle: null,
+            why: 'there is no repo to take the owner from',
+        }
+    const login = repo.split('/')[0] as string
+    const type =
+        (await ghAvailable(gh)) === null ? await ownerType(gh, login) : null
+    if (type === 'Organization')
+        return {
+            handle: null,
+            why: `${login} is an organization, which cannot be a code owner`,
+        }
+    if (type === null)
+        return {
+            handle: `@${login}`,
+            note: `could not tell whether ${login} is a user; if it is an organization, pass --owner @${login}/team or @user for CODEOWNERS`,
+        }
+    return { handle: `@${login}` }
+}

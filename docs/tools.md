@@ -39,7 +39,8 @@ is only `SEE LICENSE IN <file>` isn't read.
 "check:licenses": "check-licenses"
 ```
 
-**`voidflow` CLI** - [`init`](init.md), and branch rulesets, repo settings and
+**`voidflow` CLI** - [`init`](init.md) for a whole repo, [`add`](add.md) for one
+starter file, and branch rulesets, repo settings and
 scoped Cloudflare deploy tokens as code, from the repo's own
 [`voidflow.config.ts`](config.md). Run it with `bunx` or `npx` (Node 24+)
 inside the repo; no voidflow checkout needed. Rulesets and settings need

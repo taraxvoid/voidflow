@@ -12,6 +12,7 @@ import {
     writeFileSync,
 } from 'node:fs'
 import { basename, dirname, join, resolve } from 'node:path'
+import type { EnableName } from '../../config/settings.ts'
 import { packageRoot } from '../lib/package-root.ts'
 import { json } from '../lib/template-format.ts'
 import { scopeLockWorkflow } from './actions-lock.ts'
@@ -42,6 +43,11 @@ export type FileItem = {
     altTargets?: string[]
     /** The repo owns this file: no marker, and an existing one is kept unless forced. */
     repoOwned?: true
+    /**
+     * What the file needs from the repo's settings: a name for
+     * settings.enable, and why.
+     */
+    relies?: { on: EnableName; why: string }
 }
 
 const BOTH: Kind[] = ['tool', 'site']
@@ -174,6 +180,10 @@ export const FILE_ITEMS: FileItem[] = [
         templates: ['common/SECURITY.md'],
         kinds: BOTH,
         optIn: 'pvr',
+        relies: {
+            on: 'pvr',
+            why: 'SECURITY.md sends reporters to private vulnerability reporting',
+        },
     },
     {
         name: 'zizmor',
@@ -218,6 +228,10 @@ export const FILE_ITEMS: FileItem[] = [
         templates: ['common/agent-dispatch.md'],
         kinds: BOTH,
         optIn: 'agentic',
+        relies: {
+            on: 'agentic',
+            why: 'agent dispatch counts on the agentic settings (a read-only Actions token, approval for fork PRs, its labels)',
+        },
     },
     // rookery's PR template and agent-task issue form: a starting point the
     // repo then edits, so written once and never compared again.
@@ -264,6 +278,10 @@ export const FILE_ITEMS: FileItem[] = [
         templates: ['common/relock-actions.yml'],
         kinds: BOTH,
         optIn: 'actions-relock',
+        relies: {
+            on: 'label-relock-actions',
+            why: 'relock-actions.yml runs on PRs labelled relock-actions',
+        },
     },
     {
         name: 'aube-relock',
@@ -324,6 +342,8 @@ export type FileAction = {
 type Selection = {
     kind: Kind
     skip: Set<string>
+    /** Items asked for by name: selected without their opt-in. */
+    named?: ReadonlySet<string>
     force: boolean
     enablePvr: boolean
     enableAgentic?: boolean
@@ -331,6 +351,8 @@ type Selection = {
     enableActionsLock?: boolean
     enableActionsRelock?: boolean
     enableAubeRelock?: boolean
+    /** `voidflow add` is writing: the marker names it instead of `init`. */
+    viaAdd?: boolean
     /** Workflows the lockfile workflows are limited to; null or unset runs on the whole directory. */
     lockPaths?: string[] | null
     /** What merging settings changes in an existing voidflow.config.ts; unset when nothing. */
@@ -349,6 +371,7 @@ export function selectedItems(sel: Selection): FileItem[] {
     return FILE_ITEMS.filter((item) => {
         if (!item.kinds.includes(sel.kind) || sel.skip.has(item.name))
             return false
+        if (sel.named?.has(item.name)) return true
         switch (item.optIn) {
             case 'pvr':
                 return sel.enablePvr
@@ -367,6 +390,15 @@ export function selectedItems(sel: Selection): FileItem[] {
                 return true
         }
     })
+}
+
+/** Whether the item's content depends on the kind, or only one kind has it. */
+export function differsByKind(item: FileItem): boolean {
+    return (
+        item.kinds.length === 1 ||
+        item.name === 'config' ||
+        item.templates.some((t) => t.includes('{kind}'))
+    )
 }
 
 /** Names of the file items that apply to `kind`. */
@@ -597,10 +629,18 @@ function altPresent(path: string): boolean {
 export function planFiles(
     dir: string,
     sel: Selection,
-    ctx: RenderCtx,
+    runCtx: RenderCtx,
 ): FileAction[] {
     const actions: FileAction[] = []
     for (const item of selectedItems(sel)) {
+        const ctx: RenderCtx = sel.viaAdd
+            ? {
+                  ...runCtx,
+                  addArgs: differsByKind(item)
+                      ? `${item.name} --kind ${runCtx.kind}`
+                      : item.name,
+              }
+            : runCtx
         const path = join(dir, item.target)
         const alt = item.altTargets?.find((t) => altPresent(join(dir, t)))
         if (alt && !existsSync(path)) {
@@ -713,7 +753,7 @@ export function planFiles(
               : 'conflict'
         actions.push({ ...base, status, content })
     }
-    const bump = planArbitrePin(dir, actions, ctx)
+    const bump = planArbitrePin(dir, actions, runCtx)
     if (bump) actions.push(bump)
     return actions
 }
@@ -835,7 +875,7 @@ export function applyFiles(dir: string, actions: FileAction[]): void {
     )
     if (linked.length > 0) {
         throw new Error(
-            `symlinked, nothing written (replace the link with a file to let init write it): ${linked.map((a) => a.target).join(', ')}`,
+            `symlinked, nothing written (replace the link with a file to let voidflow write it): ${linked.map((a) => a.target).join(', ')}`,
         )
     }
     for (const a of actions) {
@@ -844,4 +884,29 @@ export function applyFiles(dir: string, actions: FileAction[]): void {
         mkdirSync(dirname(path), { recursive: true })
         writeFileSync(path, a.content)
     }
+}
+
+/**
+ * The cron minute from a voidflow-written ci.yml, or else verify-lockfile.yml
+ * (which shares it), so a re-run stays unchanged even when ci.yml is skipped.
+ */
+export function existingCronMinute(dir: string): number | null {
+    const sources: [string, RegExp][] = [
+        ['ci.yml', /cron:\s*'(\d{1,2}) 6 \* \* \*'/],
+        ['verify-lockfile.yml', /cron:\s*'(\d{1,2}) 7 \* \* 1'/],
+        ['voidflow-drift.yml', /cron:\s*'(\d{1,2}) 5 \* \* 1'/],
+    ]
+    for (const [file, re] of sources) {
+        const path = join(dir, '.github/workflows', file)
+        // One of the fixed names above, in the repo this runs in.
+        // eslint-disable-next-line security/detect-non-literal-fs-filename
+        if (!existsSync(path)) continue
+        // eslint-disable-next-line security/detect-non-literal-fs-filename
+        const text = readFileSync(path, 'utf8')
+        if (!text.includes('Written by voidflow v')) continue
+        const m = re.exec(text)
+        const n = m ? Number(m[1]) : Number.NaN
+        if (n >= 0 && n <= 59) return n
+    }
+    return null
 }

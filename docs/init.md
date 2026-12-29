@@ -2,6 +2,10 @@
 
 Every preset, flag, skip name, file and setting `init` handles, and how to try a canary release.
 
+`init` sets up a whole repo, and the `--enable-*` flags add to that setup. For
+one file, use [`voidflow add`](add.md); for one setting, list it in
+[`voidflow.config.ts`](config.md#settings) and run `voidflow apply settings`.
+
 `init` is experimental: its flags may change in a minor
 ([`STABILITY.md`](../STABILITY.md#experimental)).
 
@@ -22,8 +26,8 @@ Every preset, flag, skip name, file and setting `init` handles, and how to try a
 |---|---|
 | `--kind tool\|site` | which starter files to write; required except with `--preset settings`, or `--preset rulesets` in a repo with a `voidflow.config.ts` |
 | `--skip <name>` | leave one file or setting out (repeatable, [names below](#skip-names)) |
-| `--only <name>` | do just this file or setting and skip the rest (repeatable, same [names](#skip-names)). An opt-in's name (`pvr`, `ai-scan`, `agentic`, `actions-lock`, `actions-relock`, `aube-relock`) also turns it on with all its files and settings, plus the base files it changes (`zizmor` and `arbitre` for `actions-lock`, `renovate` for `agentic` at the gate stage): `--only pvr` is `--enable-pvr` with just the `pvr` setting and `SECURITY.md`. A `--preset` still limits the halves that run, so `--only pvr --preset files` writes `SECURITY.md` but leaves the setting. Cannot be combined with `--skip`. The selection itself is not recorded in `voidflow.config.ts`; an opt-in it turns on is, when the file exists |
-| `--enable-pvr` | opt in: private vulnerability reporting, and a `SECURITY.md` pointing at it |
+| `--only <name>` | do just this file or setting and skip the rest (repeatable, same [names](#skip-names)). An opt-in's name (`pvr`, `ai-scan`, `agentic`, `actions-lock`, `actions-relock`, `aube-relock`) also turns it on with all its files and settings, plus the base files it changes (`zizmor` and `arbitre` for `actions-lock`, `renovate` for `agentic` at the gate stage): `--only pvr` is `--enable-pvr` with just the `pvr` setting and `SECURITY.md`. A `--preset` still limits the halves that run, so `--only pvr --preset files` writes `SECURITY.md` but leaves the setting. The name of one file or setting in an opt-in (`security`, `auto-merge`) does just that one. Cannot be combined with `--skip`. The selection itself is not recorded in `voidflow.config.ts`; an opt-in or opt-in setting it turns on is, when the file exists |
+| `--enable-pvr` | opt in: private vulnerability reporting, and a `SECURITY.md` pointing at it, on top of everything else (for the file alone: `voidflow add security`) |
 | `--enable-ai-scan` | opt in: AI Scan for pull requests and for the repository (`repository_scan`, preview) |
 | `--enable-agentic` | opt in, experimental: [deps-review](agentic.md#deps-review) (deprecated), rookery's [agent dispatch](#files) and the repo settings and labels they rely on. deps-review's Anthropic [credentials](agentic.md#credentials) (four Actions variables) and agent dispatch's `COPILOT_GITHUB_TOKEN` Actions secret are manual steps |
 | `--agentic-stage shadow\|gate` | with `--enable-agentic`: `shadow` (default, nothing merges) or `gate` (adds the gate job and Renovate automerge). Automerge is only safe once `deps-review` is a required status check, which init does not set: add it to `rulesets.checks` in the repo's `voidflow.config.ts` |
