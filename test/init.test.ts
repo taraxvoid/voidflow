@@ -617,7 +617,7 @@ describe('voidflow init', () => {
         writeFileSync(join(dir, 'mise.toml'), '[tools]\nmine = "1"\n')
         writeFileSync(
             join(dir, 'package.json'),
-            '{ "scripts": { "test": "mine" } }\n',
+            '{ "scripts": { "lint": "mine" } }\n',
         )
         const r = await run(['--kind', 'tool', '--diff', '--dry-run', dir])
         expect(r.code).toBe(1)
@@ -625,7 +625,7 @@ describe('voidflow init', () => {
         expect(r.out).toContain('\n-mine = "1"\n')
         expect(r.out).toMatch(/\n\+lefthook = /)
         expect(r.out).toContain('--- package.json')
-        expect(r.out).not.toMatch(/\n\+.*"test": "mine"/)
+        expect(r.out).not.toMatch(/\n\+.*"lint": "mine"/)
         expect(r.out).not.toContain('--- lefthook.yml')
         expect(existsSync(join(dir, 'lefthook.yml'))).toBe(false)
     })

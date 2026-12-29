@@ -878,6 +878,7 @@ jobs:
           git push "https://x-access-token:\${TOKEN}@github.com/\${REPO}.git" "HEAD:refs/heads/\${HEAD_REF}"
 `
 
+const FORMAT = 'biome check --write .'
 const PREPARE =
     "lefthook install || echo 'lefthook not installed (run mise install); git hooks skipped'"
 
@@ -1049,8 +1050,10 @@ rules:
             scripts: {
                 prepare: PREPARE,
                 lint: 'biome check .',
+                format: FORMAT,
                 check: 'tsc --noEmit',
-                test: 'bun test',
+                // A new repo has no tests yet, and CI runs this script.
+                test: 'bun test --pass-with-no-tests',
                 'check:licenses': 'check-licenses',
                 'check:voidflow': 'voidflow check',
             },
@@ -1099,6 +1102,7 @@ export default definePreviewConfig({ ciPort: 4141 })
             scripts: {
                 prepare: PREPARE,
                 lint: 'biome check .',
+                format: FORMAT,
                 'check:licenses': 'check-licenses',
                 'check:voidflow': 'voidflow check',
                 'test:e2e:all': 'playwright test',
@@ -1113,6 +1117,31 @@ export default definePreviewConfig({ ciPort: 4141 })
                 '@socketsecurity/bun-security-scanner': scanner,
             },
         }),
+    )
+    // Merged only into a package.json that has astro and no `check` of its
+    // own. Ranges, not pins: @astrojs/check does not support TypeScript 7 yet.
+    t.set(
+        'site/package-astro.json',
+        json({
+            scripts: { check: 'astro check' },
+            devDependencies: {
+                '@astrojs/check': '^0.9.12',
+                typescript: '^6.0.3',
+            },
+        }),
+    )
+    // Not named .spec.ts here, or this repo's own `bun test` picks it up.
+    t.set(
+        'site/smoke.ts',
+        `// A first test, so CI has one to run. Yours to edit.
+import { expect, test } from '@playwright/test'
+
+test('the home page loads', async ({ page }) => {
+    const response = await page.goto('/')
+    expect(response?.ok()).toBe(true)
+    await expect(page).toHaveTitle(/\\S/)
+})
+`,
     )
     t.set('site/fnox.toml', siteFnox(root))
     t.set(

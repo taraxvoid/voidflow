@@ -1098,6 +1098,8 @@ export async function main(
     }
     out.push('next:')
     if (wantFiles) out.push('  mise install', '  bun install')
+    if (fileActions.some((a) => a.name === 'biome'))
+        out.push('  bun run format   (CI checks formatting)')
     if (
         fileActions.some((a) => a.name === 'config') &&
         !fileActions.some((a) => a.status === 'conflict')

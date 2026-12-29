@@ -2,8 +2,9 @@
     "scripts": {
         "prepare": "lefthook install || echo 'lefthook not installed (run mise install); git hooks skipped'",
         "lint": "biome check .",
+        "format": "biome check --write .",
         "check": "tsc --noEmit",
-        "test": "bun test",
+        "test": "bun test --pass-with-no-tests",
         "check:licenses": "check-licenses",
         "check:voidflow": "voidflow check"
     },

@@ -133,6 +133,21 @@ export const FILE_ITEMS: FileItem[] = [
             'playwright.config.cjs',
         ],
     },
+    // Without a test `playwright test` fails. A repo that already has a
+    // Playwright config has its own tests, wherever they live.
+    {
+        name: 'smoke',
+        target: 'test/e2e/smoke.spec.ts',
+        templates: ['site/smoke.ts'],
+        kinds: ['site'],
+        repoOwned: true,
+        altTargets: [
+            'playwright.config.js',
+            'playwright.config.ts',
+            'playwright.config.mjs',
+            'playwright.config.cjs',
+        ],
+    },
     {
         name: 'fnox',
         target: 'fnox.toml',
@@ -149,7 +164,7 @@ export const FILE_ITEMS: FileItem[] = [
     {
         name: 'package',
         target: 'package.json',
-        templates: ['{kind}/package.json'],
+        templates: ['{kind}/package.json', '?{kind}/package-astro.json'],
         kinds: BOTH,
         merge: 'package',
     },
@@ -420,8 +435,12 @@ function planGitignore(
 
 type Pkg = Record<string, unknown> & {
     scripts?: Record<string, string>
+    dependencies?: Record<string, string>
     devDependencies?: Record<string, string>
 }
+
+/** Scripts added when missing; a repo's own version is kept, not a conflict. */
+const KEEP_OWN_SCRIPTS = new Set(['format', 'test'])
 
 function detectIndent(text: string): string {
     const m = text.match(/^([ \t]+)\S/m)
@@ -474,7 +493,20 @@ function planPackage(
     const devDeps = { ...(pkg.devDependencies ?? {}) }
     const conflicts: string[] = []
     let changed = false
+    // CI skips the typecheck without a `check` script.
+    const hasAstro = [pkg.dependencies, pkg.devDependencies].some(
+        (d) => isObj(d) && 'astro' in (d as object),
+    )
+    if (texts[1] && hasAstro && !('check' in scripts)) {
+        const astro = JSON.parse(texts[1]) as Pkg
+        fragment.scripts = { ...fragment.scripts, ...astro.scripts }
+        fragment.devDependencies = {
+            ...fragment.devDependencies,
+            ...astro.devDependencies,
+        }
+    }
     for (const [k, v] of Object.entries(fragment.scripts ?? {})) {
+        if (KEEP_OWN_SCRIPTS.has(k) && k in scripts) continue
         if (!(k in scripts)) {
             scripts[k] = v
             changed = true
