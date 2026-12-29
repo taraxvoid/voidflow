@@ -111,7 +111,9 @@ Requires the Renovate GitHub App. Extends `config:best-practices` with a 3-day
 release age, grouped `chore(deps):` updates on Monday mornings, and bumps for
 lefthook `ref`, annotated `justfile` versions and the `$schema` version in
 `biome.json` (in the same PR as Biome itself). A Biome release that changes
-formatting still needs a `biome check --write` on that PR. Node minors and
+formatting still needs a `biome check --write` on that PR:
+[`biome-fix`](init.md#biome-fix) does it for you. voidflow's own releases wait
+out the release age too. Node minors and
 patches skip the Monday schedule, since security releases arrive that way; they
 still wait out the release age. It leaves gh-aw's compiled
 `.github/workflows/*.lock.yml` alone: they move with a gh-aw upgrade and

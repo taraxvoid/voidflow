@@ -253,17 +253,17 @@ export async function relockCredentials(
 export function credentialNotes(
     repo: string,
     c: { variable: boolean | null; secret: boolean | null },
-    workflow: 'relock-actions' | 'relock-aube' = 'relock-actions',
+    workflow: 'relock-actions' | 'relock-aube' | 'biome-fix' = 'relock-actions',
 ): string[] {
     const missing: string[] = []
     if (c.variable !== true) missing.push(`the ${APP_VARIABLE} variable`)
     if (c.secret !== true) missing.push(`the ${APP_KEY_NAME} secret`)
     if (missing.length === 0) return []
     const unknown = c.variable === null || c.secret === null
-    // relock-aube pushes only a lockfile; relock-actions edits workflows.
-    const aube = workflow === 'relock-aube'
-    const grants = aube ? 'Contents' : 'Contents and Workflows'
+    // Only relock-actions edits workflows.
+    const actions = workflow === 'relock-actions'
+    const grants = actions ? 'Contents and Workflows' : 'Contents'
     return [
-        `${workflow} needs a GitHub App with ${grants} read and write on ${repo}, ${unknown ? 'and could not confirm' : 'but is missing'} ${missing.join(' and ')}; until both are set ${aube ? 'the push' : 'the relock'} job fails at its token step. Install the App on the repo, then set them at https://github.com/${repo}/settings/variables/actions and https://github.com/${repo}/settings/secrets/actions`,
+        `${workflow} needs a GitHub App with ${grants} read and write on ${repo}, ${unknown ? 'and could not confirm' : 'but is missing'} ${missing.join(' and ')}; until both are set ${actions ? 'the relock' : 'the push'} job fails at its token step. Install the App on the repo, then set them at https://github.com/${repo}/settings/variables/actions and https://github.com/${repo}/settings/secrets/actions`,
     ]
 }

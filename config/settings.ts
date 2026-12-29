@@ -12,6 +12,7 @@ export const GROUPS = [
     'actions-lock',
     'actions-relock',
     'aube-relock',
+    'biome-fix',
 ] as const
 export type SettingsGroup = (typeof GROUPS)[number]
 

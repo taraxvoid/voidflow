@@ -76,13 +76,12 @@
             "prPriority": 9
         },
         {
-            "description": "Our own package (stable releases only, canaries are prereleases Renovate skips) skips the release-age gate and the Monday schedule so callers get the bump PR right after a release. Last so it wins over the grouping rules above (mirrors minimumReleaseAgeExcludes in bunfig.toml)",
+            "description": "Our own package (stable releases only, canaries are prereleases Renovate skips) waits out the release age like everything else, then skips the Monday schedule. Last so it wins over the grouping rules above",
             "matchPackageNames": [
                 "@taraxvoid/voidflow",
                 "voidflow",
                 "taraxvoid/voidflow"
             ],
-            "minimumReleaseAge": null,
             "schedule": ["at any time"],
             "groupName": "voidflow",
             "prPriority": 10
