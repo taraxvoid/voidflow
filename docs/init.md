@@ -355,10 +355,12 @@ missing `gh` or `origin` doesn't stop the files.
 ## Release age and new voidflow releases
 
 The generated `bunfig.toml` holds every package, voidflow included, for 3 days
-after publication. `init` pins the version you ran, so `bun install` can't
-resolve it until that release is 3 days old. Run an older release, or wait. A
-`bunfig.toml` from an earlier `init` still exempts voidflow: remove
-`"@taraxvoid/voidflow"` from `minimumReleaseAgeExcludes` to match.
+after publication. `init` pins the version you ran, which can be newer than
+that, so the install command it prints under `next:` exempts voidflow for that
+one run with `--minimum-release-age-excludes`. After that `bun.lock` holds the
+version, and `bun install` needs no flag. A `bunfig.toml` from an earlier `init`
+still exempts voidflow: remove `"@taraxvoid/voidflow"` from
+`minimumReleaseAgeExcludes` to match.
 
 ## Trying a canary release
 

@@ -60,6 +60,7 @@ import {
     type GhAw,
     installDepsReview,
 } from './init/gh-aw.ts'
+import { firstInstallCommand } from './init/install.ts'
 import { aubeNotes, settingNotes } from './init/notes.ts'
 import {
     resolveSha as defaultResolveSha,
@@ -919,7 +920,7 @@ export async function main(
         for (const n of notes) out.push(`  ${n}`)
     }
     out.push('next:')
-    if (wantFiles) out.push('  mise install', '  bun install')
+    if (wantFiles) out.push('  mise install', `  ${firstInstallCommand(dir)}`)
     if (fileActions.some((a) => a.name === 'biome'))
         out.push('  bun run format   (CI checks formatting)')
     if (

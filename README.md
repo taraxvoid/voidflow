@@ -20,8 +20,9 @@ admin. Run it in a git repo with a `package.json`.
 # 1. Write the starter files and apply repo settings
 npx @taraxvoid/voidflow init --kind site --apply
 
-# 2. Install, format to the shared Biome config, then commit and push
-bun install && bun run format
+# 2. Install, format to the shared Biome config, then commit and push.
+#    The flag lets this first install take a voidflow release under 3 days old.
+bun install --minimum-release-age-excludes='@taraxvoid/voidflow,@playwright/test,playwright,playwright-core' && bun run format
 git add -A && git commit -m "ci: add voidflow" && git push
 
 # 3. Turn on CodeQL, if step 1 skipped it because the repo had no code yet

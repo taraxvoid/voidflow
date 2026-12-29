@@ -42,6 +42,7 @@ import {
     resolveRepo,
 } from './init/gh.ts'
 import { compileAgentDispatch, defaultGhAw, type GhAw } from './init/gh-aw.ts'
+import { firstInstallCommand } from './init/install.ts'
 import { aubeNotes, settingNotes } from './init/notes.ts'
 import {
     resolveSha as defaultResolveSha,
@@ -387,6 +388,12 @@ export async function main(
             ...(await appNotes(gh, repo, named)),
             ...(named.has('aube-relock') ? aubeNotes(dir) : []),
         )
+        if (
+            actions.some(
+                (a) => a.name === 'package' && a.status !== 'unchanged',
+            )
+        )
+            notes.push(`to install: ${firstInstallCommand(dir)}`)
         if (named.has('ci') && kind === 'site' && !config?.cloudflare)
             notes.push(
                 `ci.yml's deploy job is skipped until Cloudflare is set up: ${DEPLOY_DOCS}`,
