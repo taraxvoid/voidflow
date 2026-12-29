@@ -903,21 +903,14 @@ export function buildTemplates(root: string): Map<string, string> {
         .join('\n')
 
     // voidflow's [install] and [install.security] blocks, without its [test] block.
-    // Consumers also exempt voidflow itself from the release-age gate, so a
-    // fresh voidflow release installs without waiting out the 3 days.
     const bunfig = `${read(root, 'bunfig.toml')
         .split(/^\[test\]/m)[0]
-        .replace(
-            /^(minimumReleaseAgeExcludes = \[)/m,
-            '$1"@taraxvoid/voidflow", ',
-        )
         .trim()}\n`
     for (const want of [
         '[install]',
         'minimumReleaseAge',
         '[install.security]',
         'scanner = ',
-        '"@taraxvoid/voidflow"',
     ]) {
         if (!bunfig.includes(want))
             throw new Error(`build-templates: bunfig.toml lacks ${want}`)

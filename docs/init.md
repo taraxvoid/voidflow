@@ -352,6 +352,14 @@ run, 2 a usage error. None of the
 `skipped-*` statuses set 1. A file conflict doesn't stop the settings, and a
 missing `gh` or `origin` doesn't stop the files.
 
+## Release age and new voidflow releases
+
+The generated `bunfig.toml` holds every package, voidflow included, for 3 days
+after publication. `init` pins the version you ran, so `bun install` can't
+resolve it until that release is 3 days old. Run an older release, or wait. A
+`bunfig.toml` from an earlier `init` still exempts voidflow: remove
+`"@taraxvoid/voidflow"` from `minimumReleaseAgeExcludes` to match.
+
 ## Trying a canary release
 
 Canaries are published on demand, not on every merge, to the `next` dist-tag, so `npx @taraxvoid/voidflow@next init`

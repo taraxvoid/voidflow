@@ -114,9 +114,8 @@ describe('templates', () => {
         expect(b).toContain('[install.security]')
         expect(b).toMatch(/^scanner = /m)
         expect(b).not.toContain('[test]')
-        expect(b).toMatch(
-            /^minimumReleaseAgeExcludes = \["@taraxvoid\/voidflow", /m,
-        )
+        expect(b).toMatch(/^minimumReleaseAge = 259200/m)
+        expect(b).not.toContain('@taraxvoid/voidflow')
         for (const k of ['tool', 'site']) {
             const dev = JSON.parse(
                 buildTemplates(ROOT).get(`${k}/package.json`)!,
