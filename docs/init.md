@@ -381,14 +381,15 @@ run, 2 a usage error. None of the
 `skipped-*` statuses set 1. A file conflict doesn't stop the settings, and a
 missing `gh` or `origin` doesn't stop the files.
 
-## Right after a release
+## Release age and new voidflow releases
 
-The `bunfig.toml` that `init` writes holds voidflow to the same 3-day release
-age as every other package, and the `package.json` it writes pins the version
-you ran. So in the first 3 days after a release, `bun install` refuses that
-pin: run an older version's `init`, or wait. A repo set up by an earlier
-version still lists `@taraxvoid/voidflow` in `minimumReleaseAgeExcludes`;
-remove it to get the same gate there.
+The generated `bunfig.toml` holds every package, voidflow included, for 3 days
+after publication. `init` pins the version you ran, which can be newer than
+that, so the install command it prints under `next:` exempts voidflow for that
+one run with `--minimum-release-age-excludes`. After that `bun.lock` holds the
+version, and `bun install` needs no flag. A `bunfig.toml` from an earlier `init`
+still exempts voidflow and Playwright: remove the `minimumReleaseAgeExcludes`
+line to match, or keep only the packages you added yourself.
 
 ## Trying a canary release
 

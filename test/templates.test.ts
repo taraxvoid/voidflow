@@ -114,8 +114,9 @@ describe('templates', () => {
         expect(b).toContain('[install.security]')
         expect(b).toMatch(/^scanner = /m)
         expect(b).not.toContain('[test]')
-        // voidflow waits out the release age like any other dependency.
-        expect(b).not.toContain('@taraxvoid/voidflow')
+        expect(b).toMatch(/^minimumReleaseAge = 259200/m)
+        // Nothing is exempt, voidflow included.
+        expect(b).not.toContain('minimumReleaseAgeExcludes')
         for (const k of ['tool', 'site']) {
             const dev = JSON.parse(
                 buildTemplates(ROOT).get(`${k}/package.json`)!,
