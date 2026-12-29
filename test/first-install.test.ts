@@ -17,12 +17,8 @@ const flag = (names: string) =>
     `bun install --minimum-release-age-excludes='${names}'`
 
 describe('firstInstallCommand', () => {
-    test('without a bunfig.toml, keeps the excludes init would write', () => {
-        expect(command()).toBe(
-            flag(
-                '@taraxvoid/voidflow,@playwright/test,playwright,playwright-core',
-            ),
-        )
+    test('without a bunfig.toml, exempts only voidflow', () => {
+        expect(command()).toBe(flag('@taraxvoid/voidflow'))
     })
 
     test("keeps the repo's own excludes, without repeating voidflow", () => {

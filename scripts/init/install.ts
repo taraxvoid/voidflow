@@ -4,13 +4,13 @@
  * allows, so this one install exempts voidflow. Later installs take the
  * version from bun.lock and need no exemption.
  */
-import { existsSync, readFileSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { parse } from 'smol-toml'
-import { packageRoot } from '../lib/package-root.ts'
 
 function excludes(path: string): string[] {
     try {
+        // eslint-disable-next-line security/detect-non-literal-fs-filename
         const { install } = parse(readFileSync(path, 'utf8')) as {
             install?: { minimumReleaseAgeExcludes?: unknown }
         }
@@ -24,13 +24,8 @@ function excludes(path: string): string[] {
 }
 
 export function firstInstallCommand(dir: string): string {
-    const own = join(dir, 'bunfig.toml')
     // The flag replaces bunfig.toml's list, so repeat what is there.
-    const listed = excludes(
-        existsSync(own)
-            ? own
-            : join(packageRoot(), 'templates/common/bunfig.toml'),
-    )
+    const listed = excludes(join(dir, 'bunfig.toml'))
     const names = [...new Set(['@taraxvoid/voidflow', ...listed])]
     return `bun install --minimum-release-age-excludes='${names.join(',')}'`
 }

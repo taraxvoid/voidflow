@@ -359,8 +359,8 @@ after publication. `init` pins the version you ran, which can be newer than
 that, so the install command it prints under `next:` exempts voidflow for that
 one run with `--minimum-release-age-excludes`. After that `bun.lock` holds the
 version, and `bun install` needs no flag. A `bunfig.toml` from an earlier `init`
-still exempts voidflow: remove `"@taraxvoid/voidflow"` from
-`minimumReleaseAgeExcludes` to match.
+still exempts voidflow and Playwright: remove the `minimumReleaseAgeExcludes`
+line to match, or keep only the packages you added yourself.
 
 ## Trying a canary release
 
