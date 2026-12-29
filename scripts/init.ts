@@ -115,6 +115,7 @@ const OPTIONS = {
     'enable-actions-lock': { type: 'boolean', default: false },
     'enable-actions-relock': { type: 'boolean', default: false },
     'enable-aube-relock': { type: 'boolean', default: false },
+    'enable-biome-fix': { type: 'boolean', default: false },
     'pin-sha': { type: 'boolean', default: false },
     repo: { type: 'string' },
     owner: { type: 'string' },
@@ -135,7 +136,7 @@ setting, list it in voidflow.config.ts and run voidflow apply settings.
   --preset <name>         ${Object.keys(PRESETS).join('|')}(default full)
   --skip <name>           leave this file or setting out (comma-separated or repeated, names below)
   --only <name>           do just this file or setting, skipping the rest (repeatable, names below; not with --skip);
-                          an opt-in's name (pvr, ai-scan, agentic, actions-lock, actions-relock, aube-relock) also turns it on, with all its files and settings;
+                          an opt-in's name (pvr, ai-scan, agentic, actions-lock, actions-relock, aube-relock, biome-fix) also turns it on, with all its files and settings;
                           one of its files or settings (security, auto-merge) is done alone
   --enable-pvr            opt in: private vulnerability reporting and SECURITY.md
   --enable-ai-scan        opt in: AI Scan for pull requests and the repository
@@ -144,6 +145,7 @@ setting, list it in voidflow.config.ts and run voidflow apply settings.
   --enable-actions-lock   opt in: verify-lockfile.yml, then run gh actions-lock once to write .github/workflows/actions.lock
   --enable-actions-relock opt in (implies --enable-actions-lock): relock-actions.yml, which relocks and pushes actions.lock on Renovate PRs and PRs labelled relock-actions; needs a GitHub App
   --enable-aube-relock    opt in: relock-aube.yml, which relocks the lockfile with aube and pushes it on Renovate PRs (Renovate cannot run aube); needs a GitHub App
+  --enable-biome-fix      opt in: biome-fix.yml, which runs biome check --write on Renovate PRs and pushes the result; needs a GitHub App
   --pin-sha               pin voidflow's workflows to the release commit SHA (default: the immutable vX.Y.Z tag)
   --repo owner/name       the GitHub repo (default: the origin remote)
   --owner @handle         CODEOWNERS owner: @user or @org/team (default: the repo owner when it is a user)
@@ -416,6 +418,7 @@ export async function main(
     const enableAgentic = values['enable-agentic']
     const enableActionsRelock = values['enable-actions-relock']
     const enableAubeRelock = values['enable-aube-relock']
+    const enableBiomeFix = values['enable-biome-fix']
     // Relock without verify is half a feature: relock implies lock.
     const enableActionsLock =
         values['enable-actions-lock'] || enableActionsRelock
@@ -427,6 +430,7 @@ export async function main(
             [enableActionsLock, 'actions-lock'],
             [enableActionsRelock, 'actions-relock'],
             [enableAubeRelock, 'aube-relock'],
+            [enableBiomeFix, 'biome-fix'],
         ] as const
     )
         .filter(([on]) => on)
@@ -563,6 +567,7 @@ export async function main(
             enableActionsLock,
             enableActionsRelock,
             enableAubeRelock,
+            enableBiomeFix,
             configChange:
                 existingConfig && merged.added.length > 0
                     ? merged.added.join(', ')
@@ -770,6 +775,18 @@ export async function main(
             )
             notes.push(...aubeNotes(dir))
         }
+        if (enableBiomeFix && !fileActions.some((a) => a.name === 'biome-fix'))
+            notes.push(
+                'biome-fix.yml was not written (the files half did not include biome-fix)',
+            )
+        else if (enableBiomeFix)
+            notes.push(
+                ...credentialNotes(
+                    repo ?? 'OWNER/REPO',
+                    await appCredentials(),
+                    'biome-fix',
+                ),
+            )
     }
 
     // Settings half.
@@ -949,6 +966,7 @@ export async function main(
                 'enable-actions-lock',
                 'enable-actions-relock',
                 'enable-aube-relock',
+                'enable-biome-fix',
                 'pin-sha',
             ] as const
         )

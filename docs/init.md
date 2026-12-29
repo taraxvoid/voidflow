@@ -26,7 +26,7 @@ one file, use [`voidflow add`](add.md); for one setting, list it in
 |---|---|
 | `--kind tool\|site` | which starter files to write; required except with `--preset settings`, or `--preset rulesets` in a repo with a `voidflow.config.ts` |
 | `--skip <name>` | leave one file or setting out (repeatable, [names below](#skip-names)) |
-| `--only <name>` | do just this file or setting and skip the rest (repeatable, same [names](#skip-names)). An opt-in's name (`pvr`, `ai-scan`, `agentic`, `actions-lock`, `actions-relock`, `aube-relock`) also turns it on with all its files and settings, plus the base files it changes (`zizmor` and `arbitre` for `actions-lock`, `renovate` for `agentic` at the gate stage): `--only pvr` is `--enable-pvr` with just the `pvr` setting and `SECURITY.md`. A `--preset` still limits the halves that run, so `--only pvr --preset files` writes `SECURITY.md` but leaves the setting. The name of one file or setting in an opt-in (`security`, `auto-merge`) does just that one. Cannot be combined with `--skip`. The selection itself is not recorded in `voidflow.config.ts`; an opt-in or opt-in setting it turns on is, when the file exists |
+| `--only <name>` | do just this file or setting and skip the rest (repeatable, same [names](#skip-names)). An opt-in's name (`pvr`, `ai-scan`, `agentic`, `actions-lock`, `actions-relock`, `aube-relock`, `biome-fix`) also turns it on with all its files and settings, plus the base files it changes (`zizmor` and `arbitre` for `actions-lock`, `renovate` for `agentic` at the gate stage): `--only pvr` is `--enable-pvr` with just the `pvr` setting and `SECURITY.md`. A `--preset` still limits the halves that run, so `--only pvr --preset files` writes `SECURITY.md` but leaves the setting. The name of one file or setting in an opt-in (`security`, `auto-merge`) does just that one. Cannot be combined with `--skip`. The selection itself is not recorded in `voidflow.config.ts`; an opt-in or opt-in setting it turns on is, when the file exists |
 | `--enable-pvr` | opt in: private vulnerability reporting, and a `SECURITY.md` pointing at it, on top of everything else (for the file alone: `voidflow add security`) |
 | `--enable-ai-scan` | opt in: AI Scan for pull requests and for the repository (`repository_scan`, preview) |
 | `--enable-agentic` | opt in, experimental: [deps-review](agentic.md#deps-review) (deprecated), rookery's [agent dispatch](#files) and the repo settings and labels they rely on. deps-review's Anthropic [credentials](agentic.md#credentials) (four Actions variables) and agent dispatch's `COPILOT_GITHUB_TOKEN` Actions secret are manual steps |
@@ -34,6 +34,7 @@ one file, use [`voidflow add`](add.md); for one setting, list it in
 | `--enable-actions-lock` | opt in: [actions.lock](#actionslock) for the repo's own workflows. Writes `verify-lockfile.yml`, then runs `gh actions-lock` once |
 | `--enable-actions-relock` | opt in, implies `--enable-actions-lock`: also writes [`relock-actions.yml`](#relock-actions), which relocks and pushes `actions.lock` on Renovate PRs and PRs labelled `relock-actions`. Needs a GitHub App |
 | `--enable-aube-relock` | opt in, for aube repos: writes [`relock-aube.yml`](#relock-aube), which relocks the lockfile with aube and pushes it on Renovate PRs. Needs a GitHub App |
+| `--enable-biome-fix` | opt in: writes [`biome-fix.yml`](#biome-fix), which runs `biome check --write` on Renovate PRs and pushes the result. Needs a GitHub App |
 | `--pin-sha` | pin voidflow's reusable workflows to the release commit SHA (`@<sha> # vX.Y.Z`) instead of the immutable `@vX.Y.Z` tag. Not recorded: pass it on every run, or a re-run moves the pins back to tags. If the SHA can't be resolved (offline), init writes the tag and says so in a note |
 | `--repo owner/name` | the GitHub repo, if not the `origin` remote |
 | `--owner @handle` | who owns the paths in `.github/CODEOWNERS`: `@user` or `@org/team` (default: the repo's owner when it is a user; an organization cannot be a code owner, so for org repos, or with no repo to read, a full run skips CODEOWNERS with a note and `--preset codeowners` fails until you pass `--owner`) |
@@ -52,7 +53,8 @@ one file, use [`voidflow add`](add.md); for one setting, list it in
   `--enable-agentic`),
   `actions-lock` and `actions-relock` (with
   `--enable-actions-lock` / `--enable-actions-relock`), `aube-relock` (with
-  `--enable-aube-relock`)
+  `--enable-aube-relock`), `biome-fix` (with
+  `--enable-biome-fix`)
 - **Settings:** `pr-policy`, `issue-policy`, `dependabot-alerts`,
   `dependabot-security-updates`, `secret-scanning`, `codeql`, `pvr`, `ai-scan`,
   and with `--enable-agentic`: `auto-merge`, `update-branch`,
@@ -306,6 +308,33 @@ branch. `--fix-lockfile` keeps every locked version the PR did not change.
 - **Private registries.** aube reads the repo's `.npmrc`, but the job passes
   it no registry credentials.
 
+### biome-fix
+
+A Biome release, or a shared config that moves with one, can change how code is
+formatted, and then Renovate's PR fails lint until someone runs
+`biome check --write` on it. `--enable-biome-fix` writes
+`.github/workflows/biome-fix.yml`, which does that: on a same-repo pull request
+opened by `renovate[bot]` that touches a `package.json`, it installs with
+`--ignore-scripts`, runs the PR's Biome and pushes what it changed. It never
+passes `--unsafe`, so a new lint error that has no safe fix still fails CI.
+
+- **Read the commit.** The new Biome decides what the source files say, and
+  they are pushed as it wrote them. If you automerge these PRs, a compromised
+  Biome release can change your code with nobody reading it. The release age is
+  what stands in the way.
+- **Two jobs**, as in [relock-aube](#relock-aube): `fix` has a read-only token
+  and no secrets; `push` holds the App token and runs nothing from the PR.
+- **What it may push.** Files Biome formats that the PR already tracks. Never a
+  dot path (`.github/`, editor and agent config), a `package.json` or a
+  lockfile.
+- **Package managers.** bun (`bun.lock`) or aube (`pnpm-lock.yaml`,
+  `aube-lock.yaml`). The `bunfig.toml` security scanner runs during a bun
+  install.
+- **With relock-aube.** Both push to the PR branch. The one that pushes second
+  is rejected and runs again on the new commit, so one failed run can show in
+  the PR's history.
+- **GitHub App.** The same one as relock-aube, with Contents read and write.
+
 ## Settings
 
 Always applied: pull requests and issues limited to collaborators (bots with
@@ -351,6 +380,15 @@ private repo on a plan without rulesets is `skipped-plan`.
 run, 2 a usage error. None of the
 `skipped-*` statuses set 1. A file conflict doesn't stop the settings, and a
 missing `gh` or `origin` doesn't stop the files.
+
+## Right after a release
+
+The `bunfig.toml` that `init` writes holds voidflow to the same 3-day release
+age as every other package, and the `package.json` it writes pins the version
+you ran. So in the first 3 days after a release, `bun install` refuses that
+pin: run an older version's `init`, or wait. A repo set up by an earlier
+version still lists `@taraxvoid/voidflow` in `minimumReleaseAgeExcludes`;
+remove it to get the same gate there.
 
 ## Trying a canary release
 

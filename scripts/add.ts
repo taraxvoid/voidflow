@@ -440,6 +440,7 @@ async function appNotes(
     const flows = [
         ...(named.has('actions-relock') ? (['relock-actions'] as const) : []),
         ...(named.has('aube-relock') ? (['relock-aube'] as const) : []),
+        ...(named.has('biome-fix') ? (['biome-fix'] as const) : []),
     ]
     if (flows.length === 0) return []
     const creds =

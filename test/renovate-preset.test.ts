@@ -5,12 +5,12 @@ const preset = await Bun.file(
 ).json()
 
 describe('renovate preset (default.json)', () => {
-    test('gates updates on a 3-day release age except our own package', () => {
+    test('gates every update on a 3-day release age, our own package too', () => {
         expect(preset.minimumReleaseAge).toBe('3 days')
         const own = preset.packageRules.find((r: any) =>
             r.matchPackageNames?.includes('@taraxvoid/voidflow'),
         )
-        expect(own.minimumReleaseAge).toBeNull()
+        expect(own.minimumReleaseAge).toBeUndefined()
     })
 
     test('our own package bumps skip the schedule and win over grouping rules', () => {

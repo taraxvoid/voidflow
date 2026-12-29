@@ -878,6 +878,211 @@ jobs:
           git push "https://x-access-token:\${TOKEN}@github.com/\${REPO}.git" "HEAD:refs/heads/\${HEAD_REF}"
 `
 
+/*
+ * Which files biome-fix may push: ones Biome formats, never a dot path (CI,
+ * editor and agent config), package.json or a lockfile. Both jobs use it, the
+ * one holding the token as the check that counts.
+ */
+const BIOME_ALLOWED = `allowed() {
+            case "$1" in
+              .* | */.*) return 1 ;;
+              package.json | */package.json | *lock.json) return 1 ;;
+              *.ts | *.tsx | *.mts | *.cts | *.js | *.jsx | *.mjs | *.cjs) ;;
+              *.json | *.jsonc | *.css | *.graphql | *.gql | *.html | *.svg) ;;
+              *.astro | *.vue | *.svelte) ;;
+              *) return 1 ;;
+            esac
+          }`
+
+type BiomeFixPins = AubePins & { bun: string }
+
+const biomeFix = (
+    p: BiomeFixPins,
+) => `# Applies \`biome check --write\` to Renovate PRs, so a Biome (or shared
+# config) bump that changes formatting does not leave the PR failing lint.
+#
+# Two jobs, so the token that can push never shares a runner with anything
+# the pull request controls. fix installs the PR's dependencies without
+# lifecycle scripts and runs its Biome, with a read-only token and no secrets;
+# push checks out the PR again, takes only the files Biome may rewrite from
+# fix's artifact, and commits them. No --unsafe fixes: what is left fails CI.
+#
+# The new Biome decides what the source files now say, and they are pushed as
+# it wrote them. Read that commit before merging, or rely on Renovate's release
+# age if you automerge.
+#
+# In an aube repo relock-aube.yml pushes to the same branch. Whichever pushes
+# second is rejected, and runs again on the other's commit.
+#
+# The push uses a GitHub App token so the new commit triggers CI; commits
+# pushed with GITHUB_TOKEN would not. The app needs Contents read and write on
+# this repo; set its client ID as the RELEASE_BOT_CLIENT_ID variable and its
+# private key as the RELEASE_BOT_APP_PRIVATE_KEY secret.
+
+name: biome-fix
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+    paths:
+      - '**/package.json'
+
+permissions: {}
+
+concurrency:
+  group: biome-fix-\${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  fix:
+    if: >-
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.user.login == 'renovate[bot]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    outputs:
+      changed: \${{ steps.fix.outputs.changed }}
+    steps:
+      - uses: ${p.checkout}
+        with:
+          ref: \${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+
+      - uses: ${p.bun}
+        with:
+          bun-version-file: \${{ hashFiles('.bun-version') != '' && '.bun-version' || '' }}
+
+      # aube (or a pinned bun) comes from mise.toml, as in site-ci and tool-ci.
+      - uses: ${p.mise}
+        if: hashFiles('mise.toml') != ''
+        with:
+          cache: false
+
+      - name: Fix
+        id: fix
+        run: |
+          set -euo pipefail
+          if [ -f bun.lock ] || [ -f bun.lockb ]; then
+            bun install --frozen-lockfile --ignore-scripts
+          elif [ -f pnpm-lock.yaml ] || [ -f aube-lock.yaml ]; then
+            # Renovate leaves an aube lockfile stale; relock-aube pushes the fix.
+            aube install --fix-lockfile --ignore-scripts --ignore-pnpmfile
+          else
+            echo "::error::no bun.lock, pnpm-lock.yaml or aube-lock.yaml at the repo root"
+            exit 1
+          fi
+          if [ ! -x node_modules/.bin/biome ]; then
+            echo "::error::Biome is not a dependency of this repo"
+            exit 1
+          fi
+          status=0
+          node_modules/.bin/biome check --write . || status=$?
+          ${BIOME_ALLOWED}
+          out="$RUNNER_TEMP/biome-fix"
+          git diff -z --name-only --no-renames --diff-filter=M > "$RUNNER_TEMP/changed"
+          changed=false
+          while IFS= read -r -d '' file; do
+            if ! allowed "$file"; then
+              printf 'not pushed: %q\\n' "$file"
+              continue
+            fi
+            mkdir -p "$out/$(dirname -- "$file")"
+            cp -- "$file" "$out/$file"
+            changed=true
+          done < "$RUNNER_TEMP/changed"
+          echo "changed=$changed" >> "$GITHUB_OUTPUT"
+          if [ "$changed" = false ]; then
+            exit "$status"
+          fi
+
+      - if: steps.fix.outputs.changed == 'true'
+        uses: ${p.upload}
+        with:
+          name: biome-fix
+          path: \${{ runner.temp }}/biome-fix
+          if-no-files-found: error
+          retention-days: 1
+
+  push:
+    needs: fix
+    # Never for a PR whose head is the default branch (opened against some
+    # other base): the push below would land on it with the App token.
+    if: >-
+      needs.fix.outputs.changed == 'true' &&
+      github.event.pull_request.head.ref != github.event.repository.default_branch
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    env:
+      HEAD_REF: \${{ github.event.pull_request.head.ref }}
+      REPO: \${{ github.repository }}
+    steps:
+      - uses: ${p.checkout}
+        with:
+          ref: \${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+
+      - uses: ${p.download}
+        with:
+          name: biome-fix
+          path: \${{ runner.temp }}/biome-fix
+
+      # fix ran what the PR controls, so its outputs are data: only a regular
+      # file, at an allowed path the PR already tracks as a regular file.
+      - name: Take the files
+        run: |
+          set -euo pipefail
+          ${BIOME_ALLOWED}
+          src="$RUNNER_TEMP/biome-fix"
+          if [ -n "$(find "$src" ! -type f ! -type d)" ]; then
+            echo "::error::the biome-fix artifact holds something other than files"
+            exit 1
+          fi
+          find "$src" -type f -print0 > "$RUNNER_TEMP/files"
+          while IFS= read -r -d '' from; do
+            file=\${from#"$src"/}
+            entry=$(git ls-files -s -- ":(literal)$file")
+            case "$entry" in
+              "100644 "* | "100755 "*) allowed "$file" && ok=true || ok=false ;;
+              *) ok=false ;;
+            esac
+            if [ "$ok" = false ]; then
+              printf '::error::refusing %q\\n' "$file"
+              exit 1
+            fi
+            # Replace, never write through what the checkout holds there.
+            rm -f -- "$file"
+            cp -- "$from" "$file"
+            if [[ "$entry" == 100755* ]]; then chmod +x -- "$file"; fi
+          done < "$RUNNER_TEMP/files"
+
+      - name: Generate App token
+        id: app-token
+        uses: ${p.appToken}
+        with:
+          client-id: \${{ vars.RELEASE_BOT_CLIENT_ID }}
+          private-key: \${{ secrets.RELEASE_BOT_APP_PRIVATE_KEY }}
+          permission-contents: write
+
+      - name: Commit and push
+        env:
+          TOKEN: \${{ steps.app-token.outputs.token }}
+        run: |
+          set -euo pipefail
+          if git diff --quiet; then
+            echo "Nothing to commit."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add --update
+          git commit -m "chore(deps): apply biome fixes"
+          git push "https://x-access-token:\${TOKEN}@github.com/\${REPO}.git" "HEAD:refs/heads/\${HEAD_REF}"
+`
+
 const FORMAT = 'biome check --write .'
 const PREPARE =
     "lefthook install || echo 'lefthook not installed (run mise install); git hooks skipped'"
@@ -903,21 +1108,14 @@ export function buildTemplates(root: string): Map<string, string> {
         .join('\n')
 
     // voidflow's [install] and [install.security] blocks, without its [test] block.
-    // Consumers also exempt voidflow itself from the release-age gate, so a
-    // fresh voidflow release installs without waiting out the 3 days.
     const bunfig = `${read(root, 'bunfig.toml')
         .split(/^\[test\]/m)[0]
-        .replace(
-            /^(minimumReleaseAgeExcludes = \[)/m,
-            '$1"@taraxvoid/voidflow", ',
-        )
         .trim()}\n`
     for (const want of [
         '[install]',
         'minimumReleaseAge',
         '[install.security]',
         'scanner = ',
-        '"@taraxvoid/voidflow"',
     ]) {
         if (!bunfig.includes(want))
             throw new Error(`build-templates: bunfig.toml lacks ${want}`)
@@ -1079,6 +1277,17 @@ rules:
         'common/relock-aube.yml',
         relockAube({
             checkout: lockedPin(lock, 'actions/checkout'),
+            mise: lockedPin(lock, 'jdx/mise-action'),
+            upload: lockedPin(lock, 'actions/upload-artifact'),
+            download: lockedPin(lock, 'actions/download-artifact'),
+            appToken: lockedPin(lock, 'actions/create-github-app-token'),
+        }),
+    )
+    t.set(
+        'common/biome-fix.yml',
+        biomeFix({
+            checkout: lockedPin(lock, 'actions/checkout'),
+            bun: lockedPin(lock, 'oven-sh/setup-bun'),
             mise: lockedPin(lock, 'jdx/mise-action'),
             upload: lockedPin(lock, 'actions/upload-artifact'),
             download: lockedPin(lock, 'actions/download-artifact'),
