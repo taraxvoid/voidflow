@@ -20,7 +20,7 @@ use [`voidflow init`](init.md).
 - **It writes right away.** `--dry-run` shows the plan instead.
 - **It never replaces your file.** If one you named exists and differs, nothing
   is written and it exits 1. `--diff` shows the difference, `--force`
-  overwrites. As with `init`, `.gitignore` and `package.json` are merged, and
+  overwrites. As with `init`, `.gitignore`, `package.json` and `pyproject.toml` are merged, and
   an existing `voidflow.config.ts`, `.gitleaks.toml`, `fnox.toml`, PR template
   or agent-task form is kept.
 - **It never changes GitHub.** When a file relies on a setting, it prints the
@@ -35,7 +35,7 @@ use [`voidflow init`](init.md).
 
 | Flag | Effect |
 |---|---|
-| `--kind tool\|site` | which version of a file to write, for the ones that differ by kind; read from `voidflow.config.ts` when there is one |
+| `--kind site\|node-tool\|py-tool` | which version of a file to write, for the ones that differ by kind; read from `voidflow.config.ts` when there is one. Without either, a repo with a `pyproject.toml` and no `package.json` is a `py-tool` |
 | `--dry-run` | show what would be written |
 | `--diff` | show how an existing file differs from voidflow's; writes nothing |
 | `-f`, `--force` | overwrite the named files where they differ |

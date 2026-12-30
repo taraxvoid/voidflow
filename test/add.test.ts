@@ -114,7 +114,7 @@ const add = (cwd: string, argv: string[], deps: Deps = {}) =>
         }),
     )
 
-const TOOL = "export default { kind: 'tool' }\n"
+const TOOL = "export default { kind: 'node-tool' }\n"
 
 describe('voidflow add', () => {
     test('security writes SECURITY.md and nothing else, with no --kind', async () => {
@@ -142,7 +142,7 @@ describe('voidflow add', () => {
     test('the setting note follows voidflow.config.ts', async () => {
         const cfg = (settings: string) =>
             repo({
-                'voidflow.config.ts': `export default { kind: 'tool', settings: ${settings} }\n`,
+                'voidflow.config.ts': `export default { kind: 'node-tool', settings: ${settings} }\n`,
             })
         const out = async (settings: string) =>
             (await add(cfg(settings), ['security'])).out
@@ -186,7 +186,7 @@ describe('voidflow add', () => {
         const only = ['--only', 'security,bunfig,biome,renovate']
         const r = await captured(() =>
             init(
-                ['--kind', 'tool', '--preset', 'files', ...only, dir],
+                ['--kind', 'node-tool', '--preset', 'files', ...only, dir],
                 'voidflow init',
                 { gh: fakeGh() },
             ),
@@ -200,7 +200,7 @@ describe('voidflow add', () => {
         const bare = repo()
         const none = await add(bare, ['biome'])
         expect(none.code).toBe(2)
-        expect(none.err).toContain('pass --kind tool|site')
+        expect(none.err).toContain('pass --kind site|node-tool|py-tool')
         expect(files(bare)).toEqual([])
         expect((await add(bare, ['biome', '--kind', 'site'])).code).toBe(0)
 
@@ -211,7 +211,7 @@ describe('voidflow add', () => {
         ).toContain('tool-ci.yml@v')
         const clash = await add(dir, ['biome', '--kind', 'site'])
         expect(clash.code).toBe(2)
-        expect(clash.err).toContain('says tool')
+        expect(clash.err).toContain('says node-tool')
     })
 
     test('pickKind takes the kind of a file only one kind has', () => {
@@ -221,12 +221,42 @@ describe('voidflow add', () => {
             'site',
         )
         expect(pickKind(get('security'), undefined, undefined)).toBeNull()
-        expect(pickKind(get('playwright'), 'tool', undefined)).toEqual({
-            error: 'playwright (playwright.config.js) is only for kind site, not tool',
+        expect(pickKind(get('playwright'), 'node-tool', undefined)).toEqual({
+            error: 'playwright (playwright.config.js) is only for kind site, not node-tool',
         })
         expect(
             pickKind(get('playwright', 'tsconfig'), undefined, undefined),
         ).toHaveProperty('error')
+    })
+
+    test('a pyproject.toml without a package.json means py-tool', async () => {
+        const dir = repo({ 'pyproject.toml': '' })
+        const r = await add(dir, ['lefthook', 'mise', 'codeowners', 'ci'])
+        expect(r.code).toBe(0)
+        const text = (d: string, f: string) => readFileSync(join(d, f), 'utf8')
+        expect(text(dir, 'lefthook.yml')).toContain('lefthook/python.yml')
+        expect(text(dir, 'lefthook.yml')).toContain(
+            'voidflow add lefthook --kind py-tool\n',
+        )
+        expect(text(dir, 'mise.toml')).toContain('uv = ')
+        expect(text(dir, '.github/CODEOWNERS')).toContain('/uv.lock ')
+        expect(text(dir, '.github/workflows/ci.yml')).toContain('py-tool-ci')
+
+        const both = repo({ 'pyproject.toml': '', 'package.json': '{}\n' })
+        expect((await add(both, ['lefthook'])).code).toBe(0)
+        expect(text(both, 'lefthook.yml')).toContain('lefthook/base.yml')
+
+        const npm = await add(dir, ['bunfig'])
+        expect(npm.code).toBe(2)
+        expect(npm.err).toContain('is only for kind node-tool, site')
+        expect(npm.err).toContain('pass --kind to choose another')
+        expect((await add(dir, ['bunfig', '--kind', 'site'])).code).toBe(0)
+    })
+
+    test('pyproject says to relock when it adds the release-age gate', async () => {
+        const dir = repo({ 'pyproject.toml': '[project]\nname = "x"\n' })
+        expect((await add(dir, ['pyproject'])).out).toContain('uv lock')
+        expect((await add(dir, ['pyproject'])).out).not.toContain('notes:')
     })
 
     test('from a subdirectory, files go to the repo root', async () => {

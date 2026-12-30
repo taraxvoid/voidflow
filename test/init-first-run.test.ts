@@ -89,7 +89,10 @@ afterAll(() => {
     if (tmp) rmSync(tmp, { recursive: true, force: true })
 })
 
-async function firstRun(kind: 'site' | 'tool', files: Record<string, string>) {
+async function firstRun(
+    kind: 'site' | 'node-tool',
+    files: Record<string, string>,
+) {
     const dir = join(tmp, kind)
     for (const [path, text] of Object.entries(files)) {
         mkdirSync(join(dir, path, '..'), { recursive: true })
@@ -127,7 +130,10 @@ async function firstRun(kind: 'site' | 'tool', files: Record<string, string>) {
     if (kind === 'site' && process.env.CI)
         await step('node_modules/.bin/playwright', 'install', 'chromium')
     const workflow = readFileSync(
-        join(ROOT, `.github/workflows/${kind}-ci.yml`),
+        join(
+            ROOT,
+            `.github/workflows/${kind === 'site' ? 'site' : 'tool'}-ci.yml`,
+        ),
         'utf8',
     )
     const names = workflow.split('for name in ')[1].split('; do')[0].split(' ')
@@ -143,6 +149,62 @@ async function firstRun(kind: 'site' | 'tool', files: Record<string, string>) {
     return ran
 }
 
+/** What `uv init --package` writes, but with quotes `ruff format` changes. */
+const PY_TOOL: Record<string, string> = {
+    'pyproject.toml': `[project]
+name = "py-tool"
+version = "0.1.0"
+requires-python = ">=3.12"
+dependencies = []
+
+[build-system]
+requires = ["uv_build"]
+build-backend = "uv_build"
+`,
+    'src/py_tool/__init__.py': `def main() -> None:
+    print('hello')
+`,
+}
+
+/** The same for py-tool: init's next steps, then py-tool-ci.yml's own. */
+async function firstPythonRun() {
+    const dir = join(tmp, 'py-tool')
+    for (const [path, text] of Object.entries(PY_TOOL)) {
+        mkdirSync(join(dir, path, '..'), { recursive: true })
+        writeFileSync(join(dir, path), text)
+    }
+    const step = async (...cmd: string[]) => {
+        const r = await capture(cmd, undefined, {
+            cwd: dir,
+            timeoutMs: 120_000,
+            env: { GITHUB_OUTPUT: join(tmp, 'py-tool-output') },
+        })
+        expect(r.code, `${cmd.join(' ')}\n${r.out}${r.err}`).toBe(0)
+        return r.out
+    }
+    await step('git', 'init', '-q', '-b', 'main')
+    const init = ['--kind', 'py-tool', '--preset', 'files', '--apply']
+    const out = await step('bun', CLI, 'init', ...init, '--owner', '@octocat')
+    const next = [...out.matchAll(/^ {2}(uv .*?)(?: {3}\(.*)?$/gm)]
+    for (const [, cmd] of next) await step(...(cmd as string).split(' '))
+
+    const workflow = Bun.YAML.parse(
+        readFileSync(join(ROOT, '.github/workflows/py-tool-ci.yml'), 'utf8'),
+    ) as any
+    const steps: any[] = workflow.jobs.validate.steps
+    const from = steps.findIndex(
+        (s) => s.name === 'Install Python dependencies',
+    )
+    const ran: string[] = []
+    for (const s of steps.slice(from).filter((s) => s.run)) {
+        // Only when workflows changed, and it downloads arbitre with gh.
+        if (s.name === 'Lint CI workflows') continue
+        await step('bash', '-e', '-c', s.run)
+        ran.push(s.name)
+    }
+    return { next: next.map(([, cmd]) => cmd), ran }
+}
+
 describe.skipIf(!enabled)('first CI run after the README setup', () => {
     test.concurrent('a new Astro site passes', async () => {
         expect(await firstRun('site', SITE)).toEqual([
@@ -153,8 +215,26 @@ describe.skipIf(!enabled)('first CI run after the README setup', () => {
             'test:e2e:all',
         ])
     }, 300_000)
+    test.concurrent('a new Python tool passes', async () => {
+        const { next, ran } = await firstPythonRun()
+        expect(next).toEqual([
+            'uv add --dev ruff ty pytest',
+            'uv lock',
+            'uv run ruff format',
+        ])
+        expect(ran).toEqual([
+            'Install Python dependencies',
+            'Detect Python tools',
+            'Lint',
+            'Format',
+            'Typecheck',
+            'Test',
+        ])
+        const found = readFileSync(join(tmp, 'py-tool-output'), 'utf8')
+        expect(found).toBe('ruff=true\nty=true\npytest=true\n')
+    }, 300_000)
     test.concurrent('a new tool passes', async () => {
-        expect(await firstRun('tool', TOOL)).toEqual([
+        expect(await firstRun('node-tool', TOOL)).toEqual([
             'lint',
             'check',
             'test',

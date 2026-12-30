@@ -127,7 +127,14 @@ describe('init --preset rulesets', () => {
     test('--dry-run plans a create and writes nothing', async () => {
         const f = fakeRulesets()
         const r = await run(
-            ['--preset', 'rulesets', '--kind', 'tool', '--dry-run', repo()],
+            [
+                '--preset',
+                'rulesets',
+                '--kind',
+                'node-tool',
+                '--dry-run',
+                repo(),
+            ],
             f.gh,
         )
         expect(r.code).toBe(0)
@@ -139,14 +146,14 @@ describe('init --preset rulesets', () => {
         const f = fakeRulesets()
         const dir = repo()
         const first = await run(
-            ['--preset', 'rulesets', '--kind', 'tool', dir],
+            ['--preset', 'rulesets', '--kind', 'node-tool', dir],
             f.gh,
         )
         expect(first.code).toBe(0)
         expect(first.out).toMatch(/applied\s+ruleset main/)
         expect(f.writes).toEqual(['POST repos/o/r/rulesets'])
         const second = await run(
-            ['--preset', 'rulesets', '--kind', 'tool', dir],
+            ['--preset', 'rulesets', '--kind', 'node-tool', dir],
             f.gh,
         )
         expect(second.out).toMatch(/unchanged\s+ruleset main/)
@@ -160,7 +167,7 @@ describe('init --preset rulesets', () => {
         }
         const f = fakeRulesets({ existing: [stale] })
         const r = await run(
-            ['--preset', 'rulesets', '--kind', 'tool', repo()],
+            ['--preset', 'rulesets', '--kind', 'node-tool', repo()],
             f.gh,
         )
         expect(r.out).toMatch(/applied\s+ruleset main/)
@@ -170,7 +177,7 @@ describe('init --preset rulesets', () => {
     test('a private repo without ruleset support is skipped-plan, exit 0', async () => {
         const f = fakeRulesets({ plan403: true })
         const r = await run(
-            ['--preset', 'rulesets', '--kind', 'tool', repo()],
+            ['--preset', 'rulesets', '--kind', 'node-tool', repo()],
             f.gh,
         )
         expect(r.code).toBe(0)
@@ -192,7 +199,7 @@ describe('init --preset rulesets', () => {
         const dir = repo()
         writeFileSync(
             join(dir, 'voidflow.config.ts'),
-            "export default { kind: 'tool', rulesets: { tiers: ['main', 'next'] } }\n",
+            "export default { kind: 'node-tool', rulesets: { tiers: ['main', 'next'] } }\n",
         )
         const r = await run(
             ['--preset', 'rulesets', '--dry-run', dir],
@@ -210,7 +217,7 @@ describe('init --preset rulesets', () => {
 
     test('full does not touch rulesets', async () => {
         const f = fakeRulesets()
-        const r = await run(['--kind', 'tool', '--dry-run', repo()], f.gh)
+        const r = await run(['--kind', 'node-tool', '--dry-run', repo()], f.gh)
         expect(r.out).not.toContain('rulesets:')
         expect(r.out).not.toContain('rulesets (dry run)')
         expect(f.writes).toEqual([])
@@ -248,7 +255,7 @@ describe('init --preset rulesets', () => {
 
     test('--config is gone with the fleet configs', async () => {
         const r = await run(
-            ['--kind', 'tool', '--config', './rulesets.ts', repo()],
+            ['--kind', 'node-tool', '--config', './rulesets.ts', repo()],
             fakeRulesets().gh,
         )
         expect(r.code).toBe(2)

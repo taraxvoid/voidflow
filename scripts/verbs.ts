@@ -15,6 +15,7 @@ import { dirname, join } from 'node:path'
 import { createInterface } from 'node:readline/promises'
 import {
     adminTokenVar,
+    KINDS,
     READ_TOKEN_VAR,
     type VoidflowConfig,
 } from '../config/index.ts'
@@ -312,7 +313,7 @@ async function loadRepo(
     const file = findRepoConfig(process.cwd())
     if (!file)
         fail(
-            `${prog}: no ${CONFIG_FILE} in ${process.cwd()} or above it up to the git root; write one with \`voidflow init --kind tool|site\` (see docs/config.md)`,
+            `${prog}: no ${CONFIG_FILE} in ${process.cwd()} or above it up to the git root; write one with \`voidflow init --kind ${KINDS.join('|')}\` (see docs/config.md)`,
         )
     try {
         const cfg = await loadVoidflowConfig(file)

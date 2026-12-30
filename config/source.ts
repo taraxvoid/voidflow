@@ -3,7 +3,7 @@
  * init` to write the file back after merging `settings` into it. The config
  * is plain data, so a value prints as a literal: inline when it holds no
  * nested object and fits in 80 columns, else one entry per line with
- * four-space indent and trailing commas. `{ kind: 'tool' }` prints exactly as
+ * four-space indent and trailing commas. `{ kind: 'site' }` prints exactly as
  * the template always has.
  */
 

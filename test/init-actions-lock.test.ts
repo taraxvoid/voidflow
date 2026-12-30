@@ -450,12 +450,12 @@ describe('planFiles', () => {
     const ctx: RenderCtx = {
         version: '1.2.3',
         sha: 'a'.repeat(40),
-        kind: 'tool',
+        kind: 'node-tool',
         repo: 'o/r',
         cronMinute: 7,
     }
     const base = {
-        kind: 'tool' as const,
+        kind: 'node-tool' as const,
         skip: new Set<string>(),
         force: false,
         enablePvr: false,
@@ -568,7 +568,13 @@ describe('voidflow init --enable-actions-relock', () => {
     test('dry run plans both files and the lock run, runs and writes nothing', async () => {
         repo()
         const r = await run(
-            ['--kind', 'tool', '--preset', 'files', '--enable-actions-relock'],
+            [
+                '--kind',
+                'node-tool',
+                '--preset',
+                'files',
+                '--enable-actions-relock',
+            ],
             okLock,
         )
         expect(r.code).toBe(0)
@@ -590,7 +596,7 @@ describe('voidflow init --enable-actions-relock', () => {
         const r = await run(
             [
                 '--kind',
-                'tool',
+                'node-tool',
                 '--preset',
                 'files',
                 '--enable-actions-relock',
@@ -626,7 +632,7 @@ describe('voidflow init --enable-actions-relock', () => {
         const r = await run(
             [
                 '--kind',
-                'tool',
+                'node-tool',
                 '--preset',
                 'files',
                 '--enable-actions-relock',
@@ -656,7 +662,7 @@ describe('voidflow init --enable-actions-relock', () => {
         repo()
         const argv = [
             '--kind',
-            'tool',
+            'node-tool',
             '--preset',
             'files',
             '--skip',
@@ -680,7 +686,7 @@ describe('voidflow init --enable-actions-relock', () => {
         const r = await run(
             [
                 '--kind',
-                'tool',
+                'node-tool',
                 '--preset',
                 'files',
                 '--enable-actions-lock',
@@ -703,7 +709,7 @@ describe('voidflow init --enable-actions-relock', () => {
         repo()
         writeFileSync(join(dir, 'mise.toml'), '[tools]\n')
         const r = await run(
-            ['--kind', 'tool', '--only', 'actions-lock', '--apply'],
+            ['--kind', 'node-tool', '--only', 'actions-lock', '--apply'],
             okLock,
         )
         expect(r.code).toBe(0)
@@ -724,7 +730,14 @@ describe('voidflow init --enable-actions-relock', () => {
     test('--only actions-relock brings verify along', async () => {
         repo()
         const r = await run(
-            ['--kind', 'tool', '--preset', 'files', '--only', 'actions-relock'],
+            [
+                '--kind',
+                'node-tool',
+                '--preset',
+                'files',
+                '--only',
+                'actions-relock',
+            ],
             okLock,
         )
         expect(r.code).toBe(0)
@@ -739,7 +752,7 @@ describe('voidflow init --enable-actions-relock', () => {
         const r = await run(
             [
                 '--kind',
-                'tool',
+                'node-tool',
                 '--preset',
                 'files',
                 '--enable-actions-lock',
@@ -757,7 +770,7 @@ describe('voidflow init --enable-actions-relock', () => {
         const r = await run(
             [
                 '--kind',
-                'tool',
+                'node-tool',
                 '--preset',
                 'files',
                 '--enable-actions-lock',

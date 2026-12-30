@@ -78,7 +78,7 @@ describe('observabilityFindings', () => {
         writeFileSync(join(dir, 'wrangler.toml'), 'name = "w"\n')
         writeFileSync(join(dir, 'wrangler.json'), '{ "name": ')
         const f = observabilityFindings(join(dir, 'voidflow.config.ts'), {
-            kind: 'tool',
+            kind: 'node-tool',
         })
         expect(f.map((x) => x.file).sort()).toEqual([
             'wrangler.json',

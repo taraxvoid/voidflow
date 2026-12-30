@@ -246,7 +246,7 @@ describe('lefthook/base.yml voidflow sync on config changes', () => {
         git(root, 'init', '-q', '-b', 'main', repo)
         writeFileSync(
             join(repo, 'voidflow.config.ts'),
-            "export default { kind: 'tool' }\n",
+            "export default { kind: 'node-tool' }\n",
         )
         writeFileSync(
             join(repo, 'package.json'),

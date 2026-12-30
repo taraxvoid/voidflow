@@ -205,7 +205,7 @@ describe('presetsFor', () => {
     })
 
     test('a bare verb skips tokens without a cloudflare section', () => {
-        expect(presetsFor(undefined, { kind: 'tool' }, {})).toEqual({
+        expect(presetsFor(undefined, { kind: 'node-tool' }, {})).toEqual({
             run: ['pins', 'rulesets', 'settings'],
             skipped:
                 'tokens skipped (no cloudflare section in voidflow.config.ts)',
@@ -318,7 +318,7 @@ async function inRepo(
     }
 }
 
-const TOOL = "export default { kind: 'tool' }"
+const TOOL = "export default { kind: 'node-tool' }"
 const CF = `export default { kind: 'site', cloudflare: { account: '${'c'.repeat(32)}', adminTokenEnv: 'CF_TOKEN_ADMIN_Q', envs: [{ env: 'prod' }] } }`
 
 describe('voidflow plan|check|apply|try', () => {
@@ -475,7 +475,7 @@ describe('voidflow plan|check|apply|try', () => {
         expect(ok.ghCalled).toBe(false)
         const bad = await inRepo(
             ['validate'],
-            "export default { kind: 'tool', rulesets: { tiers: ['nope'] } }",
+            "export default { kind: 'node-tool', rulesets: { tiers: ['nope'] } }",
         )
         expect(bad.code).toBe(2)
         expect(bad.err).toContain('rulesets.tiers[0]: unknown tier "nope"')

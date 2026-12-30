@@ -24,7 +24,7 @@ one file, use [`voidflow add`](add.md); for one setting, list it in
 
 | Flag | Effect |
 |---|---|
-| `--kind tool\|site` | which starter files to write; required except with `--preset settings`, or `--preset rulesets` in a repo with a `voidflow.config.ts` |
+| `--kind site\|node-tool\|py-tool` | what the repo is: a site, a TypeScript CLI, TUI or library, or a [Python one](#python-tools). Picks which starter files to write; required except with `--preset settings`, or `--preset rulesets` in a repo with a `voidflow.config.ts` |
 | `--skip <name>` | leave one file or setting out (repeatable, [names below](#skip-names)) |
 | `--only <name>` | do just this file or setting and skip the rest (repeatable, same [names](#skip-names)). An opt-in's name (`pvr`, `ai-scan`, `agentic`, `actions-lock`, `actions-relock`, `aube-relock`, `biome-fix`) also turns it on with all its files and settings, plus the base files it changes (`zizmor` and `arbitre` for `actions-lock`, `renovate` for `agentic` at the gate stage): `--only pvr` is `--enable-pvr` with just the `pvr` setting and `SECURITY.md`. A `--preset` still limits the halves that run, so `--only pvr --preset files` writes `SECURITY.md` but leaves the setting. The name of one file or setting in an opt-in (`security`, `auto-merge`) does just that one. Cannot be combined with `--skip`. The selection itself is not recorded in `voidflow.config.ts`; an opt-in or opt-in setting it turns on is, when the file exists |
 | `--enable-pvr` | opt in: private vulnerability reporting, and a `SECURITY.md` pointing at it, on top of everything else (for the file alone: `voidflow add security`) |
@@ -47,14 +47,15 @@ one file, use [`voidflow add`](add.md); for one setting, list it in
 `--skip` and `--only` take any file or setting name; `init --help` lists them all.
 
 - **Files:** `lefthook`, `mise`, `renovate`, `bunfig`, `gitleaks`, `biome`, `gitignore`,
-  `ci`, `codeowners`, `config`, `drift`, `zizmor`, `arbitre`, `tsconfig` (tool), `playwright`,
-  `smoke`, `fnox` and `unlighthouse` (site), `package`, `security` (with `--enable-pvr`), `agentic`,
+  `ci`, `codeowners`, `config`, `drift`, `zizmor`, `arbitre`, `tsconfig` (node-tool), `playwright`,
+  `smoke`, `fnox` and `unlighthouse` (site), `package`, `pyproject` (py-tool), `security` (with `--enable-pvr`), `agentic`,
   `sync-labels`, `agent-dispatch`, `pr-template` and `agent-task` (with
   `--enable-agentic`),
   `actions-lock` and `actions-relock` (with
   `--enable-actions-lock` / `--enable-actions-relock`), `aube-relock` (with
   `--enable-aube-relock`), `biome-fix` (with
-  `--enable-biome-fix`)
+  `--enable-biome-fix`). `bunfig`, `biome`, `drift`, `package`,
+  `aube-relock` and `biome-fix` are not for py-tool
 - **Settings:** `pr-policy`, `issue-policy`, `dependabot-alerts`,
   `dependabot-security-updates`, `secret-scanning`, `codeql`, `pvr`, `ai-scan`,
   and with `--enable-agentic`: `auto-merge`, `update-branch`,
@@ -87,7 +88,7 @@ hook and CI's workflow lint agree; `--only zizmor` writes it too), `.github/CODE
 [per-repo config](config.md), holding only `kind`),
 `.github/workflows/voidflow-drift.yml` (the [drift check](config.md#reviewing-and-applying-a-change)
 on `main`), and `tsconfig.json`
-(tool) or `playwright.config.js`, `test/e2e/smoke.spec.ts` and
+(node-tool) or `playwright.config.js`, `test/e2e/smoke.spec.ts` and
 `unlighthouse.config.ts` (site). The smoke test only checks that the home page
 loads, so CI has a test to run; it is yours to edit, and a repo that already
 has a Playwright config doesn't get one.
@@ -133,6 +134,41 @@ variable, its private key as an Actions secret), agent PRs are opened as
 `github-actions[bot]` and don't trigger CI; init prints the App setup as a
 manual step. Once the App is installed, the `agent` ruleset tier limits
 `agent/**` branches to it (see [Agent branches](config.md#agent-branches)).
+
+## Python tools
+
+`--kind py-tool` sets up a CLI or library managed with
+[uv](https://docs.astral.sh/uv/). Experimental, like the workflow and hooks it
+uses. What differs from `node-tool`:
+
+| Area | Setup |
+|---|---|
+| CI | [`py-tool-ci.yml`](workflows.md#python-tool-ci): `uv sync --locked`, then `ruff check`, `ruff format --check`, `ty check` and `pytest` |
+| Hooks | [`lefthook/python.yml`](tools.md#python-hooks): ruff and ty on commit, pytest on push |
+| `pyproject.toml` | a `[tool.uv]` table with `exclude-newer = "3 days"`, the release-age gate |
+| `mise.toml` | uv instead of bun |
+| `.gitignore`, `.github/CODEOWNERS` | Python paths |
+
+CI and the hooks run each tool the project has in `.venv` and skip the others,
+so `init` prints the command that adds the missing ones. After it:
+
+```sh
+mise install
+uv add --dev ruff ty pytest   # only those you don't have
+uv lock                       # a new exclude-newer makes an existing lock stale
+lefthook install              # no `prepare` script does it here
+```
+
+- `pyproject.toml` is only ever appended to, and only when it has no
+  `[tool.uv]`: one without `exclude-newer` is left alone, with a note. uv
+  ignores `[tool.uv]` when there is a `uv.toml`, so then the note is about that
+  file. Without a `pyproject.toml`, `init` writes a minimal one
+  (`requires-python = ">=3.12"`; change it to suit).
+- There is no ruff config: ruff's defaults apply until you add `[tool.ruff]`.
+- Not covered yet: `voidflow-drift.yml` and the `voidflow.config.ts` check in
+  CI (both run voidflow from `node_modules`), and a license check. Run
+  `npx @taraxvoid/voidflow check` by hand.
+- `--enable-aube-relock` and `--enable-biome-fix` are refused.
 
 ## Deploys
 
@@ -416,7 +452,7 @@ does not know the setting at all, so `npx` can still pick an older release.
 Until that is fixed, turn the cutoff off for that one command:
 
 ```sh
-npx --min-release-age=0 @taraxvoid/voidflow@next init --kind tool --apply
+npx --min-release-age=0 @taraxvoid/voidflow@next init --kind node-tool --apply
 ```
 
 This also lifts the cooldown for the dependencies `npx` installs for that run.

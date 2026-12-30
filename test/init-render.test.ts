@@ -11,14 +11,14 @@ import { json } from '../scripts/lib/template-format.ts'
 const ctx: RenderCtx = {
     version: '1.2.3',
     sha: 'abc',
-    kind: 'tool',
+    kind: 'node-tool',
     repo: 'o/r',
     cronMinute: 7,
 }
 const L1 =
     'Written by voidflow v1.2.3: https://www.npmjs.com/package/@taraxvoid/voidflow'
 const L2 =
-    'Set up a repo the same way: npx @taraxvoid/voidflow init --kind tool --apply'
+    'Set up a repo the same way: npx @taraxvoid/voidflow init --kind node-tool --apply'
 
 describe('render', () => {
     test('fills version, sha, kind, repo, cron', () => {
@@ -27,7 +27,7 @@ describe('render', () => {
                 'a@{{sha}} # v{{version}} {{kind}} {{cron_minute}} {{repo}}',
                 ctx,
             ),
-        ).toBe('a@abc # v1.2.3 tool 7 o/r')
+        ).toBe('a@abc # v1.2.3 node-tool 7 o/r')
     })
     test('without sha pins the tag', () => {
         expect(render('a@{{sha}} # v{{version}}', { ...ctx, sha: null })).toBe(
@@ -41,11 +41,11 @@ describe('render', () => {
         const t =
             "// {{repo}}\nexport default { kind: '{{kind}}' } satisfies X\n"
         const config = {
-            kind: 'tool',
+            kind: 'node-tool',
             rulesets: { checks: ["$& $' {{repo}}"] },
         }
         expect(render(t, { ...ctx, config })).toBe(
-            "// o/r\nexport default {\n    kind: 'tool',\n    rulesets: { checks: ['$& $\\' {{repo}}'] },\n} satisfies X\n",
+            "// o/r\nexport default {\n    kind: 'node-tool',\n    rulesets: { checks: ['$& $\\' {{repo}}'] },\n} satisfies X\n",
         )
     })
 })

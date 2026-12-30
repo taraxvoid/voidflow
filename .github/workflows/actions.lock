@@ -20,6 +20,13 @@ workflows:
         - 'oven-sh/setup-bun@v2.2.0'
     '.github/workflows/deps-review-gate.yml': []
     '.github/workflows/drift.yml': []
+    '.github/workflows/py-tool-ci.yml':
+        - 'actions/checkout@v7.0.1'
+        - 'actions/upload-artifact@v7.0.2'
+        - 'astral-sh/setup-uv@v10.3.0'
+        - 'dorny/paths-filter@v4.0.3'
+        - 'jdx/mise-action@v5.1.1'
+        - 'zizmorcore/zizmor-action@v0.8.1'
     '.github/workflows/release-please.yml':
         - 'actions/attest@v4.2.2'
         - 'actions/checkout@v7.0.1'

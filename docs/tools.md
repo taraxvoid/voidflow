@@ -164,5 +164,19 @@ Define `test:unit:precommit` or `check:precommit` (e.g. `bun test --changed`)
 to run less on commit. Don't set `parallel: true` on `pre-commit`; it breaks
 the shared steps' ordering.
 
+### Python hooks
+
+Repos managed with uv use `lefthook/python.yml` instead (experimental). It runs
+the tools in the project's `.venv` and skips one that isn't installed:
+
+- `pre-commit`: `ruff check --fix` and `ruff format` on the staged files, then
+  `ty check`; stops if `.venv` is missing
+- `commit-msg`: the same hint
+- `pre-push`: the same remote check, then `pytest` (tagged `ci`; finding no
+  tests passes)
+
+There is no `prepare` script to install the hooks: run `lefthook install` once
+per clone.
+
 Upgrading from `lefthook/site.yml` (<= v0.13): switch `configs` to
 `lefthook/base.yml`.

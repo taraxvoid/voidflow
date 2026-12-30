@@ -36,11 +36,21 @@ export {
     type SettingsGroup,
 } from './settings.ts'
 
-export const KINDS = ['site', 'tool'] as const
+export const KINDS = ['site', 'node-tool', 'py-tool'] as const
 export type Kind = (typeof KINDS)[number]
 
+/** `node-tool`'s name before `py-tool` existed; still read, with a warning. */
+export const OLD_TOOL_KIND = 'tool'
+
+/** `kind` under its current name, or null when it is not a kind. */
+export function kindOf(kind: unknown): Kind | null {
+    if (kind === OLD_TOOL_KIND) return 'node-tool'
+    return KINDS.find((k) => k === kind) ?? null
+}
+
 export type VoidflowConfig = {
-    kind: Kind
+    /** `tool` is the deprecated name of `node-tool`. */
+    kind: Kind | typeof OLD_TOOL_KIND
     /** Overrides on the kind's defaults, or the rulesets spelled out in full. */
     rulesets?: Partial<RepoConfig> | RawRulesets
     /** The repo's scoped Cloudflare deploy tokens (`voidflow plan tokens`). */
@@ -168,23 +178,16 @@ export function checkVoidflowConfig(x: unknown): VoidflowConfig {
     for (const k of Object.keys(x))
         if (!KEYS.includes(k)) errs.push(`${k}: unknown field`)
 
-    const kind = x.kind
-    const kindOk = KINDS.includes(kind as Kind)
-    if (kind === undefined) errs.push(`kind: missing (${KINDS.join(' or ')})`)
-    else if (!kindOk)
+    const kind = kindOf(x.kind)
+    if (x.kind === undefined) errs.push(`kind: missing (${KINDS.join(' or ')})`)
+    else if (kind === null)
         errs.push(
-            `kind: unknown ${JSON.stringify(kind)} (${KINDS.join(' or ')})`,
+            `kind: unknown ${JSON.stringify(x.kind)} (${KINDS.join(' or ')})`,
         )
 
     if (x.rulesets !== undefined) {
         if (!isObj(x.rulesets)) errs.push('rulesets: not an object')
-        else
-            errs.push(
-                ...rulesetProblems(
-                    kindOk ? (kind as Kind) : 'tool',
-                    x.rulesets,
-                ),
-            )
+        else errs.push(...rulesetProblems(kind ?? 'node-tool', x.rulesets))
     }
 
     const cf = x.cloudflare
@@ -221,7 +224,9 @@ export function checkVoidflowConfig(x: unknown): VoidflowConfig {
 
 /** The one-repo map the rulesets planner runs on, defaults filled in. */
 export function toFleet(cfg: VoidflowConfig, repo: string): Fleet {
-    return checkFleet({ [repo]: entry(cfg.kind, cfg.rulesets ?? {}) })
+    return checkFleet({
+        [repo]: entry(kindOf(cfg.kind) ?? 'node-tool', cfg.rulesets ?? {}),
+    })
 }
 
 /** The variable that holds the admin token for `cf`'s account. */

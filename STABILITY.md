@@ -37,7 +37,8 @@ The `voidflow` CLI is published but outside this policy: its commands
 (`plan`, `check`, `apply`, `try`, `validate`, `detect`, `init`, `add`), how it finds the per-repo
 `voidflow.config.ts`, the file's shape, and the starter files `init` and `add`
 write, and the `./cloudflare`, `./config` and `./rulesets` exports
-that type their configs. The
+that type their configs. So are the `py-tool-ci.yml` workflow and the
+`lefthook/python.yml` hooks, for Python tools. The
 `init --enable-agentic` opt-in is the least settled of these. They're new and
 still settling, so their commands, flags and config shapes may change in any
 minor. The changelog says when. Pin an exact version where you run them.

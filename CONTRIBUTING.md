@@ -19,8 +19,8 @@ bun install    # prepare script runs `lefthook install`
     (`scripts/shellcheck-actions.ts`)
 - `just check`: typecheck with tsc (`bun run check`)
 - `just test`: unit tests (`bun run test`). CI also runs
-  `test/init-first-run.test.ts`, which scaffolds a site and a tool and runs
-  every script their CI would; locally that is `just first-run`
+  `test/init-first-run.test.ts`, which scaffolds a site, a tool and a Python tool and
+  runs what their CI would; locally that is `just first-run`
 - `just security`: zizmor (online, as in CI); `just security-offline` is the pre-push variant
 
 `just format` applies Biome's fixes. The TypeScript steps are package.json
@@ -62,8 +62,8 @@ write: run `just templates` after changing either.
 
 ## Starter templates
 
-`voidflow init` copies the files under `templates/` (`common/`, `tool/`,
-`site/`). They're generated: edit `scripts/build-templates.ts` (or a source it
+`voidflow init` copies the files under `templates/` (`common/`,
+`node-tool/`, `site/`, `py-tool/`). They're generated: edit `scripts/build-templates.ts` (or a source it
 reads, such as `mise.toml`, the README snippets or `bunfig.toml`), then run
 `just templates`. `test/templates.test.ts` fails when the committed templates
 differ from a fresh build. `.gitignore` templates are stored as `gitignore`
@@ -107,7 +107,7 @@ To limit which branches can deploy to a GitHub environment, list it under
 ```ts
 // voidflow.config.ts
 export default {
-    kind: 'tool',
+    kind: 'node-tool',
     rulesets: {
         tiers: ['main', 'prerelease', 'maintenance'],
         environments: { npm: ['main', 'prerelease', 'maintenance'] },

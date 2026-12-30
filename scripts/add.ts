@@ -6,7 +6,7 @@
  *
  *   voidflow add security             # SECURITY.md
  *   voidflow add ci zizmor            # more than one
- *   voidflow add biome --kind tool    # a file that differs by kind, no config
+ *   voidflow add biome --kind site    # a file that differs by kind, no config
  *
  * It writes right away (`--dry-run` plans), but refuses to replace a file that
  * differs without --force. node: APIs only, so it runs under Node 24+ as well
@@ -15,7 +15,12 @@
 import { randomInt } from 'node:crypto'
 import { existsSync, readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import type { VoidflowConfig } from '../config/index.ts'
+import {
+    KINDS,
+    kindOf,
+    OLD_TOOL_KIND,
+    type VoidflowConfig,
+} from '../config/index.ts'
 import { SETTING_GROUPS } from '../config/settings.ts'
 import {
     credentialNotes,
@@ -44,6 +49,7 @@ import {
 import { compileAgentDispatch, defaultGhAw, type GhAw } from './init/gh-aw.ts'
 import { firstInstallCommand } from './init/install.ts'
 import { aubeNotes, settingNotes } from './init/notes.ts'
+import { ageGateNote, isPythonRepo } from './init/python.ts'
 import {
     resolveSha as defaultResolveSha,
     type Kind,
@@ -102,7 +108,7 @@ const usage = (prog: string) => {
 Writes the named starter files into this repo and nothing else. A file that
 exists and differs is left alone (nothing is written) unless --force.
 
-  --kind tool|site   only for a file that differs by kind, in a repo without a ${CONFIG_FILE}
+  --kind <kind>      ${KINDS.join('|')}: only for a file that differs by kind, in a repo without a ${CONFIG_FILE}
   --dry-run          show what would be written
   --diff             show how an existing file differs from voidflow's, writing nothing
   -f, --force        overwrite the named files where they differ
@@ -116,7 +122,7 @@ root without one. To set up a whole repo, use voidflow init. For a GitHub
 setting, list it in ${CONFIG_FILE} and run voidflow apply settings.
 
 Files:
-${ADDABLE.map((i) => `  ${i.name.padEnd(width)}  ${i.target}${i.kinds.length === 1 ? ` (${i.kinds[0]})` : ''}`).join('\n')}`
+${ADDABLE.map((i) => `  ${i.name.padEnd(width)}  ${i.target}${i.kinds.length < KINDS.length ? ` (${i.kinds.join(', ')})` : ''}`).join('\n')}`
 }
 
 export type Deps = {
@@ -159,13 +165,15 @@ const gitRoot = (cwd: string): Promise<string | null> =>
     )
 
 /**
- * The kind to render for: the config's, the flag's, or that of a file only one
- * kind has. Null when nothing says; a string is the reason it can't be used.
+ * The kind to render for: the config's, the flag's, what the repo looks like
+ * (`inferred`), or that of a file only one kind has. Null when nothing says;
+ * `error` is the reason it can't be used.
  */
 export function pickKind(
     items: FileItem[],
     fromConfig: Kind | undefined,
     flag: Kind | undefined,
+    inferred?: Kind,
 ): Kind | null | { error: string } {
     if (fromConfig && flag && fromConfig !== flag)
         return {
@@ -174,17 +182,18 @@ export function pickKind(
     const kind =
         fromConfig ??
         flag ??
+        inferred ??
         items.find((i) => i.kinds.length === 1)?.kinds[0] ??
         null
     const wrong = kind && items.find((i) => !i.kinds.includes(kind))
     if (wrong)
         return {
-            error: `${wrong.name} (${wrong.target}) is only for kind ${wrong.kinds.join(', ')}, not ${kind}`,
+            error: `${wrong.name} (${wrong.target}) is only for kind ${wrong.kinds.join(', ')}, not ${kind}${fromConfig || flag ? '' : ' (this repo has a pyproject.toml and no package.json); pass --kind to choose another'}`,
         }
     const needs = kind ? undefined : items.find(differsByKind)
     if (needs)
         return {
-            error: `${needs.name} differs by kind and there is no ${CONFIG_FILE} to read it from; pass --kind tool|site`,
+            error: `${needs.name} differs by kind and there is no ${CONFIG_FILE} to read it from; pass --kind ${KINDS.join('|')}`,
         }
     return kind
 }
@@ -211,9 +220,16 @@ export async function main(
         if (!items.includes(item)) items.push(item)
     }
     const named = new Set(items.map((i) => i.name))
-    const flagKind = values.kind
-    if (flagKind !== undefined && flagKind !== 'tool' && flagKind !== 'site')
-        fail(`unknown --kind "${flagKind}", expected tool or site`, prog)
+    const flagKind = values.kind === undefined ? undefined : kindOf(values.kind)
+    if (flagKind === null)
+        fail(
+            `unknown --kind "${values.kind}", expected ${KINDS.join(' or ')}`,
+            prog,
+        )
+    if (values.kind === OLD_TOOL_KIND)
+        console.error(
+            `--kind ${OLD_TOOL_KIND} is deprecated, use --kind ${flagKind}`,
+        )
     if (values.owner !== undefined && !isOwnerHandle(values.owner))
         fail(
             `invalid --owner "${values.owner}", expected @user or @org/team`,
@@ -238,10 +254,15 @@ export async function main(
             process.exit(2)
         }
     }
-    const picked = pickKind(items, config?.kind, flagKind)
+    const picked = pickKind(
+        items,
+        kindOf(config?.kind) ?? undefined,
+        flagKind,
+        isPythonRepo(dir) ? 'py-tool' : undefined,
+    )
     if (picked !== null && typeof picked === 'object') fail(picked.error, prog)
-    // Without a kind, every file asked for is the same for both.
-    const kind: Kind = picked ?? 'tool'
+    // Without a kind, every file asked for is the same for site and node-tool.
+    const kind: Kind = picked ?? 'node-tool'
 
     let repo: string | null = null
     try {
@@ -394,6 +415,15 @@ export async function main(
             )
         )
             notes.push(`to install: ${firstInstallCommand(dir)}`)
+        const pyproject = actions.find((a) => a.name === 'pyproject')
+        if (pyproject) {
+            const gate = ageGateNote(dir, pyproject)
+            if (gate) notes.push(gate)
+            if (pyproject.status !== 'unchanged')
+                notes.push(
+                    'to update uv.lock, which CI installs with --locked: uv lock',
+                )
+        }
         if (named.has('ci') && kind === 'site' && !config?.cloudflare)
             notes.push(
                 `ci.yml's deploy job is skipped until Cloudflare is set up: ${DEPLOY_DOCS}`,

@@ -3,7 +3,7 @@
  * settings voidflow wants. Safe to re-run: identical files are `unchanged`,
  * settings already as desired are `unchanged`.
  *
- *   voidflow init --kind tool                    # plan only (the default), current dir
+ *   voidflow init --kind node-tool               # plan only (the default), current dir
  *   voidflow init --kind site --apply ../app     # write the files, change the settings
  *   voidflow init --preset settings --apply      # settings only, no --kind needed
  *
@@ -11,7 +11,13 @@
  */
 import { existsSync, readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
-import { toFleet, type VoidflowConfig } from '../config/index.ts'
+import {
+    KINDS,
+    kindOf,
+    OLD_TOOL_KIND,
+    toFleet,
+    type VoidflowConfig,
+} from '../config/index.ts'
 import {
     enabledGroups,
     GROUPS,
@@ -62,9 +68,9 @@ import {
 } from './init/gh-aw.ts'
 import { firstInstallCommand } from './init/install.ts'
 import { aubeNotes, settingNotes } from './init/notes.ts'
+import { ageGateNote, pythonSteps } from './init/python.ts'
 import {
     resolveSha as defaultResolveSha,
-    type Kind,
     type RenderCtx,
 } from './init/render.ts'
 import { conflictDiffs, fileRow, row as reportRow } from './init/report.ts'
@@ -100,7 +106,7 @@ export const PRESETS: Record<
     rulesets: { files: null, settings: false, rulesets: true },
 }
 
-const KINDS: Kind[] = ['tool', 'site']
+const KIND_LIST = KINDS.join('|')
 /** File items whose templates call voidflow at `@{{sha}} # v{{version}}`. */
 const SHA_PINNED = ['ci', 'drift', 'agentic']
 
@@ -127,13 +133,16 @@ const OPTIONS = {
     apply: { type: 'boolean', default: false },
 } as const
 
-const usage = (prog: string) => `usage: ${prog} --kind tool|site [flags] [dir]
+const usage = (
+    prog: string,
+) => `usage: ${prog} --kind ${KIND_LIST} [flags] [dir]
 
 Sets up a whole repo: every starter file plus the repo settings, and the
 --enable-* flags add to that. For one file, use voidflow add <file>. For one
 setting, list it in voidflow.config.ts and run voidflow apply settings.
 
-  --kind tool|site        required, except with --preset settings (it writes no files)
+  --kind <kind>           ${KIND_LIST}; required, except with --preset settings (it writes no files).
+                          node-tool is a CLI, TUI or library in TypeScript; py-tool is one in Python, managed with uv
   --preset <name>         ${Object.keys(PRESETS).join('|')}(default full)
   --skip <name>           leave this file or setting out (comma-separated or repeated, names below)
   --only <name>           do just this file or setting, skipping the rest (repeatable, names below; not with --skip);
@@ -342,13 +351,20 @@ export async function main(
     }
     if (positionals.length > 1)
         fail(`expected at most one dir, got ${positionals.length}`, prog)
-    const kind = values.kind as Kind | undefined
-    if (kind !== undefined && !KINDS.includes(kind)) {
-        fail(`unknown --kind "${kind}", expected tool or site`, prog)
-    }
+    const kind = values.kind === undefined ? undefined : kindOf(values.kind)
+    if (kind === null)
+        fail(
+            `unknown --kind "${values.kind}", expected ${KINDS.join(' or ')}`,
+            prog,
+        )
+    if (values.kind === OLD_TOOL_KIND)
+        console.error(
+            `--kind ${OLD_TOOL_KIND} is deprecated, use --kind ${kind}`,
+        )
+    values.kind = kind
     const wantFiles = preset.files !== null
     if (wantFiles && kind === undefined)
-        fail(`--preset ${values.preset} needs --kind tool|site`, prog)
+        fail(`--preset ${values.preset} needs --kind ${KIND_LIST}`, prog)
 
     const validFiles = kind ? fileNames(kind) : FILE_ITEMS.map((i) => i.name)
     const valid = [...validFiles, ...settingNames()]
@@ -420,6 +436,12 @@ export async function main(
     const enableActionsRelock = values['enable-actions-relock']
     const enableAubeRelock = values['enable-aube-relock']
     const enableBiomeFix = values['enable-biome-fix']
+    if (kind === 'py-tool')
+        for (const [on, flag] of [
+            [enableAubeRelock, '--enable-aube-relock'],
+            [enableBiomeFix, '--enable-biome-fix'],
+        ])
+            if (on) fail(`${flag} does not apply to --kind py-tool`, prog)
     // Relock without verify is half a feature: relock implies lock.
     const enableActionsLock =
         values['enable-actions-lock'] || enableActionsRelock
@@ -455,7 +477,7 @@ export async function main(
         existingConfig ?? (kind ? { kind } : undefined)
     if (preset.rulesets && !rulesetsCfg)
         fail(
-            `--preset rulesets needs --kind tool|site or a ${CONFIG_FILE}`,
+            `--preset rulesets needs --kind ${KIND_LIST} or a ${CONFIG_FILE}`,
             prog,
         )
     const flagSettings = [...flagGroups, ...onlySettings]
@@ -932,12 +954,24 @@ export async function main(
         }))
             out.push(`  ${l}`)
     }
+    const pyproject = fileActions.find((a) => a.name === 'pyproject')
+    const gate = pyproject && ageGateNote(dir, pyproject)
+    if (gate) notes.push(gate)
     if (notes.length > 0) {
         out.push('notes:')
         for (const n of notes) out.push(`  ${n}`)
     }
     out.push('next:')
-    if (wantFiles) out.push('  mise install', `  ${firstInstallCommand(dir)}`)
+    if (wantFiles)
+        out.push(
+            '  mise install',
+            ...(kind === 'py-tool'
+                ? pythonSteps(dir)
+                : [firstInstallCommand(dir)]
+            ).map((l) => `  ${l}`),
+        )
+    // A Python repo has no node_modules to run voidflow from.
+    const voidflow = kind === 'py-tool' ? 'npx @taraxvoid/voidflow' : 'voidflow'
     if (fileActions.some((a) => a.name === 'biome'))
         out.push('  bun run format   (CI checks formatting)')
     if (
@@ -946,9 +980,9 @@ export async function main(
     ) {
         out.push(
             '  review and commit voidflow.config.ts, then run:',
-            '    voidflow plan',
-            '    voidflow apply rulesets',
-            '    voidflow apply settings',
+            `    ${voidflow} plan`,
+            `    ${voidflow} apply rulesets`,
+            `    ${voidflow} apply settings`,
             '  (see https://github.com/taraxvoid/voidflow/blob/main/docs/config.md)',
         )
     } else if (
@@ -993,8 +1027,8 @@ export async function main(
     } else {
         out.push(
             existingConfig
-                ? `  voidflow plan   (checks this repo against ${CONFIG_FILE})`
-                : `  write a ${CONFIG_FILE} (voidflow init --kind ${kind ?? 'tool|site'} --apply) so voidflow plan and check cover this repo`,
+                ? `  ${voidflow} plan   (checks this repo against ${CONFIG_FILE})`
+                : `  write a ${CONFIG_FILE} (voidflow init --kind ${kind ?? KIND_LIST} --apply) so voidflow plan and check cover this repo`,
         )
     }
     if (

@@ -19,7 +19,7 @@ import { loadVoidflowConfig } from '../scripts/lib/repo-config.ts'
 const ctx: RenderCtx = {
     version: '1.2.3',
     sha: 'a'.repeat(40),
-    kind: 'tool',
+    kind: 'node-tool',
     repo: 'o/r',
     cronMinute: 7,
 }
@@ -56,19 +56,23 @@ const TOOL_TARGETS = [
 ]
 
 describe('planFiles', () => {
-    test('empty dir, kind tool', () => {
-        const plan = planFiles(dir, sel('tool'), ctx)
+    test('empty dir, kind node-tool', () => {
+        const plan = planFiles(dir, sel('node-tool'), ctx)
         expect(plan.every((a) => a.status === 'create')).toBe(true)
         expect(plan.map((a) => a.target).sort()).toEqual(
             [...TOOL_TARGETS].sort(),
         )
-        const withPvr = planFiles(dir, sel('tool', { enablePvr: true }), ctx)
+        const withPvr = planFiles(
+            dir,
+            sel('node-tool', { enablePvr: true }),
+            ctx,
+        )
         expect(withPvr.map((a) => a.name)).toContain('security')
         expect(plan.map((a) => a.name)).not.toContain('security')
     })
     test('zizmor policy follows the actions-lock opt-in', () => {
         const pick = (lock: boolean) =>
-            planFiles(dir, sel('tool', { enableActionsLock: lock }), {
+            planFiles(dir, sel('node-tool', { enableActionsLock: lock }), {
                 ...ctx,
                 actionsLock: lock,
             }).find((a) => a.name === 'zizmor')?.content ?? ''
@@ -78,8 +82,9 @@ describe('planFiles', () => {
     })
     test('arbitre config: default profile, voidflow by tag', () => {
         const text =
-            planFiles(dir, sel('tool'), ctx).find((a) => a.name === 'arbitre')
-                ?.content ?? ''
+            planFiles(dir, sel('node-tool'), ctx).find(
+                (a) => a.name === 'arbitre',
+            )?.content ?? ''
         expect(text).toMatch(/^profile: default$/m)
         expect(text).toContain('taraxvoid/voidflow: ref-pin')
         // The lock is read by arbitre itself; no blanket ref-pin.
@@ -88,7 +93,7 @@ describe('planFiles', () => {
     test('an existing actionlint config stands in for arbitre.yaml', () => {
         mkdirSync(join(dir, '.github'))
         writeFileSync(join(dir, '.github/actionlint.yaml'), 'profile: x\n')
-        const a = planFiles(dir, sel('tool'), ctx).find(
+        const a = planFiles(dir, sel('node-tool'), ctx).find(
             (x) => x.name === 'arbitre',
         )
         expect(a?.status).toBe('unchanged')
@@ -97,7 +102,7 @@ describe('planFiles', () => {
     test('a jactionlint config, its name before v3, stands in too', () => {
         mkdirSync(join(dir, '.github'))
         writeFileSync(join(dir, '.github/jactionlint.yaml'), 'profile: x\n')
-        const a = planFiles(dir, sel('tool'), ctx).find(
+        const a = planFiles(dir, sel('node-tool'), ctx).find(
             (x) => x.name === 'arbitre',
         )
         expect(a?.status).toBe('unchanged')
@@ -105,9 +110,9 @@ describe('planFiles', () => {
     })
     describe('jactionlint pin in a mise.toml init leaves alone', () => {
         const only = (names: string[], extra: Record<string, unknown> = {}) =>
-            sel('tool', {
+            sel('node-tool', {
                 skip: new Set(
-                    fileNames('tool').filter((n) => !names.includes(n)),
+                    fileNames('node-tool').filter((n) => !names.includes(n)),
                 ),
                 ...extra,
             })
@@ -166,7 +171,7 @@ describe('planFiles', () => {
         })
     })
     test('codeowners renders the owner into every rule', () => {
-        const [a] = planFiles(dir, sel('tool'), {
+        const [a] = planFiles(dir, sel('node-tool'), {
             ...ctx,
             owner: '@acme/sec',
         }).filter((x) => x.name === 'codeowners')
@@ -181,7 +186,7 @@ describe('planFiles', () => {
         expect(a?.content).not.toContain('{{')
     })
     test('codeowners falls back to a placeholder owner', () => {
-        const a = planFiles(dir, sel('tool'), ctx).find(
+        const a = planFiles(dir, sel('node-tool'), ctx).find(
             (x) => x.name === 'codeowners',
         )
         expect(a?.content).toContain('/.github/ @OWNER')
@@ -193,8 +198,8 @@ describe('planFiles', () => {
         expect(t).toContain('unlighthouse.config.ts')
         expect(t).not.toContain('tsconfig.json')
         expect(fileNames('site')).not.toContain('tsconfig')
-        expect(fileNames('tool')).toContain('tsconfig')
-        expect(fileNames('tool')).not.toContain('fnox')
+        expect(fileNames('node-tool')).toContain('tsconfig')
+        expect(fileNames('node-tool')).not.toContain('fnox')
     })
     test('site fnox.toml: repo-owned, admin token only behind the proxy', () => {
         const a = planFiles(dir, sel('site'), { ...ctx, kind: 'site' }).find(
@@ -256,24 +261,26 @@ describe('planFiles', () => {
     })
     test('existing config is kept, force overwrites', () => {
         const mine =
-            "export default { kind: 'tool', cloudflare: { account: 'x', envs: [] } }\n"
+            "export default { kind: 'node-tool', cloudflare: { account: 'x', envs: [] } }\n"
         writeFileSync(join(dir, 'voidflow.config.ts'), mine)
         const get = (force: boolean) =>
-            planFiles(dir, sel('tool', { force }), ctx).find(
+            planFiles(dir, sel('node-tool', { force }), ctx).find(
                 (a) => a.name === 'config',
             )
         expect(get(false)?.status).toBe('unchanged')
         expect(get(false)?.detail).toBe('repo-owned, kept (--force overwrites)')
         applyFiles(
             dir,
-            planFiles(dir, sel('tool'), ctx).filter((a) => a.name === 'config'),
+            planFiles(dir, sel('node-tool'), ctx).filter(
+                (a) => a.name === 'config',
+            ),
         )
         expect(readFileSync(join(dir, 'voidflow.config.ts'), 'utf8')).toBe(mine)
         expect(get(true)?.status).toBe('overwrite')
     })
     test('rendered config validates', async () => {
         // Bun caches import() by URL: one subdirectory per kind.
-        for (const kind of ['tool', 'site'] as const) {
+        for (const kind of ['node-tool', 'site'] as const) {
             const sub = join(dir, kind)
             mkdirSync(sub)
             applyFiles(
@@ -290,7 +297,7 @@ describe('planFiles', () => {
     test('skip drops items', () => {
         const plan = planFiles(
             dir,
-            sel('tool', { skip: new Set(['ci', 'mise']) }),
+            sel('node-tool', { skip: new Set(['ci', 'mise']) }),
             ctx,
         )
         const names = plan.map((a) => a.name)
@@ -300,16 +307,16 @@ describe('planFiles', () => {
     test('existing different file conflicts, force overwrites', () => {
         writeFileSync(join(dir, 'mise.toml'), 'mine\n')
         const get = (force: boolean) =>
-            planFiles(dir, sel('tool', { force }), ctx).find(
+            planFiles(dir, sel('node-tool', { force }), ctx).find(
                 (a) => a.name === 'mise',
             )
         expect(get(false)?.status).toBe('conflict')
         expect(get(true)?.status).toBe('overwrite')
-        applyFiles(dir, planFiles(dir, sel('tool', { force: true }), ctx))
+        applyFiles(dir, planFiles(dir, sel('node-tool', { force: true }), ctx))
         expect(readFileSync(join(dir, 'mise.toml'), 'utf8')).not.toBe('mine\n')
     })
     test('re-run is unchanged', () => {
-        const s = sel('tool', { enablePvr: true })
+        const s = sel('node-tool', { enablePvr: true })
         applyFiles(dir, planFiles(dir, s, ctx))
         const again = planFiles(dir, s, ctx)
         expect(again.map((a) => a.status)).toEqual(again.map(() => 'unchanged'))
@@ -324,7 +331,7 @@ describe('planFiles', () => {
         expect(again.every((a) => a.status === 'unchanged')).toBe(true)
     })
     test('created package.json is 4-space with name', () => {
-        applyFiles(dir, planFiles(dir, sel('tool'), ctx))
+        applyFiles(dir, planFiles(dir, sel('node-tool'), ctx))
         const text = readFileSync(join(dir, 'package.json'), 'utf8')
         const pkg = JSON.parse(text)
         expect(pkg.private).toBe(true)
@@ -334,7 +341,7 @@ describe('planFiles', () => {
         expect(text.endsWith('}\n')).toBe(true)
     })
     test('gitignore create keeps the marker', () => {
-        const a = planFiles(dir, sel('tool'), ctx).find(
+        const a = planFiles(dir, sel('node-tool'), ctx).find(
             (x) => x.name === 'gitignore',
         )
         expect(a?.status).toBe('create')
@@ -342,7 +349,7 @@ describe('planFiles', () => {
     })
     test('gitignore merge appends only missing, without a marker', () => {
         writeFileSync(join(dir, '.gitignore'), 'node_modules/\nfoo\n')
-        const a = planFiles(dir, sel('tool'), ctx).find(
+        const a = planFiles(dir, sel('node-tool'), ctx).find(
             (x) => x.name === 'gitignore',
         )
         expect(a?.status).toBe('merge')
@@ -351,7 +358,7 @@ describe('planFiles', () => {
         expect(a?.content).toContain('dist/\n')
         expect(a?.content.match(/node_modules\//g)?.length).toBe(1)
         applyFiles(dir, [a as NonNullable<typeof a>])
-        const again = planFiles(dir, sel('tool'), ctx).find(
+        const again = planFiles(dir, sel('node-tool'), ctx).find(
             (x) => x.name === 'gitignore',
         )
         expect(again?.status).toBe('unchanged')
@@ -361,7 +368,7 @@ describe('planFiles', () => {
             '{"name":"x","scripts":{"lint":"eslint ."},"devDependencies":{"@biomejs/biome":"1.0.0"}}'
         writeFileSync(join(dir, 'package.json'), src)
         const find = (force: boolean) =>
-            planFiles(dir, sel('tool', { force }), ctx).find(
+            planFiles(dir, sel('node-tool', { force }), ctx).find(
                 (a) => a.name === 'package',
             )
         const c = find(false)
@@ -382,7 +389,7 @@ describe('planFiles', () => {
             '{"scripts":{"format":"prettier -w .","test":"vitest run"}}',
         )
         const find = (force: boolean) =>
-            planFiles(dir, sel('tool', { force }), ctx).find(
+            planFiles(dir, sel('node-tool', { force }), ctx).find(
                 (a) => a.name === 'package',
             )
         for (const force of [false, true]) {
@@ -426,7 +433,9 @@ describe('planFiles', () => {
     test('package merge keeps 2-space indent and trailing newline', () => {
         writeFileSync(join(dir, 'package.json'), '{\n  "name": "x"\n}\n')
         const find = () =>
-            planFiles(dir, sel('tool'), ctx).find((x) => x.name === 'package')
+            planFiles(dir, sel('node-tool'), ctx).find(
+                (x) => x.name === 'package',
+            )
         const a = find()
         expect(a?.status).toBe('merge')
         expect(a?.content).toContain('\n  "name": "x"')
@@ -439,7 +448,7 @@ describe('planFiles', () => {
 
 describe('merge edge cases', () => {
     const pkgAction = () =>
-        planFiles(dir, sel('tool'), ctx).find((x) => x.name === 'package')
+        planFiles(dir, sel('node-tool'), ctx).find((x) => x.name === 'package')
 
     test('biome-formatted inline arrays survive the merge', () => {
         const src = '{\n    "name": "x",\n    "files": ["dist", "src"]\n}\n'
@@ -463,7 +472,7 @@ describe('merge edge cases', () => {
     })
     test('missing required template throws', () => {
         expect(() =>
-            planFiles(dir, sel('tool'), { ...ctx, kind: 'nope' as Kind }),
+            planFiles(dir, sel('node-tool'), { ...ctx, kind: 'nope' as Kind }),
         ).toThrow(/missing template/)
     })
     test('CRLF is preserved in package.json merge', () => {
@@ -474,7 +483,7 @@ describe('merge edge cases', () => {
     })
     test('CRLF is preserved in gitignore merge', () => {
         writeFileSync(join(dir, '.gitignore'), 'foo\r\n')
-        const a = planFiles(dir, sel('tool'), ctx).find(
+        const a = planFiles(dir, sel('node-tool'), ctx).find(
             (x) => x.name === 'gitignore',
         )
         expect(a?.status).toBe('merge')
@@ -486,7 +495,7 @@ describe('merge edge cases', () => {
             join(dir, 'package.json'),
             '{"scripts":{"lint":"eslint .","custom":"vitest"}}',
         )
-        const a = planFiles(dir, sel('tool', { force: true }), ctx).find(
+        const a = planFiles(dir, sel('node-tool', { force: true }), ctx).find(
             (x) => x.name === 'package',
         )
         const pkg = JSON.parse(a?.content ?? '')
@@ -498,7 +507,7 @@ describe('merge edge cases', () => {
 describe('applyFiles', () => {
     test('refuses conflicts and writes nothing', () => {
         writeFileSync(join(dir, 'mise.toml'), 'mine\n')
-        const plan = planFiles(dir, sel('tool'), ctx)
+        const plan = planFiles(dir, sel('node-tool'), ctx)
         expect(plan.some((a) => a.status === 'conflict')).toBe(true)
         expect(() => applyFiles(dir, plan)).toThrow()
         expect(readdirSync(dir)).toEqual(['mise.toml'])
@@ -511,7 +520,7 @@ describe('applyFiles', () => {
         symlinkSync(victim, join(dir, '.github/workflows/ci.yml'))
         // A dangling link reads as absent, so it plans as a create.
         symlinkSync(join(outside, 'new.toml'), join(dir, 'mise.toml'))
-        const plan = planFiles(dir, sel('tool', { force: true }), ctx)
+        const plan = planFiles(dir, sel('node-tool', { force: true }), ctx)
         expect(() => applyFiles(dir, plan)).toThrow(
             /symlinked, nothing written.*\.github\/workflows\/ci\.yml/,
         )
@@ -523,12 +532,12 @@ describe('applyFiles', () => {
     test('refuses a symlinked directory above the target', () => {
         const outside = mkdtempSync(join(tmpdir(), 'voidflow-outside-'))
         symlinkSync(outside, join(dir, '.github'))
-        const plan = planFiles(dir, sel('tool'), ctx)
+        const plan = planFiles(dir, sel('node-tool'), ctx)
         expect(() => applyFiles(dir, plan)).toThrow(/symlinked/)
         expect(readdirSync(outside)).toEqual([])
     })
     test('creates parent dirs', () => {
-        applyFiles(dir, planFiles(dir, sel('tool'), ctx))
+        applyFiles(dir, planFiles(dir, sel('node-tool'), ctx))
         expect(existsSync(join(dir, '.github/workflows/ci.yml'))).toBe(true)
     })
 })

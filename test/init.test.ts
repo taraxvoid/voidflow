@@ -171,21 +171,27 @@ const TOOL_FILES = [
 describe('voidflow init', () => {
     test('without --apply it plans and writes nothing', async () => {
         const dir = repo()
-        const r = await run(['--kind', 'tool', '--dry-run', dir])
+        const r = await run(['--kind', 'node-tool', '--dry-run', dir])
         expect(r.code).toBe(0)
         expect(r.out).toContain('plan only: re-run with --apply')
         expect(existsSync(join(dir, 'mise.toml'))).toBe(false)
     })
 
     test('--force without --apply is a usage error', async () => {
-        const r = await run(['--kind', 'tool', '--force', '--dry-run', repo()])
+        const r = await run([
+            '--kind',
+            'node-tool',
+            '--force',
+            '--dry-run',
+            repo(),
+        ])
         expect(r.code).toBe(2)
         expect(r.err).toContain('--force needs --apply')
     })
 
     test('--pin-sha pins the release commit SHA', async () => {
         const dir = repo()
-        const r = await run(['--kind', 'tool', '--pin-sha', dir])
+        const r = await run(['--kind', 'node-tool', '--pin-sha', dir])
         expect(r.code).toBe(0)
         expect(
             readFileSync(join(dir, '.github/workflows/ci.yml'), 'utf8'),
@@ -199,7 +205,7 @@ describe('voidflow init', () => {
         const ciOnly = repo()
         await run([
             '--kind',
-            'tool',
+            'node-tool',
             '--preset',
             'ci',
             '--enable-actions-lock',
@@ -210,13 +216,13 @@ describe('voidflow init', () => {
         const locked = repo()
         mkdirSync(join(locked, '.github/workflows'), { recursive: true })
         writeFileSync(join(locked, '.github/workflows/actions.lock'), '{}\n')
-        await run(['--kind', 'tool', '--preset', 'ci', locked])
+        await run(['--kind', 'node-tool', '--preset', 'ci', locked])
         expect(policy(locked)).toContain("'*': ref-pin")
     })
 
     test('full run on an empty repo exits 0 and writes the tool files', async () => {
         const dir = repo()
-        const r = await run(['--kind', 'tool', dir])
+        const r = await run(['--kind', 'node-tool', dir])
         expect(r.code).toBe(0)
         for (const f of TOOL_FILES) expect(existsSync(join(dir, f))).toBe(true)
         const ci = readFileSync(join(dir, '.github/workflows/ci.yml'), 'utf8')
@@ -238,9 +244,9 @@ describe('voidflow init', () => {
     test('a customized config survives a re-run', async () => {
         const dir = repo()
         const mine =
-            "export default { kind: 'tool', rulesets: { checks: [] } }\n"
+            "export default { kind: 'node-tool', rulesets: { checks: [] } }\n"
         writeFileSync(join(dir, 'voidflow.config.ts'), mine)
-        const r = await run(['--kind', 'tool', dir])
+        const r = await run(['--kind', 'node-tool', dir])
         expect(r.code).toBe(0)
         expect(readFileSync(join(dir, 'voidflow.config.ts'), 'utf8')).toBe(mine)
         expect(r.out).toContain('repo-owned')
@@ -248,10 +254,17 @@ describe('voidflow init', () => {
 
     test('a fresh config records the opt-in flags as settings', async () => {
         const dir = repo()
-        await run(['--kind', 'tool', '--enable-pvr', '--skip', 'codeql', dir])
+        await run([
+            '--kind',
+            'node-tool',
+            '--enable-pvr',
+            '--skip',
+            'codeql',
+            dir,
+        ])
         const text = readFileSync(join(dir, 'voidflow.config.ts'), 'utf8')
         expect(text).toContain(
-            "export default {\n    kind: 'tool',\n    settings: { enable: ['pvr'], skip: ['codeql'] },\n} satisfies VoidflowConfig\n",
+            "export default {\n    kind: 'node-tool',\n    settings: { enable: ['pvr'], skip: ['codeql'] },\n} satisfies VoidflowConfig\n",
         )
     })
 
@@ -259,12 +272,12 @@ describe('voidflow init', () => {
         const dir = repo()
         const file = join(dir, 'voidflow.config.ts')
         // A file exactly as init writes it for this data.
-        await run(['--kind', 'tool', '--preset', 'files', dir])
+        await run(['--kind', 'node-tool', '--preset', 'files', dir])
         const plan = await run([
             '--preset',
             'settings',
             '--kind',
-            'tool',
+            'node-tool',
             '--enable-pvr',
             '--dry-run',
             dir,
@@ -273,14 +286,17 @@ describe('voidflow init', () => {
         expect(plan.out).toContain(
             "add 'pvr' to settings.enable in voidflow.config.ts so voidflow check covers it",
         )
-        const r = await run(['--kind', 'tool', '--enable-pvr', dir])
+        const r = await run(['--kind', 'node-tool', '--enable-pvr', dir])
         expect(r.code).toBe(0)
         expect(r.out).toMatch(/merge\s+config\s+.*settings\.enable \+ pvr/)
         expect(r.out).not.toContain("add 'pvr'")
         const { default: cfg } = await import(`${file}?v=1`)
-        expect(cfg).toEqual({ kind: 'tool', settings: { enable: ['pvr'] } })
+        expect(cfg).toEqual({
+            kind: 'node-tool',
+            settings: { enable: ['pvr'] },
+        })
         // Same settings again: the file is left alone.
-        const again = await run(['--kind', 'tool', '--enable-pvr', dir])
+        const again = await run(['--kind', 'node-tool', '--enable-pvr', dir])
         expect(again.out).toMatch(/unchanged\s+config/)
     })
 
@@ -288,9 +304,9 @@ describe('voidflow init', () => {
         const dir = repo()
         const file = join(dir, 'voidflow.config.ts')
         const mine =
-            "// mine\nexport default {\n    kind: 'tool',\n    // CI job names\n    rulesets: { checks: ['ci'] },\n}\n"
+            "// mine\nexport default {\n    kind: 'node-tool',\n    // CI job names\n    rulesets: { checks: ['ci'] },\n}\n"
         writeFileSync(file, mine)
-        const r = await run(['--kind', 'tool', '--enable-pvr', dir])
+        const r = await run(['--kind', 'node-tool', '--enable-pvr', dir])
         expect(r.code).toBe(0)
         expect(r.out).toMatch(/merge\s+config\s+.*settings\.enable \+ pvr/)
         expect(r.out).not.toContain("add 'pvr'")
@@ -304,16 +320,16 @@ describe('voidflow init', () => {
     test('--only <opt-in> records it in an existing config, and never creates one', async () => {
         const dir = repo()
         const file = join(dir, 'voidflow.config.ts')
-        const r = await run(['--kind', 'tool', '--only', 'pvr', dir])
+        const r = await run(['--kind', 'node-tool', '--only', 'pvr', dir])
         expect(r.code).toBe(0)
         expect(existsSync(file)).toBe(false)
 
-        writeFileSync(file, "export default {\n    kind: 'tool',\n}\n")
+        writeFileSync(file, "export default {\n    kind: 'node-tool',\n}\n")
         writeFileSync(join(dir, 'mise.toml'), '[tools]\n')
-        const again = await run(['--kind', 'tool', '--only', 'pvr', dir])
+        const again = await run(['--kind', 'node-tool', '--only', 'pvr', dir])
         expect(again.code).toBe(0)
         expect(readFileSync(file, 'utf8')).toBe(
-            "export default {\n    kind: 'tool',\n    settings: { enable: ['pvr'] },\n}\n",
+            "export default {\n    kind: 'node-tool',\n    settings: { enable: ['pvr'] },\n}\n",
         )
     })
 
@@ -321,9 +337,9 @@ describe('voidflow init', () => {
         const dir = repo()
         const file = join(dir, 'voidflow.config.ts')
         const mine =
-            "// mine: CI job names\nexport default { kind: 'tool', rulesets: { checks: ['ci'] } }\n"
+            "// mine: CI job names\nexport default { kind: 'node-tool', rulesets: { checks: ['ci'] } }\n"
         writeFileSync(file, mine)
-        const r = await run(['--kind', 'tool', '--enable-pvr', dir])
+        const r = await run(['--kind', 'node-tool', '--enable-pvr', dir])
         expect(r.code).toBe(0)
         expect(readFileSync(file, 'utf8')).toBe(mine)
         expect(r.out).toMatch(/unchanged\s+config\s+.*edited by hand, kept/)
@@ -333,7 +349,7 @@ describe('voidflow init', () => {
         // --force still overwrites, on request.
         const forced = await run([
             '--kind',
-            'tool',
+            'node-tool',
             '--enable-pvr',
             '--force',
             dir,
@@ -346,7 +362,7 @@ describe('voidflow init', () => {
         const dir = repo()
         writeFileSync(
             join(dir, 'voidflow.config.ts'),
-            "export default { kind: 'tool', settings: { enable: ['pvr'], skip: ['codeql'] } }\n",
+            "export default { kind: 'node-tool', settings: { enable: ['pvr'], skip: ['codeql'] } }\n",
         )
         const r = await run(['--preset', 'settings', '--dry-run', dir])
         expect(r.out).toMatch(/would-apply\s+pvr/)
@@ -357,16 +373,16 @@ describe('voidflow init', () => {
         const dir = repo()
         writeFileSync(
             join(dir, 'voidflow.config.ts'),
-            "export default { kind: 'tool', settings: { enable: ['nope'] } }\n",
+            "export default { kind: 'node-tool', settings: { enable: ['nope'] } }\n",
         )
-        const r = await run(['--kind', 'tool', dir])
+        const r = await run(['--kind', 'node-tool', dir])
         expect(r.code).toBe(2)
         expect(r.err).toContain('voidflow.config.ts')
         expect(r.err).toContain('settings.enable: unknown name "nope"')
     })
 
     test('without the config item, next steps say to write one', async () => {
-        const r = await run(['--kind', 'tool', '--skip', 'config', repo()])
+        const r = await run(['--kind', 'node-tool', '--skip', 'config', repo()])
         expect(r.out).toContain('write a voidflow.config.ts')
         expect(r.out).not.toContain('    voidflow plan\n')
     })
@@ -375,12 +391,12 @@ describe('voidflow init', () => {
         const dir = repo()
         writeFileSync(join(dir, 'mise.toml'), '[tools]\n')
         const f = fakeGh()
-        const r = await run(['--kind', 'tool', dir], f.gh)
+        const r = await run(['--kind', 'node-tool', dir], f.gh)
         expect(r.code).toBe(1)
         expect(r.out).toMatch(/conflict\s+mise/)
         expect(r.out).toContain('--force')
         expect(r.out).toContain(
-            `voidflow init --kind tool --apply --only config ${dir}`,
+            `voidflow init --kind node-tool --apply --only config ${dir}`,
         )
         expect(r.out).not.toContain('write a voidflow.config.ts')
         expect(existsSync(join(dir, 'lefthook.yml'))).toBe(false)
@@ -391,7 +407,7 @@ describe('voidflow init', () => {
     test('--only pvr turns PVR on: its setting and SECURITY.md, nothing else', async () => {
         const dir = repo()
         const f = fakeGh()
-        const r = await run(['--kind', 'tool', '--only', 'pvr', dir], f.gh)
+        const r = await run(['--kind', 'node-tool', '--only', 'pvr', dir], f.gh)
         expect(r.code).toBe(0)
         expect(existsSync(join(dir, 'SECURITY.md'))).toBe(true)
         expect(existsSync(join(dir, 'mise.toml'))).toBe(false)
@@ -403,7 +419,10 @@ describe('voidflow init', () => {
     test('--only security writes SECURITY.md alone and names the setting it relies on', async () => {
         const dir = repo()
         const f = fakeGh()
-        const r = await run(['--kind', 'tool', '--only', 'security', dir], f.gh)
+        const r = await run(
+            ['--kind', 'node-tool', '--only', 'security', dir],
+            f.gh,
+        )
         expect(r.code).toBe(0)
         expect(r.out).toMatch(/create\s+security/)
         expect(existsSync(join(dir, 'SECURITY.md'))).toBe(true)
@@ -415,7 +434,7 @@ describe('voidflow init', () => {
     })
 
     test('--only takes every file name of the kind', async () => {
-        for (const kind of ['tool', 'site'] as const)
+        for (const kind of ['node-tool', 'site'] as const)
             for (const name of fileNames(kind)) {
                 const r = await run([
                     '--kind',
@@ -437,13 +456,13 @@ describe('voidflow init', () => {
     test('--only <opt-in setting> turns on that setting alone and records it', async () => {
         const dir = repo()
         const file = join(dir, 'voidflow.config.ts')
-        writeFileSync(file, "export default {\n    kind: 'tool',\n}\n")
+        writeFileSync(file, "export default {\n    kind: 'node-tool',\n}\n")
         const args = ['--preset', 'settings', '--only', 'auto-merge']
         const plan = await run([...args, '--dry-run', dir])
         expect(plan.out).toMatch(/^ {2}\S+\s+auto-merge/m)
         expect(plan.out).not.toMatch(/^ {2}\S+\s+(codeql|update-branch)/m)
         expect(plan.out).toContain("add 'auto-merge' to settings.enable")
-        await run(['--kind', 'tool', '--only', 'auto-merge', dir])
+        await run(['--kind', 'node-tool', '--only', 'auto-merge', dir])
         expect(readFileSync(file, 'utf8')).toContain(
             "settings: { enable: ['auto-merge'] }",
         )
@@ -455,7 +474,7 @@ describe('voidflow init', () => {
         const args = ['--preset', 'settings', '--dry-run', '--only']
         writeFileSync(
             file,
-            "export default { kind: 'tool', settings: { disable: ['auto-merge'], skip: ['codeql'] } }\n",
+            "export default { kind: 'node-tool', settings: { disable: ['auto-merge'], skip: ['codeql'] } }\n",
         )
         const off = await run([...args, 'auto-merge', dir])
         expect(off.code).toBe(2)
@@ -469,7 +488,7 @@ describe('voidflow init', () => {
         writeFileSync(join(dir, 'mise.toml'), '[tools]\n')
         const r = await run([
             '--kind',
-            'tool',
+            'node-tool',
             '--enable-pvr',
             '--skip',
             'codeql',
@@ -478,7 +497,7 @@ describe('voidflow init', () => {
         ])
         expect(r.code).toBe(1)
         expect(r.out).toContain(
-            `voidflow init --kind tool --enable-pvr --apply --only config ${dir}\n`,
+            `voidflow init --kind node-tool --enable-pvr --apply --only config ${dir}\n`,
         )
         expect(r.out).toContain(
             "then add 'codeql' to settings.skip in voidflow.config.ts",
@@ -487,7 +506,7 @@ describe('voidflow init', () => {
         // Following the hint writes a config with the opt-in recorded.
         const retry = await run([
             '--kind',
-            'tool',
+            'node-tool',
             '--enable-pvr',
             '--apply',
             '--only',
@@ -505,9 +524,9 @@ describe('voidflow init', () => {
         writeFileSync(join(dir, 'mise.toml'), '[tools]\n')
         writeFileSync(
             join(dir, 'voidflow.config.ts'),
-            "export default { kind: 'tool' }\n",
+            "export default { kind: 'node-tool' }\n",
         )
-        const r = await run(['--kind', 'tool', '--enable-pvr', dir])
+        const r = await run(['--kind', 'node-tool', '--enable-pvr', dir])
         expect(r.code).toBe(1)
         expect(r.out).toContain(
             "add 'pvr' to settings.enable in voidflow.config.ts so voidflow check covers it",
@@ -517,7 +536,7 @@ describe('voidflow init', () => {
     test('a refusal leads the output and no row claims a change was made', async () => {
         const dir = repo()
         writeFileSync(join(dir, 'mise.toml'), '[tools]\n')
-        const r = await run(['--kind', 'tool', dir])
+        const r = await run(['--kind', 'node-tool', dir])
         expect(r.out.startsWith('refused: nothing was written, 1 ')).toBe(true)
         expect(r.out).toContain('files (nothing written):')
         expect(r.out).toMatch(/would create\s+bunfig/)
@@ -529,11 +548,11 @@ describe('voidflow init', () => {
         const prev = process.env.FORCE_COLOR
         process.env.FORCE_COLOR = '1'
         try {
-            const on = await run(['--kind', 'tool', '--dry-run', repo()])
+            const on = await run(['--kind', 'node-tool', '--dry-run', repo()])
             expect(on.out).toContain('\x1b[32mwould create')
             const off = await run([
                 '--kind',
-                'tool',
+                'node-tool',
                 '--dry-run',
                 '--no-color',
                 repo(),
@@ -551,14 +570,14 @@ describe('voidflow init', () => {
         writeFileSync(join(dir, 'biome.json'), '{}\n')
         const r = await run([
             '--kind',
-            'tool',
+            'node-tool',
             '--enable-pvr',
             '--skip',
             'codeql',
             dir,
         ])
         expect(r.code).toBe(1)
-        const cmd = `voidflow init --kind tool --enable-pvr --apply --skip codeql,mise,biome ${dir}`
+        const cmd = `voidflow init --kind node-tool --enable-pvr --apply --skip codeql,mise,biome ${dir}`
         expect(r.out).toContain(`  ${cmd}\n`)
         const again = await run(cmd.split(' ').slice(2))
         expect(again.code).toBe(0)
@@ -572,21 +591,21 @@ describe('voidflow init', () => {
         writeFileSync(join(dir, 'mise.toml'), '[tools]\n')
         const r = await run([
             '--kind',
-            'tool',
+            'node-tool',
             '--only',
             'mise,bunfig',
             '--dry-run',
             dir,
         ])
         expect(r.out).toContain(
-            `  voidflow init --kind tool --only bunfig ${dir}\n`,
+            `  voidflow init --kind node-tool --only bunfig ${dir}\n`,
         )
     })
 
     test('no re-run command when --only would select the conflict again', async () => {
         const dir = repo()
         writeFileSync(join(dir, 'SECURITY.md'), 'mine\n')
-        const r = await run(['--kind', 'tool', '--only', 'pvr', dir])
+        const r = await run(['--kind', 'node-tool', '--only', 'pvr', dir])
         expect(r.code).toBe(1)
         expect(r.out).not.toContain('to leave all of them alone')
     })
@@ -597,7 +616,7 @@ describe('voidflow init', () => {
         writeFileSync(join(dir, '.github/workflows/agentic.yml'), 'on: push\n')
         const r = await run([
             '--kind',
-            'tool',
+            'node-tool',
             '--only',
             'agentic,bunfig',
             '--dry-run',
@@ -613,7 +632,7 @@ describe('voidflow init', () => {
         writeFileSync(join(dir, 'mise.toml'), mise)
         mkdirSync(join(dir, '.github/workflows'), { recursive: true })
         writeFileSync(join(dir, '.github/workflows/ci.yml'), 'on: push\n')
-        const args = ['--kind', 'tool', '--dry-run']
+        const args = ['--kind', 'node-tool', '--dry-run']
         const plain = await run([...args, dir])
         expect(plain.out).toContain('to skip all of them:')
         expect(plain.out).toContain(
@@ -635,7 +654,13 @@ describe('voidflow init', () => {
             mkdirSync('-work')
             Bun.spawnSync(['git', 'init', '-q', join(parent, '-work')])
             writeFileSync(join(parent, '-work', 'mise.toml'), '[tools]\n')
-            const r = await run(['--kind', 'tool', '--dry-run', '--', '-work'])
+            const r = await run([
+                '--kind',
+                'node-tool',
+                '--dry-run',
+                '--',
+                '-work',
+            ])
             expect(r.out).toContain('--skip mise -- -work\n')
         } finally {
             process.chdir(cwd)
@@ -654,7 +679,13 @@ describe('voidflow init', () => {
         const before = Object.keys(env).map((k) => [k, process.env[k]] as const)
         Object.assign(process.env, env)
         try {
-            const r = await run(['--kind', 'tool', '--diff', '--dry-run', dir])
+            const r = await run([
+                '--kind',
+                'node-tool',
+                '--diff',
+                '--dry-run',
+                dir,
+            ])
             expect(r.code).toBe(1)
             expect(r.out).toContain('  diff failed: ')
             expect(r.out).toContain('refused')
@@ -671,7 +702,7 @@ describe('voidflow init', () => {
         const outside = repo()
         writeFileSync(join(outside, 'secret'), 'token = "hidden"\n')
         symlinkSync(join(outside, 'secret'), join(dir, 'mise.toml'))
-        const r = await run(['--kind', 'tool', '--diff', '--dry-run', dir])
+        const r = await run(['--kind', 'node-tool', '--diff', '--dry-run', dir])
         expect(r.code).toBe(1)
         expect(r.out).toContain('no diff: symlinked')
         expect(r.out).not.toContain('hidden')
@@ -684,7 +715,7 @@ describe('voidflow init', () => {
             join(dir, 'package.json'),
             '{ "scripts": { "lint": "mine" } }\n',
         )
-        const r = await run(['--kind', 'tool', '--diff', '--dry-run', dir])
+        const r = await run(['--kind', 'node-tool', '--diff', '--dry-run', dir])
         expect(r.code).toBe(1)
         expect(r.out).toContain('--- mise.toml\n+++ mise.toml (voidflow)\n@@')
         expect(r.out).toContain('\n-mine = "1"\n')
@@ -698,14 +729,14 @@ describe('voidflow init', () => {
     test('--diff says so when nothing conflicts, and refuses --apply', async () => {
         const plan = await run([
             '--kind',
-            'tool',
+            'node-tool',
             '--diff',
             '--dry-run',
             repo(),
         ])
         expect(plan.code).toBe(0)
         expect(plan.out).toContain('no conflicting files')
-        const apply = await run(['--kind', 'tool', '--diff', repo()])
+        const apply = await run(['--kind', 'node-tool', '--diff', repo()])
         expect(apply.code).toBe(2)
         expect(apply.err).toContain('--diff is plan only')
     })
@@ -713,7 +744,7 @@ describe('voidflow init', () => {
     test('--force overwrites a conflicting file', async () => {
         const dir = repo()
         writeFileSync(join(dir, 'mise.toml'), '[tools]\n')
-        const r = await run(['--kind', 'tool', '--force', dir])
+        const r = await run(['--kind', 'node-tool', '--force', dir])
         expect(r.code).toBe(0)
         expect(r.out).toMatch(/overwrite\s+mise/)
         expect(readFileSync(join(dir, 'mise.toml'), 'utf8')).toContain(
@@ -733,7 +764,10 @@ describe('voidflow init', () => {
     test('--preset ci writes only ci.yml and its zizmor and arbitre policies, touching no settings', async () => {
         const dir = repo()
         const f = fakeGh()
-        const r = await run(['--kind', 'tool', '--preset', 'ci', dir], f.gh)
+        const r = await run(
+            ['--kind', 'node-tool', '--preset', 'ci', dir],
+            f.gh,
+        )
         expect(r.code).toBe(0)
         expect(existsSync(join(dir, '.github/workflows/ci.yml'))).toBe(true)
         expect(existsSync(join(dir, '.github/zizmor.yml'))).toBe(true)
@@ -749,7 +783,7 @@ describe('voidflow init', () => {
         const r = await run(
             [
                 '--kind',
-                'tool',
+                'node-tool',
                 '--preset',
                 'files',
                 '--only',
@@ -769,7 +803,7 @@ describe('voidflow init', () => {
         const dir = repo()
         const f = fakeGh()
         const r = await run(
-            ['--kind', 'tool', '--preset', 'codeowners', dir],
+            ['--kind', 'node-tool', '--preset', 'codeowners', dir],
             f.gh,
         )
         expect(r.code).toBe(0)
@@ -784,7 +818,7 @@ describe('voidflow init', () => {
     test('an organization repo owner is not used as a code owner', async () => {
         const dir = repo()
         const r = await run(
-            ['--kind', 'tool', '--preset', 'codeowners', dir],
+            ['--kind', 'node-tool', '--preset', 'codeowners', dir],
             fakeGh({ ownerType: 'Organization' }).gh,
         )
         expect(r.code).toBe(2)
@@ -795,7 +829,7 @@ describe('voidflow init', () => {
         const o = await run(
             [
                 '--kind',
-                'tool',
+                'node-tool',
                 '--preset',
                 'codeowners',
                 '--owner',
@@ -813,7 +847,7 @@ describe('voidflow init', () => {
     test('an unknown owner type keeps @owner with a note', async () => {
         const dir = repo()
         const r = await run(
-            ['--kind', 'tool', '--preset', 'codeowners', dir],
+            ['--kind', 'node-tool', '--preset', 'codeowners', dir],
             fakeGh({ unavailable: 'no gh' }).gh,
         )
         expect(readFileSync(join(dir, '.github/CODEOWNERS'), 'utf8')).toContain(
@@ -825,7 +859,7 @@ describe('voidflow init', () => {
     test('--owner rejects consecutive periods and bare orgs with dots', async () => {
         const r = await run([
             '--kind',
-            'tool',
+            'node-tool',
             '--preset',
             'codeowners',
             '--owner',
@@ -839,7 +873,7 @@ describe('voidflow init', () => {
         const dir = repo()
         const r = await run([
             '--kind',
-            'tool',
+            'node-tool',
             '--preset',
             'codeowners',
             '--owner',
@@ -852,7 +886,7 @@ describe('voidflow init', () => {
         )
         const bad = await run([
             '--kind',
-            'tool',
+            'node-tool',
             '--preset',
             'codeowners',
             '--owner',
@@ -865,7 +899,13 @@ describe('voidflow init', () => {
 
     test('CODEOWNERS needs --owner without a repo, never an @OWNER placeholder', async () => {
         const dir = repo(null)
-        const r = await run(['--kind', 'tool', '--preset', 'codeowners', dir])
+        const r = await run([
+            '--kind',
+            'node-tool',
+            '--preset',
+            'codeowners',
+            dir,
+        ])
         expect(r.code).toBe(2)
         expect(existsSync(join(dir, '.github/CODEOWNERS'))).toBe(false)
         expect(r.err).toContain('pass --owner')
@@ -875,7 +915,7 @@ describe('voidflow init', () => {
         const dir = repo(null)
         const r = await run([
             '--kind',
-            'tool',
+            'node-tool',
             '--preset',
             'files',
             '--apply',
@@ -889,7 +929,7 @@ describe('voidflow init', () => {
     test('CODEOWNERS notes when the plan cannot enforce it', async () => {
         const dir = repo()
         const r = await run(
-            ['--kind', 'tool', '--preset', 'codeowners', dir],
+            ['--kind', 'node-tool', '--preset', 'codeowners', dir],
             fakeGh({ planGated: true }).gh,
         )
         expect(r.code).toBe(0)
@@ -911,7 +951,8 @@ describe('voidflow init', () => {
 
     test('an unknown --preset or --kind exits 2', async () => {
         expect(
-            (await run(['--kind', 'tool', '--preset', 'nope', repo()])).code,
+            (await run(['--kind', 'node-tool', '--preset', 'nope', repo()]))
+                .code,
         ).toBe(2)
         expect((await run(['--kind', 'nope', repo()])).code).toBe(2)
     })
@@ -923,7 +964,7 @@ describe('voidflow init', () => {
     })
 
     test('--skip nope exits 2 listing the valid names', async () => {
-        const r = await run(['--kind', 'tool', '--skip', 'nope', repo()])
+        const r = await run(['--kind', 'node-tool', '--skip', 'nope', repo()])
         expect(r.code).toBe(2)
         expect(r.err).toContain('unknown --skip "nope"')
         expect(r.err).toContain('lefthook, mise')
@@ -935,7 +976,7 @@ describe('voidflow init', () => {
         const dir = repo()
         const f = fakeGh()
         const r = await run(
-            ['--kind', 'tool', '--skip', 'ci', '--skip', 'codeql', dir],
+            ['--kind', 'node-tool', '--skip', 'ci', '--skip', 'codeql', dir],
             f.gh,
         )
         expect(r.code).toBe(0)
@@ -947,7 +988,15 @@ describe('voidflow init', () => {
         const dir = repo()
         const f = fakeGh()
         const r = await run(
-            ['--kind', 'tool', '--skip', 'ci, codeql', '--skip', 'mise', dir],
+            [
+                '--kind',
+                'node-tool',
+                '--skip',
+                'ci, codeql',
+                '--skip',
+                'mise',
+                dir,
+            ],
             f.gh,
         )
         expect(r.code).toBe(0)
@@ -958,7 +1007,13 @@ describe('voidflow init', () => {
 
     test('--only takes comma-separated names', async () => {
         const dir = repo()
-        const r = await run(['--kind', 'tool', '--only', 'mise,lefthook', dir])
+        const r = await run([
+            '--kind',
+            'node-tool',
+            '--only',
+            'mise,lefthook',
+            dir,
+        ])
         expect(r.code).toBe(0)
         expect(existsSync(join(dir, 'mise.toml'))).toBe(true)
         expect(existsSync(join(dir, 'lefthook.yml'))).toBe(true)
@@ -966,12 +1021,18 @@ describe('voidflow init', () => {
     })
 
     test('each unknown or empty part of a comma list is reported', async () => {
-        const r = await run(['--kind', 'tool', '--only', 'mise,nope', repo()])
+        const r = await run([
+            '--kind',
+            'node-tool',
+            '--only',
+            'mise,nope',
+            repo(),
+        ])
         expect(r.code).toBe(2)
         expect(r.err).toContain('unknown --only "nope"')
         const empty = await run([
             '--kind',
-            'tool',
+            'node-tool',
             '--skip',
             'ci,,mise',
             repo(),
@@ -983,7 +1044,7 @@ describe('voidflow init', () => {
     test('a dir that is not a git work tree exits 2', async () => {
         const dir = mkdtempSync(join(tmpdir(), 'voidflow-init-'))
         roots.push(dir)
-        const r = await run(['--kind', 'tool', dir])
+        const r = await run(['--kind', 'node-tool', dir])
         expect(r.code).toBe(2)
         expect(r.err).toContain('not a git work tree')
     })
@@ -995,7 +1056,7 @@ describe('voidflow init', () => {
         const dir = repo()
         const f = await run([
             '--kind',
-            'tool',
+            'node-tool',
             '--preset',
             'files',
             '--enable-pvr',
@@ -1012,7 +1073,7 @@ describe('voidflow init', () => {
 
     test('without an origin remote, files are written and the settings half fails', async () => {
         const dir = repo(null)
-        const r = await run(['--kind', 'tool', dir])
+        const r = await run(['--kind', 'node-tool', dir])
         expect(r.code).toBe(1)
         expect(r.out).toContain('--repo')
         expect(existsSync(join(dir, 'lefthook.yml'))).toBe(true)
@@ -1035,7 +1096,7 @@ describe('voidflow init', () => {
         const f = fakeGh({
             unavailable: 'gh is not authenticated (run gh auth login)',
         })
-        const r = await run(['--kind', 'tool', '--dry-run', dir], f.gh)
+        const r = await run(['--kind', 'node-tool', '--dry-run', dir], f.gh)
         expect(r.code).toBe(0)
         expect(r.out).toContain('unavailable')
         expect(r.out).toContain('gh auth login')

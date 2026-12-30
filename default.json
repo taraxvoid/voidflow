@@ -46,7 +46,7 @@
         },
         {
             "description": "One PR for minor and patch dev dependency bumps. Listed before the named groups below so astro, biome and playwright keep their own PRs (later rules win)",
-            "matchDepTypes": ["devDependencies"],
+            "matchDepTypes": ["devDependencies", "dependency-groups"],
             "matchUpdateTypes": ["minor", "patch"],
             "groupName": "dev dependencies"
         },

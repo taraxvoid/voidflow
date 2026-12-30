@@ -1,0 +1,172 @@
+name: Validation
+
+# Validation job for Python tools and libraries managed with uv.
+# For self-hosted runners pass `runner`.
+# Callers need pull_request/workflow_dispatch triggers, plus push on main so
+# direct pushes are validated too, and must grant `contents: read` and
+# `pull-requests: read`.
+# Runs whichever of ruff, ty and pytest `uv sync --locked` installs (the
+# project's dependencies and its default groups, normally `dev`); a missing one
+# is skipped with a notice.
+
+on:
+  workflow_call:
+    inputs:
+      runner:
+        description: >
+          Runner label for the validate job. Defaults to a GitHub-hosted
+          runner; pass a self-hosted label (e.g. 'my-hosted-runner')
+        type: string
+        default: ubuntu-latest
+
+concurrency:
+  # pull_request runs group by PR number, not github.ref: a merged PR's
+  # `closed` run has github.ref = refs/heads/<base>, so it would share the
+  # base branch's group and cancel the merge's push run (and its deploy).
+  group: ci-${{ github.workflow }}-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  pull-requests: read # paths-filter lists PR files through the API
+
+jobs:
+  validate:
+    name: Validate
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 15
+    if: github.event.pull_request.draft == false
+
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0 # sharp edge: gitleaks requires full commit history
+          persist-credentials: false
+
+      - name: Secrets Scan
+        # OSS gitleaks binary: the gitleaks-action wrapper needs a paid license for orgs.
+        # Scans full history; known findings live in the caller's .gitleaksignore.
+        # Same script as tool-ci.yml (a test keeps them identical).
+        run: |
+          version=8.30.1
+          case "$(uname -m)" in
+            x86_64) arch=x64; sha=551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb ;;
+            aarch64|arm64) arch=arm64; sha=e4a487ee7ccd7d3a7f7ec08657610aa3606637dab924210b3aee62570fb4b080 ;;
+            *) echo "unsupported arch $(uname -m)" >&2; exit 1 ;;
+          esac
+          tarball="gitleaks_${version}_linux_${arch}.tar.gz"
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/$tarball" \
+            "https://github.com/gitleaks/gitleaks/releases/download/v${version}/${tarball}"
+          echo "${sha}  $RUNNER_TEMP/$tarball" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/$tarball" -C "$RUNNER_TEMP" gitleaks
+          # Redacted SARIF for upload-sarif.yml; the scan still fails on findings.
+          mkdir -p "$RUNNER_TEMP/sarif"
+          "$RUNNER_TEMP/gitleaks" git --redact --no-banner --verbose \
+            --report-format sarif --report-path "$RUNNER_TEMP/sarif/gitleaks.sarif" .
+        shell: bash
+
+      - uses: dorny/paths-filter@v4.0.3
+        id: changes
+        with:
+          filters: |
+            workflows:
+              - '.github/workflows/**'
+
+      # uv's version: `required-version` in uv.toml or pyproject.toml, or the
+      # latest.
+      - uses: astral-sh/setup-uv@v10.3.0
+
+      # Tools pinned in the repo's mise.toml. If it also pins uv, mise's uv
+      # comes first on PATH from here on.
+      - uses: jdx/mise-action@v5.1.1
+        if: hashFiles('mise.toml') != ''
+
+      # Fails when uv.lock is missing or stale (`uv lock` updates it).
+      - name: Install Python dependencies
+        run: uv sync --locked
+
+      - name: Detect Python tools
+        id: tools
+        # Fail open: a tool the project does not install is skipped, not failed.
+        run: |
+          for name in ruff ty pytest; do
+            if [ -x ".venv/bin/$name" ]; then
+              echo "$name=true" >> "$GITHUB_OUTPUT"
+            else
+              echo "::notice::Skipping $name: not installed by uv sync (uv add --dev $name)"
+            fi
+          done
+
+      - name: Lint CI workflows
+        if: steps.changes.outputs.workflows == 'true'
+        # arbitre's default profile adds rules actionlint never had, so a
+        # caller gets actionlint's checks (--profile correctness) unless its
+        # .github/arbitre.yaml (or jactionlint.yaml, its name before v3, or
+        # actionlint.yaml) opts in with `profile:`.
+        # The one `voidflow init` writes sets `profile: default`.
+        run: |
+          case "$RUNNER_ARCH" in
+            X64) arch=amd64 ;;
+            ARM64) arch=arm64 ;;
+            *) echo "::error::No arbitre build for runner arch $RUNNER_ARCH"; exit 1 ;;
+          esac
+          tarball="arbitre_${VERSION}_linux_${arch}.tar.gz"
+          gh release download --repo jdx/arbitre --pattern "$tarball" "v$VERSION" --dir "$RUNNER_TEMP"
+          gh attestation verify -R jdx/arbitre "$RUNNER_TEMP/$tarball"
+          tar xf "$RUNNER_TEMP/$tarball" -C "$RUNNER_TEMP" arbitre
+          args=(--color)
+          # arbitre reads only the first of these that exists.
+          config=
+          for f in .github/{arbitre,jactionlint,actionlint}.{yaml,yml}; do
+            if [ -f "$f" ]; then config=$f; break; fi
+          done
+          if [ -z "$config" ] || ! grep -q '^profile:' "$config"; then
+            args+=(--profile correctness)
+          fi
+          "$RUNNER_TEMP/arbitre" "${args[@]}"
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: 3.1.0 # renovate: datasource=github-releases depName=jdx/arbitre
+
+      - name: Audit CI workflows
+        if: steps.changes.outputs.workflows == 'true'
+        uses: zizmorcore/zizmor-action@v0.8.1
+        with:
+          version: 1.32.0 # renovate: datasource=github-releases depName=zizmorcore/zizmor
+          inputs: .github
+          min-severity: medium
+          advanced-security: false
+
+      - name: Lint
+        if: steps.tools.outputs.ruff == 'true'
+        run: .venv/bin/ruff check
+
+      - name: Format
+        if: steps.tools.outputs.ruff == 'true'
+        run: .venv/bin/ruff format --check
+
+      - name: Typecheck
+        if: steps.tools.outputs.ty == 'true'
+        run: .venv/bin/ty check
+
+      - name: Test
+        if: steps.tools.outputs.pytest == 'true'
+        # pytest exits 5 when it finds no tests, as in a new repo.
+        run: |
+          code=0
+          .venv/bin/pytest || code=$?
+          if [ "$code" = 5 ]; then
+            echo "::notice::pytest found no tests"
+            exit 0
+          fi
+          exit "$code"
+
+      - name: Keep SARIF
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: voidflow-sarif
+          path: ${{ runner.temp }}/sarif/*.sarif
+          if-no-files-found: ignore
+          retention-days: 7

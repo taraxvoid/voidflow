@@ -174,7 +174,7 @@ describe.each(RUNTIMES)('voidflow bin: %s', (_, cli) => {
         roots.push(dir)
         expect(Bun.spawnSync(['git', 'init', '-q', dir]).exitCode).toBe(0)
         const r = await voidflow(
-            ['init', '--kind', 'tool', '--preset', 'files', dir],
+            ['init', '--kind', 'node-tool', '--preset', 'files', dir],
             dir,
         )
         expect(r.err).toBe('')
@@ -189,7 +189,7 @@ describe.each(RUNTIMES)('voidflow bin: %s', (_, cli) => {
         mkdirSync(join(dir, '.git'))
         writeFileSync(
             join(dir, 'voidflow.config.ts'),
-            "export default { kind: 'tool', rulesets: { tiers: ['nope'] } }",
+            "export default { kind: 'node-tool', rulesets: { tiers: ['nope'] } }",
         )
         const r = await run([...cli, 'plan', 'rulesets'], dir, {
             GITHUB_REPOSITORY: 'o/r',

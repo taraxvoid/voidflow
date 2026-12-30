@@ -26,7 +26,7 @@ function repo(withConfig = true) {
     if (withConfig)
         writeFileSync(
             join(root, CONFIG_FILE),
-            "export default { kind: 'tool' }",
+            "export default { kind: 'node-tool' }",
         )
     return root
 }
@@ -61,7 +61,10 @@ describe('findRepoConfig', () => {
 
     test('returns null outside a git repo', () => {
         const dir = tmp()
-        writeFileSync(join(dir, CONFIG_FILE), "export default { kind: 'tool' }")
+        writeFileSync(
+            join(dir, CONFIG_FILE),
+            "export default { kind: 'node-tool' }",
+        )
         expect(findRepoConfig(dir)).toBeNull()
     })
 
@@ -168,9 +171,9 @@ describe('loadVoidflowConfig', () => {
 
     test('ignores console output and timers left running', async () => {
         const path = file(
-            'console.log(\'@@voidflow-config@@{"json":"{}"}\')\nsetInterval(() => {}, 1000)\nexport default { kind: \'tool\' }',
+            'console.log(\'@@voidflow-config@@{"json":"{}"}\')\nsetInterval(() => {}, 1000)\nexport default { kind: \'node-tool\' }',
         )
-        expect((await loadVoidflowConfig(path, 10_000)).kind).toBe('tool')
+        expect((await loadVoidflowConfig(path, 10_000)).kind).toBe('node-tool')
     })
 
     test('rejects a file that does not load, naming it', async () => {

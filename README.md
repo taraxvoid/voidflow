@@ -1,20 +1,23 @@
 # voidflow
 
-Secure-by-default CI/CD, GitHub settings and git hooks for TypeScript repos.
-One command, for Astro sites and bun tools, with Cloudflare Workers deploys.
+Secure-by-default CI/CD, GitHub settings and git hooks for TypeScript repos,
+and for Python tools. One command, for Astro sites, bun tools and uv tools,
+with Cloudflare Workers deploys.
 
 ```sh
 npx @taraxvoid/voidflow init --kind site          # show the plan, change nothing
 npx @taraxvoid/voidflow init --kind site --apply  # write files, change settings
 ```
 
-Use `--kind tool` for a CLI, TUI or library. Works with `bun`, `pnpm`, `aube`
-and `npm`.
+Use `--kind node-tool` for a CLI, TUI or library in TypeScript. Works with
+`bun`, `pnpm`, `aube` and `npm`. For one in Python, managed with
+[uv](https://docs.astral.sh/uv/), use [`--kind py-tool`](docs/init.md#python-tools).
 
 ## Setup
 
 Needs Node 24+ or Bun, and [`gh`](https://cli.github.com/) logged in as a repo
-admin. Run it in a git repo with a `package.json`.
+admin. Run it in a git repo with a `package.json` (or, for a Python tool, a
+`pyproject.toml`; step 2 differs, and `init` prints its commands).
 
 ```sh
 # 1. Write the starter files and apply repo settings
@@ -57,7 +60,7 @@ your files, then with `--apply --force` to overwrite them.
 | GitHub settings | **PRs and issues from collaborators only**, Dependabot, secret scanning with push protection, CodeQL |
 | Rulesets | protected `main` (opt-in, step 4) |
 | Dependencies | Renovate with a release-age delay, a license check that fails on copyleft and source-available |
-| Local | lefthook hooks and Biome; Playwright and Lighthouse budgets for sites |
+| Local | lefthook hooks and Biome (ruff and ty for Python); Playwright and Lighthouse budgets for sites |
 | Agentic | [rookery](https://github.com/taraxvoid/rookery)'s agent dispatch and label sync (opt-in, experimental) |
 
 ## `init` options
@@ -103,7 +106,7 @@ permissions:
 
 jobs:
   validate:
-    uses: taraxvoid/voidflow/.github/workflows/site-ci.yml@vX.Y.Z # or tool-ci.yml
+    uses: taraxvoid/voidflow/.github/workflows/site-ci.yml@vX.Y.Z # or tool-ci.yml, py-tool-ci.yml
 ```
 
 Renovate preset only:

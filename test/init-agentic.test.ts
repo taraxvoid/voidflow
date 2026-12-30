@@ -335,7 +335,11 @@ describe('init --enable-agentic', () => {
         const aw = async (args: string[]) => (
             calls.push(args), { code: 0, err: '' }
         )
-        await run(['--kind', 'tool', '--enable-agentic', dir], fakeGh().gh, aw)
+        await run(
+            ['--kind', 'node-tool', '--enable-agentic', dir],
+            fakeGh().gh,
+            aw,
+        )
         const text = readFileSync(
             join(dir, '.github/workflows/agentic.yml'),
             'utf8',
@@ -361,7 +365,7 @@ describe('init --enable-agentic', () => {
             calls.push(args), { code: 0, err: '' }
         )
         const r = await run(
-            ['--kind', 'tool', '--enable-agentic', dir],
+            ['--kind', 'node-tool', '--enable-agentic', dir],
             fakeGh().gh,
             aw,
         )
@@ -405,7 +409,7 @@ describe('init --enable-agentic', () => {
         writeFileSync(join(dir, '.github/workflows/deps-review.md'), 'x\n')
         calls.length = 0
         const again = await run(
-            ['--kind', 'tool', '--enable-agentic', dir],
+            ['--kind', 'node-tool', '--enable-agentic', dir],
             fakeGh().gh,
             aw,
         )
@@ -422,7 +426,7 @@ describe('init --enable-agentic', () => {
         const r = await run(
             [
                 '--kind',
-                'tool',
+                'node-tool',
                 '--enable-agentic',
                 '--only',
                 'agent-dispatch',
@@ -445,7 +449,7 @@ describe('init --enable-agentic', () => {
                 ? { code: 1, err: 'unknown command "aw"\n' }
                 : { code: 0, err: '' }
         const r = await run(
-            ['--kind', 'tool', '--enable-agentic', dir],
+            ['--kind', 'node-tool', '--enable-agentic', dir],
             fakeGh().gh,
             aw,
         )
@@ -465,7 +469,11 @@ describe('init --enable-agentic', () => {
     test("writes rookery's label sync caller, pinned like voidflow's own", async () => {
         const dir = repo()
         const aw = async () => ({ code: 0, err: '' })
-        await run(['--kind', 'tool', '--enable-agentic', dir], fakeGh().gh, aw)
+        await run(
+            ['--kind', 'node-tool', '--enable-agentic', dir],
+            fakeGh().gh,
+            aw,
+        )
         const text = readFileSync(
             join(dir, '.github/workflows/sync-labels.yml'),
             'utf8',
@@ -483,7 +491,7 @@ describe('init --enable-agentic', () => {
 
     test('no label sync caller or rookery templates without --enable-agentic', async () => {
         const dir = repo()
-        await run(['--kind', 'tool', dir], fakeGh().gh)
+        await run(['--kind', 'node-tool', dir], fakeGh().gh)
         for (const f of [
             '.github/workflows/sync-labels.yml',
             '.github/workflows/agent-dispatch.md',
@@ -496,7 +504,11 @@ describe('init --enable-agentic', () => {
     test("writes rookery's PR template and agent-task form, unmarked", async () => {
         const dir = repo()
         const aw = async () => ({ code: 0, err: '' })
-        await run(['--kind', 'tool', '--enable-agentic', dir], fakeGh().gh, aw)
+        await run(
+            ['--kind', 'node-tool', '--enable-agentic', dir],
+            fakeGh().gh,
+            aw,
+        )
         const vendor = (p: string) =>
             readFileSync(
                 join(import.meta.dir, '../vendor/rookery/.github', p),
@@ -532,7 +544,7 @@ describe('init --enable-agentic', () => {
             'mine\n',
         )
         const r = await run(
-            ['--kind', 'tool', '--enable-agentic', dir],
+            ['--kind', 'node-tool', '--enable-agentic', dir],
             fakeGh().gh,
             aw,
         )
@@ -555,7 +567,11 @@ describe('init --enable-agentic', () => {
             recursive: true,
         })
         writeFileSync(join(dir, '.github/PULL_REQUEST_TEMPLATE/notes.txt'), '')
-        await run(['--kind', 'tool', '--enable-agentic', dir], fakeGh().gh, aw)
+        await run(
+            ['--kind', 'node-tool', '--enable-agentic', dir],
+            fakeGh().gh,
+            aw,
+        )
         expect(existsSync(join(dir, '.github/pull_request_template.md'))).toBe(
             true,
         )
@@ -567,7 +583,7 @@ describe('init --enable-agentic', () => {
         await run(
             [
                 '--kind',
-                'tool',
+                'node-tool',
                 '--enable-agentic',
                 '--agentic-stage',
                 'gate',
@@ -592,11 +608,15 @@ describe('init --enable-agentic', () => {
             writeFileSync(join(at, '.github/workflows/deps-review.md'), '')
             return { code: 0, err: '' }
         }
-        await run(['--kind', 'tool', '--enable-agentic', dir], fakeGh().gh, aw)
+        await run(
+            ['--kind', 'node-tool', '--enable-agentic', dir],
+            fakeGh().gh,
+            aw,
+        )
         const r = await run(
             [
                 '--kind',
-                'tool',
+                'node-tool',
                 '--enable-agentic',
                 '--agentic-stage',
                 'gate',
@@ -613,7 +633,7 @@ describe('init --enable-agentic', () => {
         const again = await run(
             [
                 '--kind',
-                'tool',
+                'node-tool',
                 '--enable-agentic',
                 '--agentic-stage',
                 'gate',
@@ -629,7 +649,7 @@ describe('init --enable-agentic', () => {
     test('a failing gh aw add is reported with the manual command', async () => {
         const dir = repo()
         const r = await run(
-            ['--kind', 'tool', '--enable-agentic', dir],
+            ['--kind', 'node-tool', '--enable-agentic', dir],
             fakeGh().gh,
             async () => ({ code: 1, err: 'unknown command "aw"\n' }),
         )
@@ -642,7 +662,7 @@ describe('init --enable-agentic', () => {
         const dir = repo()
         let ran = false
         const r = await run(
-            ['--kind', 'tool', '--enable-agentic', '--dry-run', dir],
+            ['--kind', 'node-tool', '--enable-agentic', '--dry-run', dir],
             fakeGh().gh,
             async () => ((ran = true), { code: 0, err: '' }),
         )
@@ -656,7 +676,7 @@ describe('init --enable-agentic', () => {
 
     test('an unknown --agentic-stage exits 2', async () => {
         const r = await run(
-            ['--kind', 'tool', '--agentic-stage', 'nope', repo()],
+            ['--kind', 'node-tool', '--agentic-stage', 'nope', repo()],
             fakeGh().gh,
         )
         expect(r.code).toBe(2)
@@ -665,7 +685,14 @@ describe('init --enable-agentic', () => {
     test('--skip agentic also skips the deps-review install', async () => {
         const calls: string[][] = []
         const r = await run(
-            ['--kind', 'tool', '--enable-agentic', '--skip', 'agentic', repo()],
+            [
+                '--kind',
+                'node-tool',
+                '--enable-agentic',
+                '--skip',
+                'agentic',
+                repo(),
+            ],
             fakeGh().gh,
             async (args) => (calls.push(args), { code: 0, err: '' }),
         )
@@ -678,7 +705,7 @@ describe('init --enable-agentic', () => {
         const dir = repo()
         writeFileSync(join(dir, 'mise.toml'), '[tools]\n')
         const r = await run(
-            ['--kind', 'tool', '--enable-agentic', dir],
+            ['--kind', 'node-tool', '--enable-agentic', dir],
             fakeGh().gh,
         )
         expect(r.out).toContain('deps-review was not installed (file conflicts')
@@ -693,7 +720,7 @@ describe('init --enable-agentic', () => {
         const r = await run(
             [
                 '--kind',
-                'tool',
+                'node-tool',
                 '--enable-agentic',
                 '--agentic-stage',
                 'gate',
@@ -713,7 +740,7 @@ describe('init --enable-agentic', () => {
 
     test('names the gh-aw version agentic-locks compiles with', async () => {
         const r = await run(
-            ['--kind', 'tool', '--enable-agentic', '--dry-run', repo()],
+            ['--kind', 'node-tool', '--enable-agentic', '--dry-run', repo()],
             fakeGh().gh,
         )
         expect(r.out).toMatch(/gh extension install github\/gh-aw --pin v\d/)

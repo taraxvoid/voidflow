@@ -188,7 +188,7 @@ describe('upload-sarif.yml', () => {
             actions: 'read',
             'security-events': 'write',
         })
-        for (const f of ['site-ci.yml', 'tool-ci.yml']) {
+        for (const f of ['site-ci.yml', 'tool-ci.yml', 'py-tool-ci.yml']) {
             const w: any = yaml(read(`.github/workflows/${f}`))
             expect(JSON.stringify(w)).not.toContain('security-events')
         }
