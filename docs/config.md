@@ -28,7 +28,9 @@ export default {
 } satisfies VoidflowConfig
 ```
 
-- `kind` is required: `'site'` or `'tool'`. It selects the defaults below.
+- `kind` is required: `'site'`, `'node-tool'` or `'py-tool'`. It selects the
+  defaults below. `'tool'`, the old name of `'node-tool'`, still works and
+  prints a deprecation warning.
 - `rulesets` is optional. It overrides the kind's defaults with any field of
   the rulesets `RepoConfig` (see [`rulesets/index.ts`](../rulesets/index.ts):
   `tiers`, `checks`, `codeowners`, `linearHistory`, `mergeQueue`, `bypass`,
@@ -62,7 +64,8 @@ change. A field you set replaces the default for that field.
 | kind | tiers | checks | codeowners | linearHistory | mergeQueue | retire |
 |------|-------|--------|------------|---------------|------------|--------|
 | site | main | validate / Validate | true | true | false | next (staging), live (prod) |
-| tool | main | validate / Validate | true | true | false | none |
+| node-tool | main | validate / Validate | true | true | false | none |
+| py-tool | main | validate / Validate | true | true | false | none |
 <!-- defaults:end -->
 
 A site's `retire` list names the old `next` and `live` rulesets from before
@@ -79,7 +82,7 @@ delete a merged head branch and you can clear stale ones.
 
 ```ts
 export default {
-    kind: 'tool',
+    kind: 'node-tool',
     rulesets: {
         tiers: ['main', 'agent'],
         bypass: {
@@ -256,7 +259,7 @@ what must be off, and what to leave alone:
 
 ```ts
 export default {
-    kind: 'tool',
+    kind: 'node-tool',
     settings: {
         enable: ['auto-merge', 'pvr', 'actions-relock'],
         disable: ['ai-scan', 'update-branch'],
@@ -421,7 +424,7 @@ repo (it should show no changes), then delete the fleet entries.
 A change to `voidflow.config.ts` goes through a PR like any other: reviewed
 as a plan there, applied after merge, and checked for drift from then on.
 
-1. **On the PR**, CI (`tool-ci.yml`, `site-ci.yml`) runs `voidflow validate`,
+1. **On the PR**, CI (`tool-ci.yml`, `site-ci.yml`; not `py-tool-ci.yml`) runs `voidflow validate`,
    which fails the job on a file that does not load or validate (and warns,
    without failing, when a wrangler config deploys a Worker without
    `observability.enabled: true`, or turns it or its logs off in an env), then

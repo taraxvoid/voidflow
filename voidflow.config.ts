@@ -3,7 +3,7 @@
 import type { VoidflowConfig } from './config/index.ts'
 
 export default {
-    kind: 'tool',
+    kind: 'node-tool',
     rulesets: {
         // Stable releases and canaries both come from main (RELEASING.md).
         tiers: ['main'],

@@ -7,7 +7,7 @@
  *   voidflow try tokens <env> -- <command...>
  *   voidflow validate
  *   voidflow detect --repo owner/name [...]
- *   voidflow init --kind tool|site [...]
+ *   voidflow init --kind site|node-tool|py-tool [...]
  *   voidflow add <file>... [...]
  *   voidflow version (or --version, -v)
  *

@@ -63,7 +63,7 @@ function fake(opts: {
     }
 }
 
-const CFG: VoidflowConfig = { kind: 'tool' }
+const CFG: VoidflowConfig = { kind: 'node-tool' }
 const run = (
     gh: Gh,
     mode: 'plan' | 'check' | 'apply',
@@ -100,7 +100,7 @@ describe('voidflow settings', () => {
     test('apply writes what differs and prints the reminders', async () => {
         const gh = fake({ on: false })
         const r = await run(gh, 'apply', {
-            cfg: { kind: 'tool', settings: { skip: ['codeql'] } },
+            cfg: { kind: 'node-tool', settings: { skip: ['codeql'] } },
         })
         expect(r.code).toBe(0)
         expect(gh.writes).not.toContain(
@@ -122,7 +122,7 @@ describe('voidflow settings', () => {
             },
         })
         const cfg: VoidflowConfig = {
-            kind: 'tool',
+            kind: 'node-tool',
             settings: { disable: ['auto-merge'] },
         }
         const on = () => fake({ override: { 'GET repos/o/r': repoBody(true) } })
@@ -152,7 +152,7 @@ describe('voidflow settings', () => {
             },
         })
         const cfg: VoidflowConfig = {
-            kind: 'tool',
+            kind: 'node-tool',
             settings: { enable: ['ai-scan'], pvr: false, 'ai-scan': false },
         }
         const gh = fake({ override: state(true) })
@@ -170,7 +170,7 @@ describe('voidflow settings', () => {
         { enable: ['delete-branch-on-merge'] },
         { 'delete-branch-on-merge': true },
     ])('one setting is checked without its group: %j', async (settings) => {
-        const cfg: VoidflowConfig = { kind: 'tool', settings }
+        const cfg: VoidflowConfig = { kind: 'node-tool', settings }
         const r = await run(fake({}), 'check', { cfg })
         expect(r.code).toBe(1)
         expect(r.lines.join('\n')).toMatch(
@@ -181,7 +181,7 @@ describe('voidflow settings', () => {
 
     test('disable carves a setting out of an enabled group', async () => {
         const cfg: VoidflowConfig = {
-            kind: 'tool',
+            kind: 'node-tool',
             settings: { enable: ['agentic'], disable: ['auto-merge'] },
         }
         const r = await run(fake({}), 'check', { cfg })
@@ -202,7 +202,7 @@ describe('voidflow settings', () => {
         })
         const r = await run(gh, 'check', {
             cfg: {
-                kind: 'tool',
+                kind: 'node-tool',
                 settings: {
                     skip: [
                         'pr-policy',

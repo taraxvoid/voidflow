@@ -45,41 +45,55 @@ describe('site()', () => {
 
 describe('defaultsFor', () => {
     test('picks by kind', () => {
-        expect(defaultsFor('tool')).toEqual(tool())
+        expect(defaultsFor('node-tool')).toEqual(tool())
+        expect(defaultsFor('py-tool')).toEqual(tool())
         expect(defaultsFor('site')).toEqual(site())
     })
 })
 
 describe('checkVoidflowConfig', () => {
     test('accepts the minimal file', () => {
-        expect(checkVoidflowConfig({ kind: 'tool' }).kind).toBe('tool')
+        expect(checkVoidflowConfig({ kind: 'node-tool' }).kind).toBe(
+            'node-tool',
+        )
     })
 
-    test('kind is required and must be site or tool', () => {
+    test('tool, the old name of node-tool, still gets its defaults', () => {
+        const cfg = checkVoidflowConfig({
+            kind: 'tool',
+            rulesets: { checks: ['x'] },
+        })
+        expect(toFleet(cfg, 'o/r')).toEqual({ 'o/r': tool({ checks: ['x'] }) })
+    })
+
+    test('kind is required and must be a known one', () => {
         expect(problems({})).toContain('kind: missing')
         expect(problems({ kind: 'sit' })).toContain('kind: unknown "sit"')
     })
 
     test('unknown top-level keys are errors by path', () => {
-        expect(problems({ kind: 'tool', tires: [] })).toContain(
+        expect(problems({ kind: 'node-tool', tires: [] })).toContain(
             'tires: unknown field',
         )
     })
 
     test('accepts a settings section with every group', () => {
         const cfg = checkVoidflowConfig({
-            kind: 'tool',
+            kind: 'node-tool',
             settings: {
                 enable: [...GROUPS],
                 skip: ['codeql', 'label-low-risk', 'label-relock-actions'],
             },
         })
         expect(cfg.settings?.enable).toEqual([...GROUPS])
-        expect(checkVoidflowConfig({ kind: 'tool', settings: {} })).toBeTruthy()
+        expect(
+            checkVoidflowConfig({ kind: 'node-tool', settings: {} }),
+        ).toBeTruthy()
     })
 
     test('settings problems are reported under settings', () => {
-        const p = (settings: unknown) => problems({ kind: 'tool', settings })
+        const p = (settings: unknown) =>
+            problems({ kind: 'node-tool', settings })
         expect(p([])).toContain('settings: not an object')
         expect(p({ enabel: [] })).toContain('settings.enabel: unknown field')
         expect(p({ enable: 'agentic' })).toContain(
@@ -106,10 +120,11 @@ describe('checkVoidflowConfig', () => {
     })
 
     test('settings.disable takes only disableable settings, and carves them out of groups', () => {
-        const p = (settings: unknown) => problems({ kind: 'tool', settings })
+        const p = (settings: unknown) =>
+            problems({ kind: 'node-tool', settings })
         expect(() =>
             checkVoidflowConfig({
-                kind: 'tool',
+                kind: 'node-tool',
                 settings: { disable: ['auto-merge', 'update-branch'] },
             }),
         ).not.toThrow()
@@ -128,7 +143,7 @@ describe('checkVoidflowConfig', () => {
             )
         expect(() =>
             checkVoidflowConfig({
-                kind: 'tool',
+                kind: 'node-tool',
                 settings: { enable: ['agentic'], disable: ['auto-merge'] },
             }),
         ).not.toThrow()
@@ -144,7 +159,8 @@ describe('checkVoidflowConfig', () => {
     })
 
     test('settings.enable takes setting names as well as groups', () => {
-        const p = (settings: unknown) => problems({ kind: 'tool', settings })
+        const p = (settings: unknown) =>
+            problems({ kind: 'node-tool', settings })
         const settings = {
             enable: ['auto-merge', 'aube-relock'],
             disable: ['update-branch', 'delete-branch-on-merge'],
@@ -155,7 +171,10 @@ describe('checkVoidflowConfig', () => {
             'aube-relock',
         ])
         const skipped = { enable: ['pvr'], skip: ['pvr'] }
-        const kept = checkVoidflowConfig({ kind: 'tool', settings: skipped })
+        const kept = checkVoidflowConfig({
+            kind: 'node-tool',
+            settings: skipped,
+        })
         expect([...statedSettings(kept.settings).on]).toEqual([])
         for (const name of ['auto-merge', 'pvr'])
             expect(p({ enable: [name], disable: [name] })).toContain(
@@ -170,10 +189,11 @@ describe('checkVoidflowConfig', () => {
     })
 
     test('settings takes one key per setting, false only with an off state', () => {
-        const p = (settings: unknown) => problems({ kind: 'tool', settings })
+        const p = (settings: unknown) =>
+            problems({ kind: 'node-tool', settings })
         expect(() =>
             checkVoidflowConfig({
-                kind: 'tool',
+                kind: 'node-tool',
                 settings: {
                     enable: ['agentic'],
                     codeql: true,
@@ -205,12 +225,12 @@ describe('checkVoidflowConfig', () => {
     })
 
     test('rulesets problems are reported under rulesets', () => {
-        expect(problems({ kind: 'tool', rulesets: { chekcs: [] } })).toContain(
-            'rulesets.chekcs: unknown field',
-        )
-        expect(problems({ kind: 'tool', rulesets: { checks: 'x' } })).toContain(
-            'rulesets.checks: not a list',
-        )
+        expect(
+            problems({ kind: 'node-tool', rulesets: { chekcs: [] } }),
+        ).toContain('rulesets.chekcs: unknown field')
+        expect(
+            problems({ kind: 'node-tool', rulesets: { checks: 'x' } }),
+        ).toContain('rulesets.checks: not a list')
     })
 
     test('the raw form is accepted, retire optional', () => {
@@ -219,15 +239,15 @@ describe('checkVoidflowConfig', () => {
             { raw: [validRuleset] },
         ])
             expect(() =>
-                checkVoidflowConfig({ kind: 'tool', rulesets }),
+                checkVoidflowConfig({ kind: 'node-tool', rulesets }),
             ).not.toThrow()
     })
 
     test('raw problems are reported under rulesets.raw', () => {
-        const p = problems({ kind: 'tool', rulesets: { raw: 'x' } })
+        const p = problems({ kind: 'node-tool', rulesets: { raw: 'x' } })
         expect(p).toContain('rulesets.raw: not a list')
         const q = problems({
-            kind: 'tool',
+            kind: 'node-tool',
             rulesets: { raw: [{}], retire: 'x' },
         }).split('\n')
         expect(q).toContain('rulesets.raw[0].name: missing')
@@ -237,7 +257,7 @@ describe('checkVoidflowConfig', () => {
     test('raw takes no tier fields', () => {
         expect(
             problems({
-                kind: 'tool',
+                kind: 'node-tool',
                 rulesets: { raw: [validRuleset], checks: ['a'] },
             }),
         ).toContain('rulesets.checks: unknown field')
@@ -246,7 +266,7 @@ describe('checkVoidflowConfig', () => {
     test('the old rulesets.rulesets spelling says it was renamed', () => {
         expect(
             problems({
-                kind: 'tool',
+                kind: 'node-tool',
                 rulesets: { rulesets: [validRuleset], retire: [] },
             }),
         ).toBe(
@@ -338,7 +358,7 @@ describe('toFleet', () => {
         const fleet = toFleet({ kind: 'site', rulesets: { retire: [] } }, 'o/n')
         expect(fleet['o/n']).toMatchObject({ retire: [] })
         const tiered = toFleet(
-            { kind: 'tool', rulesets: { checks: ['a'] } },
+            { kind: 'node-tool', rulesets: { checks: ['a'] } },
             'o/n',
         )
         expect(tiered['o/n']).toMatchObject({ checks: ['a'] })
@@ -346,7 +366,7 @@ describe('toFleet', () => {
 
     test('the raw form passes through', () => {
         const fleet = toFleet(
-            { kind: 'tool', rulesets: { raw: [validRuleset] } },
+            { kind: 'node-tool', rulesets: { raw: [validRuleset] } },
             'o/n',
         )
         expect(fleet['o/n']).toEqual({ rulesets: [validRuleset], retire: [] })
@@ -391,9 +411,9 @@ describe('adminTokenVar', () => {
 })
 
 describe('renderDefaultsTable', () => {
-    test('lists both kinds', () => {
+    test('lists every kind', () => {
         const table = renderDefaultsTable()
-        expect(table).toMatch(/^\| tool /m)
+        expect(table).toMatch(/^\| node-tool /m)
         expect(table).toMatch(/^\| site .*next \(staging\)/m)
     })
 })

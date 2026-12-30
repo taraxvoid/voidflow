@@ -142,7 +142,7 @@ const callerConcurrency = `concurrency:
   cancel-in-progress: \${{ github.event_name == 'pull_request' }}
 `
 
-const toolCi = `name: CI
+const toolCi = (workflow: string) => `name: CI
 on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
@@ -158,7 +158,7 @@ permissions:
 ${callerConcurrency}
 jobs:
   validate:
-    uses: taraxvoid/voidflow/.github/workflows/tool-ci.yml@{{sha}} # v{{version}}
+    uses: taraxvoid/voidflow/.github/workflows/${workflow}@{{sha}} # v{{version}}
 
 ${sarifJob}`
 
@@ -358,14 +358,20 @@ description = "PostHog project API keys (phc_)"
 regexes = ['''^phc_[A-Za-z0-9]+$''']
 `
 
-const lefthook = `remotes:
+const lefthook = (config: string) => `remotes:
   - git_url: https://github.com/taraxvoid/voidflow
     ref: v{{version}} # a tag, not a SHA
     configs:
-      - lefthook/base.yml
+      - ${config}
 `
 
-const codeowners = `# Paths a misbehaving bot or a malicious pull request would edit to change how
+const owned = (files: string[]) =>
+    files.map((f) => `/${f} {{owner}}\n`).join('')
+
+const codeowners = (
+    tooling: string[],
+    packages: string[],
+) => `# Paths a misbehaving bot or a malicious pull request would edit to change how
 # the repo, CI or an agent behaves. Require review from Code Owners (the
 # branch ruleset's require_code_owner_review) makes a change here need an
 # approval from the owner below, who must not be the account the bot pushes as.
@@ -387,16 +393,9 @@ const codeowners = `# Paths a misbehaving bot or a malicious pull request would 
 /renovate.json {{owner}}
 /lefthook.yml {{owner}}
 /mise.toml {{owner}}
-/biome.json {{owner}}
-/bunfig.toml {{owner}}
-
+${owned(tooling)}
 # Scripts, dependencies and lockfiles
-/package.json {{owner}}
-/bun.lock {{owner}}
-/package-lock.json {{owner}}
-/pnpm-lock.yaml {{owner}}
-/yarn.lock {{owner}}
-
+${owned(packages)}
 /SECURITY.md {{owner}}
 `
 
@@ -1103,9 +1102,10 @@ export function buildTemplates(root: string): Map<string, string> {
         'devDependencies["@socketsecurity/bun-security-scanner"]',
     )
     const tools = miseVersions(root)
-    const mise = ['lefthook', 'gitleaks', 'arbitre', 'bun']
-        .map((n) => `${n} = "${need(tools[n], `mise.toml tool ${n}`)}"`)
-        .join('\n')
+    const mise = (names: string[]) =>
+        `[tools]\n${names
+            .map((n) => `${n} = "${need(tools[n], `mise.toml tool ${n}`)}"\n`)
+            .join('')}`
 
     // voidflow's [install] and [install.security] blocks, without its [test] block.
     const bunfig = `${read(root, 'bunfig.toml')
@@ -1122,8 +1122,10 @@ export function buildTemplates(root: string): Map<string, string> {
     }
 
     const t = new Map<string, string>()
-    t.set('common/lefthook.yml', lefthook)
-    t.set('common/mise.toml', `[tools]\n${mise}\n`)
+    t.set('common/lefthook.yml', lefthook('lefthook/base.yml'))
+    t.set('py-tool/lefthook.yml', lefthook('lefthook/python.yml'))
+    t.set('common/mise.toml', mise(['lefthook', 'gitleaks', 'arbitre', 'bun']))
+    t.set('py-tool/mise.toml', mise(['lefthook', 'gitleaks', 'arbitre', 'uv']))
     t.set(
         'common/renovate.json',
         json({
@@ -1142,7 +1144,7 @@ export function buildTemplates(root: string): Map<string, string> {
     // release-please rewrites its manifest as `{ ".": "x.y.z" }` on one line,
     // which Biome's JSON formatter flags on every release PR.
     t.set(
-        'tool/biome.json',
+        'node-tool/biome.json',
         biomeConfig(['**', '!**/bun.lock', '!.release-please']),
     )
     // Sites are Astro: skip its generated dir and svg assets.
@@ -1157,8 +1159,37 @@ export function buildTemplates(root: string): Map<string, string> {
         ]),
     )
     t.set('common/gitignore', 'node_modules/\ndist/\n.env*\n')
+    t.set(
+        'py-tool/gitignore',
+        '.venv/\n__pycache__/\n*.egg-info/\ndist/\n.env*\n',
+    )
+    // The same delay as the Renovate preset and bunfig.toml. Merged into an
+    // existing pyproject.toml, so init adds no marker.
+    t.set(
+        'py-tool/pyproject.toml',
+        `[tool.uv]
+# Leave out releases younger than this; uv.lock records it.
+exclude-newer = "3 days"
+`,
+    )
     t.set('common/SECURITY.md', securityMd)
-    t.set('common/CODEOWNERS', codeowners)
+    t.set(
+        'common/CODEOWNERS',
+        codeowners(
+            ['biome.json', 'bunfig.toml'],
+            [
+                'package.json',
+                'bun.lock',
+                'package-lock.json',
+                'pnpm-lock.yaml',
+                'yarn.lock',
+            ],
+        ),
+    )
+    t.set(
+        'py-tool/CODEOWNERS',
+        codeowners(['ruff.toml', 'uv.toml'], ['pyproject.toml', 'uv.lock']),
+    )
     // Repo-owned: init writes it once, with no marker, and again only to
     // merge settings into it. render() swaps the whole `{ kind }` literal for
     // the config it writes (CONFIG_LITERAL in scripts/init/render.ts).
@@ -1226,9 +1257,10 @@ rules:
     // everything else by commit, where a tag the actions.lock pins counts.
     t.set('common/arbitre.yaml', arbitreYaml)
 
-    t.set('tool/ci.yml', toolCi)
+    t.set('node-tool/ci.yml', toolCi('tool-ci.yml'))
+    t.set('py-tool/ci.yml', toolCi('py-tool-ci.yml'))
     t.set(
-        'tool/tsconfig.json',
+        'node-tool/tsconfig.json',
         json({
             compilerOptions: {
                 target: 'ESNext',
@@ -1243,7 +1275,7 @@ rules:
         }),
     )
     t.set(
-        'tool/package.json',
+        'node-tool/package.json',
         json({
             scripts: {
                 prepare: PREPARE,

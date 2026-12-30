@@ -112,6 +112,9 @@ jobs:
           node-version: 24
           package-manager-cache: false
 
+      # test/init-first-run.test.ts sets up a Python tool with uv.
+      - uses: astral-sh/setup-uv@v10.3.0
+
       - name: Lint (Biome)
         run: bun run lint
 

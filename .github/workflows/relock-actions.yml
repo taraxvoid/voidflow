@@ -96,6 +96,7 @@ jobs:
             .github/workflows/ci.yml \
             .github/workflows/deps-review-gate.yml \
             .github/workflows/drift.yml \
+            .github/workflows/py-tool-ci.yml \
             .github/workflows/release-please.yml \
             .github/workflows/relock-actions.yml \
             .github/workflows/scorecard.yml \
@@ -125,6 +126,7 @@ jobs:
             .github/workflows/ci.yml \
             .github/workflows/deps-review-gate.yml \
             .github/workflows/drift.yml \
+            .github/workflows/py-tool-ci.yml \
             .github/workflows/release-please.yml \
             .github/workflows/relock-actions.yml \
             .github/workflows/scorecard.yml \

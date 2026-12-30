@@ -61,6 +61,16 @@ describe('renovate preset (default.json)', () => {
         expect(groups[0].matchManagers).toBeUndefined()
     })
 
+    test('groups minor and patch dev dependencies, npm and uv alike', () => {
+        const group = preset.packageRules.find(
+            (r: any) => r.groupName === 'dev dependencies',
+        )
+        expect(group.matchDepTypes).toEqual([
+            'devDependencies',
+            'dependency-groups',
+        ])
+    })
+
     test('uses conventional chore(deps) commits', () => {
         expect(preset.semanticCommits).toBe('enabled')
         expect(preset.semanticCommitType).toBe('chore')

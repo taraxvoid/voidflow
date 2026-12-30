@@ -1,0 +1,3 @@
+[tool.uv]
+# Leave out releases younger than this; uv.lock records it.
+exclude-newer = "3 days"

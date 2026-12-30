@@ -77,12 +77,12 @@ describe('templates', () => {
     test('pins come from voidflow own files', () => {
         const t = buildTemplates(ROOT)
         const pkg = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'))
-        expect(t.get('tool/biome.json')).toContain(
+        expect(t.get('node-tool/biome.json')).toContain(
             `schemas/${pkg.devDependencies['@biomejs/biome']}/schema.json`,
         )
         expect(t.get('common/mise.toml')).toMatch(/^lefthook = "\d/m)
         expect(
-            JSON.parse(t.get('tool/package.json')!).devDependencies[
+            JSON.parse(t.get('node-tool/package.json')!).devDependencies[
                 '@types/bun'
             ],
         ).not.toBe('latest')
@@ -98,12 +98,12 @@ describe('templates', () => {
             '!.astro',
             '!**/*.svg',
         ])
-        expect(t.get('tool/biome.json')).not.toContain('.astro')
+        expect(t.get('node-tool/biome.json')).not.toContain('.astro')
     })
 
     test('biome.json ignores release-please files in both kinds', () => {
         const t = buildTemplates(ROOT)
-        for (const kind of ['tool', 'site']) {
+        for (const kind of ['node-tool', 'site']) {
             const cfg = JSON.parse(t.get(`${kind}/biome.json`)!)
             expect(cfg.files.includes).toContain('!.release-please')
         }
@@ -117,7 +117,7 @@ describe('templates', () => {
         expect(b).toMatch(/^minimumReleaseAge = 259200/m)
         // Nothing is exempt, voidflow included.
         expect(b).not.toContain('minimumReleaseAgeExcludes')
-        for (const k of ['tool', 'site']) {
+        for (const k of ['node-tool', 'site']) {
             const dev = JSON.parse(
                 buildTemplates(ROOT).get(`${k}/package.json`)!,
             ).devDependencies
@@ -137,11 +137,11 @@ describe('templates', () => {
         symlinkSync(ROOT, join(dir, 'node_modules/@taraxvoid/voidflow'))
         // The base config sets vcs.useIgnoreFile, which wants an ignore file.
         writeFileSync(join(dir, '.gitignore'), 'node_modules/\n')
-        writeFileSync(join(dir, 'biome.json'), t.get('tool/biome.json')!)
+        writeFileSync(join(dir, 'biome.json'), t.get('node-tool/biome.json')!)
         const checked = [
             'common/renovate.json',
-            'tool/tsconfig.json',
-            'tool/package.json',
+            'node-tool/tsconfig.json',
+            'node-tool/package.json',
             'site/package.json',
             'site/playwright.config.js',
             'site/unlighthouse.config.ts',
@@ -182,6 +182,7 @@ describe('templates', () => {
             (f) => f.path,
         )
         expect(files).toContain('templates/common/gitignore')
-        expect(files).toContain('templates/tool/ci.yml')
+        expect(files).toContain('templates/node-tool/ci.yml')
+        expect(files).toContain('templates/py-tool/pyproject.toml')
     })
 })

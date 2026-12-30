@@ -3,11 +3,12 @@
  * node: APIs only, so the CLI runs under Node as well as Bun.
  */
 import { basename, extname } from 'node:path'
+import type { Kind } from '../../config/index.ts'
 import { configSource } from '../../config/source.ts'
 import { capture } from '../lib/proc.ts'
 import { json } from '../lib/template-format.ts'
 
-export type Kind = 'tool' | 'site'
+export type { Kind }
 
 export type RenderCtx = {
     version: string

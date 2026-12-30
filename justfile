@@ -34,7 +34,7 @@ check:
 test:
     bun run test
 
-# Scaffold a site and a tool with init and run every script their CI runs (needs network and Playwright's Chromium)
+# Scaffold a site, a tool and a Python tool with init and run what their CI runs (needs network, uv and Playwright's Chromium)
 first-run:
     FIRST_RUN=1 bun test test/init-first-run.test.ts
 

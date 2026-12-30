@@ -130,6 +130,18 @@ jobs:
     uses: taraxvoid/voidflow/.github/workflows/tool-ci.yml@<sha> # vX.Y.Z
 ```
 
+## Python tool CI
+
+For Python CLIs and libraries managed with uv, experimental: gitleaks,
+`uv sync --locked`, then `ruff check`, `ruff format --check`, `ty check` and
+`pytest`, and arbitre + zizmor when workflows change. It runs the ruff, ty and
+pytest that `uv sync` installs from `uv.lock` (the project's dependencies and
+its default groups, normally `dev`) and skips a missing one with a notice.
+pytest finding no tests passes. Reads tools from `mise.toml`; without uv there,
+uv's version comes from `required-version` in `uv.toml` or `pyproject.toml`, or
+is the latest. Input: `runner`. The caller is [Tool CI](#tool-ci)'s, with
+`py-tool-ci.yml`.
+
 ## voidflow drift
 
 `voidflow-drift.yml` checks GitHub against the caller's `voidflow.config.ts`

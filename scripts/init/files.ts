@@ -12,11 +12,13 @@ import {
     writeFileSync,
 } from 'node:fs'
 import { basename, dirname, join, resolve } from 'node:path'
+import { KINDS } from '../../config/index.ts'
 import type { EnableName } from '../../config/settings.ts'
 import { packageRoot } from '../lib/package-root.ts'
 import { json } from '../lib/template-format.ts'
 import { scopeLockWorkflow } from './actions-lock.ts'
 import { addSettings, type SettingsAdd } from './config-edit.ts'
+import { planPyproject } from './python.ts'
 import {
     type Kind,
     lockPins,
@@ -32,7 +34,9 @@ export type FileItem = {
     /** Template paths under templates/; `{kind}` expands to the selected kind. A leading `?` marks an optional template; any other missing one throws. */
     templates: string[]
     kinds: Kind[]
-    merge?: 'package' | 'gitignore'
+    /** The template for py-tool, where the file differs from the other kinds'. */
+    python?: string
+    merge?: 'package' | 'gitignore' | 'pyproject'
     optIn?:
         | 'pvr'
         | 'agentic'
@@ -51,83 +55,89 @@ export type FileItem = {
     relies?: { on: EnableName; why: string }
 }
 
-const BOTH: Kind[] = ['tool', 'site']
+const ALL: Kind[] = [...KINDS]
+/** The kinds with a package.json. */
+const NODE: Kind[] = ['node-tool', 'site']
 
 export const FILE_ITEMS: FileItem[] = [
     {
         name: 'lefthook',
         target: 'lefthook.yml',
         templates: ['common/lefthook.yml'],
-        kinds: BOTH,
+        python: 'py-tool/lefthook.yml',
+        kinds: ALL,
     },
     {
         name: 'mise',
         target: 'mise.toml',
         templates: ['common/mise.toml'],
-        kinds: BOTH,
+        python: 'py-tool/mise.toml',
+        kinds: ALL,
     },
     {
         name: 'renovate',
         target: 'renovate.json',
         templates: ['common/renovate.json'],
-        kinds: BOTH,
+        kinds: ALL,
     },
     {
         name: 'bunfig',
         target: 'bunfig.toml',
         templates: ['common/bunfig.toml'],
-        kinds: BOTH,
+        kinds: NODE,
     },
     {
         name: 'gitleaks',
         target: '.gitleaks.toml',
         templates: ['common/gitleaks.toml'],
-        kinds: BOTH,
+        kinds: ALL,
         repoOwned: true,
     },
     {
         name: 'biome',
         target: 'biome.json',
         templates: ['{kind}/biome.json'],
-        kinds: BOTH,
+        kinds: NODE,
     },
     {
         name: 'gitignore',
         target: '.gitignore',
         templates: ['common/gitignore', '?{kind}/gitignore'],
-        kinds: BOTH,
+        python: 'py-tool/gitignore',
+        kinds: ALL,
         merge: 'gitignore',
     },
     {
         name: 'ci',
         target: '.github/workflows/ci.yml',
         templates: ['{kind}/ci.yml'],
-        kinds: BOTH,
+        kinds: ALL,
     },
     {
         name: 'codeowners',
         target: '.github/CODEOWNERS',
         templates: ['common/CODEOWNERS'],
-        kinds: BOTH,
+        python: 'py-tool/CODEOWNERS',
+        kinds: ALL,
     },
     {
         name: 'config',
         target: 'voidflow.config.ts',
         templates: ['common/voidflow.config.ts'],
-        kinds: BOTH,
+        kinds: ALL,
         repoOwned: true,
     },
     {
         name: 'drift',
         target: '.github/workflows/voidflow-drift.yml',
         templates: ['common/voidflow-drift.yml'],
-        kinds: BOTH,
+        kinds: NODE,
     },
     {
         name: 'tsconfig',
         target: 'tsconfig.json',
-        templates: ['tool/tsconfig.json'],
-        kinds: ['tool'],
+        templates: ['node-tool/tsconfig.json'],
+        kinds: ['node-tool'],
     },
     {
         name: 'playwright',
@@ -172,14 +182,21 @@ export const FILE_ITEMS: FileItem[] = [
         name: 'package',
         target: 'package.json',
         templates: ['{kind}/package.json', '?{kind}/package-astro.json'],
-        kinds: BOTH,
+        kinds: NODE,
         merge: 'package',
+    },
+    {
+        name: 'pyproject',
+        target: 'pyproject.toml',
+        templates: ['py-tool/pyproject.toml'],
+        kinds: ['py-tool'],
+        merge: 'pyproject',
     },
     {
         name: 'security',
         target: 'SECURITY.md',
         templates: ['common/SECURITY.md'],
-        kinds: BOTH,
+        kinds: ALL,
         optIn: 'pvr',
         relies: {
             on: 'pvr',
@@ -190,13 +207,13 @@ export const FILE_ITEMS: FileItem[] = [
         name: 'zizmor',
         target: '.github/zizmor.yml',
         templates: ['common/zizmor{lock}.yml'],
-        kinds: BOTH,
+        kinds: ALL,
     },
     {
         name: 'arbitre',
         target: '.github/arbitre.yaml',
         templates: ['common/arbitre.yaml'],
-        kinds: BOTH,
+        kinds: ALL,
         // arbitre reads the first of these it finds (jactionlint is its name
         // before v3; it reads those files until v4).
         altTargets: [
@@ -211,14 +228,14 @@ export const FILE_ITEMS: FileItem[] = [
         name: 'agentic',
         target: '.github/workflows/agentic.yml',
         templates: ['common/agentic-{stage}.yml'],
-        kinds: BOTH,
+        kinds: ALL,
         optIn: 'agentic',
     },
     {
         name: 'sync-labels',
         target: '.github/workflows/sync-labels.yml',
         templates: ['common/sync-labels.yml'],
-        kinds: BOTH,
+        kinds: ALL,
         optIn: 'agentic',
     },
     // rookery's agent dispatch caller (gh-aw Markdown); init compiles its
@@ -227,7 +244,7 @@ export const FILE_ITEMS: FileItem[] = [
         name: 'agent-dispatch',
         target: '.github/workflows/agent-dispatch.md',
         templates: ['common/agent-dispatch.md'],
-        kinds: BOTH,
+        kinds: ALL,
         optIn: 'agentic',
         relies: {
             on: 'agentic',
@@ -240,7 +257,7 @@ export const FILE_ITEMS: FileItem[] = [
         name: 'pr-template',
         target: '.github/pull_request_template.md',
         templates: ['common/pull_request_template.md'],
-        kinds: BOTH,
+        kinds: ALL,
         optIn: 'agentic',
         repoOwned: true,
         // Every place GitHub looks for one; a case-sensitive filesystem can
@@ -261,7 +278,7 @@ export const FILE_ITEMS: FileItem[] = [
         name: 'agent-task',
         target: '.github/ISSUE_TEMPLATE/agent-task.yml',
         templates: ['common/agent-task.yml'],
-        kinds: BOTH,
+        kinds: ALL,
         optIn: 'agentic',
         repoOwned: true,
         altTargets: ['.github/ISSUE_TEMPLATE/agent-task.yaml'],
@@ -270,14 +287,14 @@ export const FILE_ITEMS: FileItem[] = [
         name: 'actions-lock',
         target: '.github/workflows/verify-lockfile.yml',
         templates: ['common/verify-lockfile.yml'],
-        kinds: BOTH,
+        kinds: ALL,
         optIn: 'actions-lock',
     },
     {
         name: 'actions-relock',
         target: '.github/workflows/relock-actions.yml',
         templates: ['common/relock-actions.yml'],
-        kinds: BOTH,
+        kinds: ALL,
         optIn: 'actions-relock',
         relies: {
             on: 'label-relock-actions',
@@ -288,14 +305,14 @@ export const FILE_ITEMS: FileItem[] = [
         name: 'aube-relock',
         target: '.github/workflows/relock-aube.yml',
         templates: ['common/relock-aube.yml'],
-        kinds: BOTH,
+        kinds: NODE,
         optIn: 'aube-relock',
     },
     {
         name: 'biome-fix',
         target: '.github/workflows/biome-fix.yml',
         templates: ['common/biome-fix.yml'],
-        kinds: BOTH,
+        kinds: NODE,
         optIn: 'biome-fix',
     },
 ]
@@ -403,7 +420,11 @@ export function selectedItems(sel: Selection): FileItem[] {
     })
 }
 
-/** Whether the item's content depends on the kind, or only one kind has it. */
+/**
+ * Whether the item's content depends on the kind, or only one kind has it. A
+ * file that differs only for py-tool (`python`) does not count: `voidflow add`
+ * tells a Python repo by its pyproject.toml.
+ */
 export function differsByKind(item: FileItem): boolean {
     return (
         item.kinds.length === 1 ||
@@ -419,7 +440,9 @@ export function fileNames(kind: Kind): string[] {
 
 function templateTexts(item: FileItem, ctx: RenderCtx): string[] {
     const root = join(packageRoot(), 'templates')
-    return item.templates.flatMap((t) => {
+    const templates =
+        item.python && ctx.kind === 'py-tool' ? [item.python] : item.templates
+    return templates.flatMap((t) => {
         const optional = t.startsWith('?')
         const p = join(
             root,
@@ -647,9 +670,11 @@ export function planFiles(
         const ctx: RenderCtx = sel.viaAdd
             ? {
                   ...runCtx,
-                  addArgs: differsByKind(item)
-                      ? `${item.name} --kind ${runCtx.kind}`
-                      : item.name,
+                  addArgs:
+                      differsByKind(item) ||
+                      (item.python && runCtx.kind === 'py-tool')
+                          ? `${item.name} --kind ${runCtx.kind}`
+                          : item.name,
               }
             : runCtx
         const path = join(dir, item.target)
@@ -683,6 +708,13 @@ export function planFiles(
         }
         if (item.merge === 'package') {
             actions.push({ ...base, ...planPackage(dir, path, texts, sel) })
+            continue
+        }
+        if (item.merge === 'pyproject') {
+            actions.push({
+                ...base,
+                ...planPyproject(dir, path, texts[0] ?? ''),
+            })
             continue
         }
         if (item.repoOwned) {

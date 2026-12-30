@@ -1,0 +1,154 @@
+# Shared git hooks for a Python repo managed with uv. Repos pull this in as a
+# lefthook remote. It runs the ruff, ty and pytest in the project's .venv, the
+# ones CI (py-tool-ci.yml) runs, and skips one that is not installed there.
+#
+#   # lefthook.yml in the repo
+#   remotes:
+#     - git_url: https://github.com/taraxvoid/voidflow
+#       ref: <release tag>       # a tag or branch (not a SHA); bump deliberately
+#       configs:
+#         - lefthook/python.yml
+#
+# Lefthook merges lefthook.yml < remotes < lefthook-local.yml, so a repo's own
+# lefthook.yml can add commands but cannot override one defined here. Rules and
+# options go in the tools' own config ([tool.ruff], [tool.ty] and [tool.pytest]
+# in pyproject.toml).
+#
+# commit-msg and the pre-push push checks are the same as lefthook/base.yml's
+# (a test keeps them identical).
+
+pre-commit:
+  skip: [merge, rebase]
+  commands:
+    deps-installed:
+      priority: 1
+      # Every later step is skipped while .venv is missing (the no-deps skip
+      # anchor on ruff-check), so this message is the only output.
+      run: |
+        if [ ! -d .venv ]; then
+          echo "pre-commit: '.venv' is missing, dependencies aren't installed."
+          echo "            Run 'uv sync' before committing, then commit again."
+          exit 1
+        fi
+    ruff-check:
+      skip: &no-deps
+        - run: test ! -d .venv
+      priority: 2
+      glob: "*.{py,pyi,ipynb}"
+      # --force-exclude: files named on the command line otherwise skip ruff's
+      # own excludes.
+      run: |
+        [ -x .venv/bin/ruff ] || { echo "ruff is not installed, skipping (uv add --dev ruff)"; exit 0; }
+        .venv/bin/ruff check --fix --force-exclude {staged_files}
+      stage_fixed: true
+    ruff-format:
+      skip: *no-deps
+      # After ruff-check, whose fixes can need formatting.
+      priority: 3
+      glob: "*.{py,pyi,ipynb}"
+      run: |
+        [ -x .venv/bin/ruff ] || exit 0
+        .venv/bin/ruff format --force-exclude {staged_files}
+      stage_fixed: true
+    typecheck:
+      skip: *no-deps
+      priority: 4
+      glob: "{*.py,*.pyi,pyproject.toml,ty.toml,uv.lock}"
+      run: |
+        [ -x .venv/bin/ty ] || { echo "ty is not installed, skipping (uv add --dev ty)"; exit 0; }
+        .venv/bin/ty check
+
+commit-msg:
+  commands:
+    conventional-commit-hint:
+      # Advisory only: prints a nudge toward Conventional Commits, never blocks.
+      run: |
+        first_line=$(head -n1 "{1}")
+        pattern='^(feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert)(\([^)]+\))?!?: .+'
+        if ! printf '%s' "$first_line" | grep -Eq "$pattern"; then
+          echo ""
+          echo "commit-msg: this commit message doesn't look like a Conventional Commit."
+          echo "            (just a heads-up; the commit still went through)"
+          echo ""
+          echo '  e.g. "feat: add newsletter signup" or "fix(ical): correct dtstart offset"'
+          echo "  see https://www.conventionalcommits.org for the full format"
+          echo ""
+        fi
+        exit 0
+
+pre-push:
+  commands:
+    sync:
+      priority: 1
+      # Git-only guards, so they run everywhere, Claude's sandboxed pre-push
+      # check included: stop when the remote branch is ahead or dependencies
+      # are missing.
+      use_stdin: true
+      run: |
+        # Nothing new to push (branch delete, or a tag or branch pointing at
+        # commits the remote already has): skip the checks. A commit counts
+        # as new when no ref of the remote contains it.
+        has_new_commits=false
+        remote_name="{1}"
+        remote_branch=""
+        while read -r _local_ref local_sha remote_ref _remote_sha; do
+          # An all-zero local sha is a delete.
+          case "$local_sha" in *[!0]*) ;; *) continue ;; esac
+          if [ -z "$(git rev-list -n 1 "$local_sha" --not --remotes="$remote_name" 2>/dev/null)" ]; then
+            continue
+          fi
+          has_new_commits=true
+          case "$remote_ref" in refs/heads/*) remote_branch="${remote_ref#refs/heads/}" ;; esac
+        done
+        if [ "$has_new_commits" = false ]; then
+          echo "pre-push: no new commits to push, skipping checks"
+          exit 0
+        fi
+
+        # Bail early if the remote branch has commits we don't have.
+        if [ -n "$remote_name" ] && [ -n "$remote_branch" ]; then
+          if git fetch "$remote_name" "$remote_branch" --quiet 2>/dev/null; then
+            fetch_head=$(git rev-parse FETCH_HEAD 2>/dev/null) || true
+            local_head=$(git rev-parse HEAD)
+            if [ -n "$fetch_head" ] && [ "$fetch_head" != "$local_head" ]; then
+              merge_base=$(git merge-base HEAD "$fetch_head" 2>/dev/null) || true
+              if [ -n "$merge_base" ] && [ "$merge_base" != "$fetch_head" ]; then
+                echo "pre-push: remote has commits not in local branch, pull or rebase before pushing"
+                exit 1
+              fi
+            fi
+          fi
+        fi
+
+        if [ ! -d .venv ]; then
+          echo "pre-push: '.venv' is missing, dependencies aren't installed."
+          echo "          Run 'uv sync' before pushing, then push again."
+          exit 1
+        fi
+    test:
+      priority: 2
+      # Tagged ci: Claude's sandboxed pre-push check (LEFTHOOK_EXCLUDE=ci)
+      # leaves the test run to CI. Skipped without .venv, which `sync` reports.
+      tags: [ci]
+      skip: *no-deps
+      use_stdin: true
+      run: |
+        # Nothing new to push (branch delete, or a tag or branch pointing at
+        # commits the remote already has): skip the checks. A commit counts
+        # as new when no ref of the remote contains it.
+        has_new_commits=false
+        remote_name="{1}"
+        while read -r _local_ref local_sha _remote_ref _remote_sha; do
+          case "$local_sha" in *[!0]*) ;; *) continue ;; esac
+          if [ -n "$(git rev-list -n 1 "$local_sha" --not --remotes="$remote_name" 2>/dev/null)" ]; then
+            has_new_commits=true
+          fi
+        done
+        [ "$has_new_commits" = true ] || exit 0
+
+        unset $(git rev-parse --local-env-vars)
+        [ -x .venv/bin/pytest ] || { echo "pytest is not installed, skipping (uv add --dev pytest)"; exit 0; }
+        # pytest exits 5 when it finds no tests, as in a new repo.
+        code=0
+        .venv/bin/pytest || code=$?
+        [ "$code" = 5 ] || exit "$code"

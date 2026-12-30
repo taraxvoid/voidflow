@@ -13,7 +13,9 @@ import {
 
 describe('configSource', () => {
     test('the minimal file prints as the template always has', () => {
-        expect(configSource({ kind: 'tool' })).toBe("{ kind: 'tool' }")
+        expect(configSource({ kind: 'node-tool' })).toBe(
+            "{ kind: 'node-tool' }",
+        )
     })
 
     test('nested objects go one entry per line; flat values stay inline', () => {
@@ -26,7 +28,7 @@ describe('configSource', () => {
 
     test('a value too wide for 80 columns breaks', () => {
         const checks = Array.from({ length: 6 }, (_, i) => `check number ${i}`)
-        const text = configSource({ kind: 'tool', rulesets: { checks } })
+        const text = configSource({ kind: 'node-tool', rulesets: { checks } })
         expect(text).toContain(
             "        checks: [\n            'check number 0',",
         )
@@ -160,15 +162,20 @@ describe('withSettings', () => {
         const s = { enable: ['pvr' as const] }
         expect(
             Object.keys(
-                withSettings({ kind: 'tool', settings: {}, rulesets: {} }, s),
+                withSettings(
+                    { kind: 'node-tool', settings: {}, rulesets: {} },
+                    s,
+                ),
             ),
         ).toEqual(['kind', 'settings', 'rulesets'])
-        expect(withSettings({ kind: 'tool' }, s)).toEqual({
-            kind: 'tool',
+        expect(withSettings({ kind: 'node-tool' }, s)).toEqual({
+            kind: 'node-tool',
             settings: s,
         })
-        expect(withSettings({ kind: 'tool', settings: s }, undefined)).toEqual({
-            kind: 'tool',
+        expect(
+            withSettings({ kind: 'node-tool', settings: s }, undefined),
+        ).toEqual({
+            kind: 'node-tool',
         })
     })
 })

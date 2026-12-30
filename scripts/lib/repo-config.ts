@@ -5,7 +5,11 @@
 import { existsSync, statSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { checkVoidflowConfig, type VoidflowConfig } from '../../config/index.ts'
+import {
+    checkVoidflowConfig,
+    OLD_TOOL_KIND,
+    type VoidflowConfig,
+} from '../../config/index.ts'
 import { capture } from './proc.ts'
 
 export const CONFIG_FILE = 'voidflow.config.ts'
@@ -176,7 +180,12 @@ export async function loadVoidflowConfig(
     if (typeof result.json !== 'string')
         return fail('loading it printed a malformed result')
     try {
-        return checkVoidflowConfig(JSON.parse(result.json))
+        const config = checkVoidflowConfig(JSON.parse(result.json))
+        if (config.kind === OLD_TOOL_KIND)
+            console.error(
+                `${file}: kind '${OLD_TOOL_KIND}' is deprecated, use 'node-tool' (the same defaults)`,
+            )
+        return config
     } catch (e) {
         return fail((e as Error).message)
     }
