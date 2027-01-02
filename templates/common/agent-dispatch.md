@@ -2,7 +2,7 @@
 description: >-
   Hands an issue labeled ready-for-agent to crow on the Copilot engine
   (rookery agent dispatch). The rules live in rookery's shared component;
-  what each gate guards: https://github.com/taraxvoid/rookery/blob/3850a9508a9828d1d4b386d8a713c206d9e07de9/docs/agent-dispatch.md
+  what each gate guards: https://github.com/taraxvoid/rookery/blob/6a6e0705bf9747c464dc8cbfa55fb1b8d7d40faa/docs/agent-dispatch.md
 on:
   label_command:
     name: ready-for-agent
@@ -26,11 +26,12 @@ permissions:
   pull-requests: read
 
 imports:
-  - taraxvoid/rookery/.github/workflows/shared/agent-dispatch.md@3850a9508a9828d1d4b386d8a713c206d9e07de9 # v0.5.0
+  - taraxvoid/rookery/.github/workflows/shared/agent-dispatch.md@6a6e0705bf9747c464dc8cbfa55fb1b8d7d40faa # v0.7.0
 
 engine:
   id: copilot
-  model: gpt-6.1-sol
+  # Why this model: https://github.com/taraxvoid/rookery/blob/6a6e0705bf9747c464dc8cbfa55fb1b8d7d40faa/docs/agent-dispatch.md#wiring-a-repo-in
+  model: claude-sonnet-5.5
 
 concurrency:
   group: agent-dispatch-${{ github.event.issue.number }}
@@ -44,7 +45,7 @@ max-daily-ai-credits: 600
 safe-outputs:
   # The flock's App, named as in its flock.toml: the client ID is a
   # variable (it isn't secret), the private key a secret.
-  # https://github.com/taraxvoid/rookery/blob/3850a9508a9828d1d4b386d8a713c206d9e07de9/docs/agent-dispatch.md#the-flocks-github-app
+  # https://github.com/taraxvoid/rookery/blob/6a6e0705bf9747c464dc8cbfa55fb1b8d7d40faa/docs/agent-dispatch.md#the-flocks-github-app
   # Until both exist, writes fall back to GITHUB_TOKEN and the PR won't
   # trigger CI.
   github-app:

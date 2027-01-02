@@ -510,6 +510,13 @@ function agentDispatch(root: string): string {
 `,
         'App comment',
     )
+    // rookery's comment cites issues in a private repo; callers get the docs.
+    swap(
+        /^(?: {2}#.*\n)+(?= {2}model: )/m,
+        `  # Why this model: ${blob}/docs/agent-dispatch.md#wiring-a-repo-in
+`,
+        'model comment',
+    )
     // A client ID isn't secret: read it from a variable, as release.yml does
     // RELEASE_BOT_CLIENT_ID. Takes either form, so the swap still holds once
     // rookery's own copy reads vars too.
