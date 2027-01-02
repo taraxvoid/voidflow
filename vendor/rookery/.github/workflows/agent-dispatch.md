@@ -30,7 +30,10 @@ imports:
 
 engine:
   id: copilot
-  model: gpt-6.1-sol
+  # Copilot's GPT models are /responses-only and return 502 under gh-aw
+  # (taraxvoid/voidlife#70, #71), so crow runs on Claude over Copilot until
+  # taraxvoid/rookery#53 moves dispatch off Copilot.
+  model: claude-sonnet-5.5
 
 concurrency:
   group: agent-dispatch-${{ github.event.issue.number }}
@@ -42,10 +45,11 @@ max-ai-credits: 200
 max-daily-ai-credits: 600
 
 safe-outputs:
-  # The flock's App (flocks/<name>/flock.toml). Until its secrets exist,
+  # The flock's App (flocks/<name>/flock.toml). The client ID isn't secret,
+  # so it's a variable; the private key is a secret. Until both exist,
   # writes fall back to GITHUB_TOKEN and the PR won't trigger CI.
   github-app:
-    client-id: ${{ secrets.AVIARY_BOT_CLIENT_ID }}
+    client-id: ${{ vars.AVIARY_BOT_CLIENT_ID }}
     private-key: ${{ secrets.AVIARY_BOT_APP_PRIVATE_KEY }}
     ignore-if-missing: true
 ---
